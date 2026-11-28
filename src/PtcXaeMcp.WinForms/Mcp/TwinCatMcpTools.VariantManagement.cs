@@ -54,20 +54,24 @@ internal sealed partial class TwinCatMcpTools
                 new VariantEditingCoordinator(bridge.Dispatcher.Session).Delete(variantName)), cancellationToken);
 
     [McpServerTool(Name = "twincat_variant_set_item", ReadOnly = false, Destructive = true)]
-    [Description("Set disabled and/or NC axis simulation of a tree item for one project variant. " +
+    [Description("Set disabled and/or the Simulation Mode of a tree item for one project variant. " +
                  "Turns the item's variant-dependent flag on, switches to the variant, writes and reads the value back, " +
                  "switches back to the original variant (also after an error) and saves. " +
-                 "Returns JSON { treePath, variant, activeVariant, variants: [{ variant, disabled, axisSimulation }], notes } " +
-                 "with the value in every variant, or [Error]. Needs at least one of disabled or axisSimulation. " +
-                 "axisSimulation is refused (nothing changed) when the XAE does not expose the axis simulation flag; XAE 3.1.4026 does not.")]
+                 "Returns JSON { treePath, variant, activeVariant, variants: [{ variant, disabled, simulation }], notes } " +
+                 "with the values in every variant, or [Error]. Needs at least one of disabled or simulation. " +
+                 "The Simulation Mode is the XAE's context-menu 'Simulation Mode' of an NC axis with a real drive or of an " +
+                 "I/O device such as the EtherCAT master.")]
     public string VariantSetItem(
         [Description("Tree path of the item, e.g. TIID^Device 1 (I/O device or box) or an NC axis path from twincat_list_nc_tasks_axes.")] string treePath,
         [Description("Variant the setting belongs to, as listed by twincat_get_variant_status (a single variant, not [Group]).")] string variant,
         [Description("true disables the item in that variant, false enables it. Omit to leave unchanged.")] bool? disabled = null,
-        [Description("true makes the NC axis a simulation axis in that variant, false a real one. NC axes only; refused on XAE builds that do not expose the flag. Omit to leave unchanged.")] bool? axisSimulation = null,
+        [Description("true switches the Simulation Mode of the NC axis or I/O device on in that variant, false off. Refused (nothing changed) for other items and for an axis with the simulation encoder. Omit to leave unchanged.")] bool? simulation = null,
+        [Description("Deprecated name of simulation; same meaning. Omit.")] bool? axisSimulation = null,
         CancellationToken cancellationToken = default)
-        => bridge.Activity.Trace("twincat_variant_set_item", new { treePath, variant, disabled, axisSimulation }, () =>
-            bridge.Dispatcher.Run(() =>
-                new VariantEditingCoordinator(bridge.Dispatcher.Session)
-                    .SetItem(treePath, variant, disabled, axisSimulation)), cancellationToken);
+        => bridge.Activity.Trace("twincat_variant_set_item", new { treePath, variant, disabled, simulation, axisSimulation }, () =>
+            simulation is not null && axisSimulation is not null && simulation != axisSimulation
+                ? "[Error] simulation and axisSimulation (its deprecated name) contradict each other; give only simulation."
+                : bridge.Dispatcher.Run(() =>
+                    new VariantEditingCoordinator(bridge.Dispatcher.Session)
+                        .SetItem(treePath, variant, disabled, simulation ?? axisSimulation)), cancellationToken);
 }

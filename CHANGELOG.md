@@ -17,6 +17,15 @@ pull-request numbers refer to those.
   an EL72 / AX5000 / AX8000 with extra modules such as AX8620); `twincat_motion_design_read` summarises a `.tnzip`,
   `.tcmdproj` or `config.xml` without its contact data. No sizing and no product selection in the tools.
 
+### Fixed
+- `twincat_variant_set_item` sets the Simulation Mode per variant instead of refusing it on XAE 3.1.4026 (#50). It
+  is the XAE's context-menu "Simulation Mode" of an NC axis with a real drive or of an I/O device such as the
+  EtherCAT master. The mode is not in the item's XML; the tool turns on the item's variant flag for it
+  (`PvSimulation`) and writes the value per variant into the project's variant items, where the XAE keeps it.
+  The new parameter `simulation` replaces `axisSimulation` (still accepted with the same meaning), and the result
+  lists `simulation` per variant instead of `axisSimulation`. Items without a Simulation Mode, such as an NC task or
+  an axis with the simulation encoder, are refused before any change.
+
 ## [4.3.2] - 2026-11-27
 
 `twincat_open_project` opens a bare `.plcproj` (a library repository), a project-wide `twincat_plc_search` no longer

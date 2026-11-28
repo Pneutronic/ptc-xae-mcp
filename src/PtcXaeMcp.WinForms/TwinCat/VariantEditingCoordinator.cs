@@ -105,7 +105,7 @@ internal sealed class VariantEditingCoordinator(ITwinCatSession session)
         return Report("deleted", canonical, null, groups, notes);
     }
 
-    private sealed record ItemVariantRow(string Variant, bool Disabled, bool? AxisSimulation);
+    private sealed record ItemVariantRow(string Variant, bool Disabled, bool? Simulation);
 
     private sealed record SetItemResult(
         string TreePath,
@@ -115,16 +115,16 @@ internal sealed class VariantEditingCoordinator(ITwinCatSession session)
         IReadOnlyList<string> Notes);
 
     /// <summary>
-    /// Sets <c>Disabled</c> and/or the axis simulation flag of a tree item for ONE variant: turn the item's Pv*
-    /// flag on, switch to the variant, write, read back, switch back (also after an error), save. The result
-    /// lists the value of the item in every variant.
+    /// Sets <c>Disabled</c> and/or the Simulation Mode of a tree item for ONE variant: turn the item's Pv* flag
+    /// on, switch to the variant, write, read back, switch back (also after an error), save. The result lists the
+    /// values of the item in every variant.
     /// </summary>
-    public string SetItem(string treePath, string variantName, bool? disabled, bool? axisSimulation)
+    public string SetItem(string treePath, string variantName, bool? disabled, bool? simulation)
     {
         if (string.IsNullOrWhiteSpace(treePath)) return "[Error] treePath is required.";
         if (string.IsNullOrWhiteSpace(variantName)) return "[Error] variant is required.";
-        if (disabled is null && axisSimulation is null)
-            return "[Error] Give at least one of disabled or axisSimulation.";
+        if (disabled is null && simulation is null)
+            return "[Error] Give at least one of disabled or simulation.";
 
         string? err = SessionGuards.RequireOpenSolution(session);
         if (err is not null) return err;
@@ -144,15 +144,8 @@ internal sealed class VariantEditingCoordinator(ITwinCatSession session)
                 $"'{requested}' is a variant group; give a single variant. Per-variant item settings belong to one variant.");
         var (canonical, resolveError) = VariantManagementCoordinator.ResolveVariantName(requested, status);
         if (canonical is null) return resolveError!;
-        if (axisSimulation is not null && !item.IsNcAxis)
-            return McpErrors.EnsureError(
-                $"axisSimulation applies to NC axes only, and '{item.Path}' is not an NC axis. Nothing was changed.");
-
-        if (axisSimulation is not null && item.AxisSimulation is null)
-            return McpErrors.EnsureError(
-                $"The axis XML of '{item.Path}' does not carry the simulation flag on this XAE build, so axisSimulation cannot " +
-                "be set through the Automation Interface (checked live on XAE 3.1.4026: not part of ProduceXml, and the " +
-                "variant-dependent parameter flag does not make the axis type per variant either). Nothing was changed.");
+        if (simulation is not null && SimulationRefusal(item) is { } refusal)
+            return McpErrors.EnsureError($"{refusal} Nothing was changed.");
 
         string original = status.ActiveVariant;
         var notes = new List<string>();
@@ -161,21 +154,23 @@ internal sealed class VariantEditingCoordinator(ITwinCatSession session)
         try
         {
             bool needDisable = disabled is not null && !item.PvDisable;
-            bool needParameter = axisSimulation is not null && !item.PvParameter;
-            if (needDisable || needParameter)
+            bool needSimulation = simulation is not null && !item.PvSimulation;
+            if (needDisable || needSimulation)
             {
-                session.SetVariantFlags(item.Path, needDisable, needParameter);
+                session.SetVariantFlags(item.Path, needDisable, needSimulation);
                 notes.Add("The variant-dependent flag of the item was turned on; the item's setting is now stored per variant.");
             }
+            if (needSimulation)
+                notes.Add("Turning on the Simulation Mode flag gives every variant the Simulation Mode the item had before.");
 
             EnsureActive(canonical);
-            session.WriteVariantItemValue(item.Path, disabled, axisSimulation);
+            session.WriteVariantItemValue(item.Path, disabled, simulation);
 
             foreach (string v in status.AvailableVariants)
             {
                 EnsureActive(v);
                 var state = session.ReadVariantItem(item.Path);
-                rows.Add(new ItemVariantRow(v, state.Disabled, state.AxisSimulation));
+                rows.Add(new ItemVariantRow(v, state.Disabled, state.Simulation));
             }
         }
         catch (Exception ex)
@@ -197,6 +192,24 @@ internal sealed class VariantEditingCoordinator(ITwinCatSession session)
 
         return JsonSerializer.Serialize(
             new SetItemResult(item.Path, canonical, original, rows, notes), JsonOpts);
+    }
+
+    /// <summary>
+    /// Why the item has no Simulation Mode, or null when it has one. The XAE takes the PvSimulation flag on any item
+    /// (checked live), so this is decided here: the context menu offers the mode on NC axes with a real encoder and
+    /// on I/O devices such as the EtherCAT master, not on an axis with the simulation encoder.
+    /// </summary>
+    private static string? SimulationRefusal(VariantItemState item)
+    {
+        if (!item.IsNcAxis && !item.IsIoDevice)
+            return $"The Simulation Mode applies to NC axes and I/O devices (e.g. an EtherCAT master), and '{item.Path}' is neither.";
+        if (item.IsNcAxis && item.AxisType is null)
+            return $"The axis XML of '{item.Path}' has no encoder and drive type, so it is unclear whether the axis has a " +
+                   "Simulation Mode.";
+        if (item.AxisType is { HasSimulationEncoder: true })
+            return $"'{item.Path}' has the simulation encoder ({item.AxisType}); the XAE offers no Simulation Mode for such an " +
+                   "axis. Give it its real drive type first (twincat_configure_axis, axisType).";
+        return null;
     }
 
     private void EnsureActive(string variant)

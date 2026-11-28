@@ -100,26 +100,32 @@ internal sealed partial class FakeTwinCatSession
             throw new InvalidOperationException($"Tree path not found: {treePath}");
         string v = FakeVariantStatus.ActiveVariant;
         item.Disabled.TryGetValue(v, out bool disabled);
-        bool? sim = item.IsNcAxis && item.SimulationExposed ? (item.Simulation.TryGetValue(v, out bool s) && s) : null;
-        return new VariantItemState(treePath, item.IsNcAxis, disabled, sim, item.PvDisable, item.PvParameter, item.PvLink);
+        bool? simulation = item.PvSimulation ? (item.Simulation.TryGetValue(v, out bool s) ? s : item.SimulationBefore) : null;
+        return new VariantItemState(treePath, item.IsNcAxis, item.IsIoDevice, disabled, simulation,
+            item.IsNcAxis ? item.AxisType : null, item.PvDisable, item.PvParameter, item.PvLink, item.PvSimulation);
     }
 
-    public void SetVariantFlags(string treePath, bool pvDisable, bool pvParameter)
+    public void SetVariantFlags(string treePath, bool pvDisable, bool pvSimulation)
     {
-        CallLog.Add($"SetVariantFlags({treePath}, pvDisable={pvDisable}, pvParameter={pvParameter})");
+        CallLog.Add($"SetVariantFlags({treePath}, pvDisable={pvDisable}, pvSimulation={pvSimulation})");
         var item = FakeVariantItems[treePath];
         item.PvDisable |= pvDisable;
-        item.PvParameter |= pvParameter;
+        item.PvSimulation |= pvSimulation;
     }
 
-    public void WriteVariantItemValue(string treePath, bool? disabled, bool? axisSimulation)
+    public void WriteVariantItemValue(string treePath, bool? disabled, bool? simulation)
     {
-        CallLog.Add($"WriteVariantItemValue({treePath}, disabled={disabled}, axisSimulation={axisSimulation})");
+        CallLog.Add($"WriteVariantItemValue({treePath}, disabled={disabled}, simulation={simulation})");
         if (WriteVariantItemThrows is not null) throw WriteVariantItemThrows;
         var item = FakeVariantItems[treePath];
         string v = FakeVariantStatus.ActiveVariant;
         if (disabled is { } d) item.Disabled[v] = d;
-        if (axisSimulation is { } a) item.Simulation[v] = a;
+        if (simulation is { } s)
+        {
+            // As in the XAE: the Simulation Mode is kept per variant only with PvSimulation on.
+            if (!item.PvSimulation) throw new InvalidOperationException("PvSimulation is off.");
+            item.Simulation[v] = s;
+        }
     }
 
     public void SaveVariantChanges() => CallLog.Add("SaveVariantChanges()");
@@ -127,12 +133,18 @@ internal sealed partial class FakeTwinCatSession
 
 internal sealed class FakeVariantItem
 {
+    public static readonly NcAxisIoType RealCoe = new("CANopen-DS402", "19", "16");
+
     public bool IsNcAxis { get; set; }
-    /// <summary>False: the axis XML carries no simulation flag (XAE 3.1.4026).</summary>
-    public bool SimulationExposed { get; set; } = true;
+    public bool IsIoDevice { get; set; }
+    /// <summary>The NC axis type (axes only). Null: axis XML without encoder/drive type.</summary>
+    public NcAxisIoType? AxisType { get; set; } = RealCoe;
     public bool PvDisable { get; set; }
     public bool PvParameter { get; set; }
     public bool PvLink { get; set; }
+    public bool PvSimulation { get; set; }
+    /// <summary>The Simulation Mode before PvSimulation was turned on; every variant starts with it.</summary>
+    public bool SimulationBefore { get; set; }
     public Dictionary<string, bool> Disabled { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, bool> Simulation { get; } = new(StringComparer.OrdinalIgnoreCase);
 }

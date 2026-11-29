@@ -561,13 +561,16 @@ internal interface ITwinCatSession : IDisposable
     string ReadProjectVariantItems();
     /// <summary>The state of a tree item in the active variant. Throws when the path does not resolve.</summary>
     VariantItemState ReadVariantItem(string treePath);
-    /// <summary>Turns on (never off) the item's PvDisable / PvParameter flags so the value is stored per variant.</summary>
-    void SetVariantFlags(string treePath, bool pvDisable, bool pvParameter);
     /// <summary>
-    /// Writes <c>Disabled</c> and/or the axis simulation flag in the ACTIVE variant and reads it back; does not save.
-    /// Throws when the XAE refuses it, the read-back differs, or the simulation flag is not reachable on this XAE.
+    /// Turns on (never off) the item's PvDisable / PvSimulation flags so the value is stored per variant.
     /// </summary>
-    void WriteVariantItemValue(string treePath, bool? disabled, bool? axisSimulation);
+    void SetVariantFlags(string treePath, bool pvDisable, bool pvSimulation);
+    /// <summary>
+    /// Writes <c>Disabled</c> and/or the Simulation Mode in the ACTIVE variant and reads it back; does not save.
+    /// The Simulation Mode needs PvSimulation on. Throws when the XAE refuses it, the read-back differs, or the
+    /// XAE keeps no Simulation Mode for the item.
+    /// </summary>
+    void WriteVariantItemValue(string treePath, bool? disabled, bool? simulation);
     /// <summary>Saves the solution (File.SaveAll).</summary>
     void SaveVariantChanges();
 

@@ -67,7 +67,7 @@ public class VariantEditingIntegrationTests : IAsyncLifetime
         LiveXae.GuardReady(_ready);
 
         // Own variant names, so the test does not depend on what another test of the class left in the per-run copy
-        // (the axis test below creates "Simulation" and keeps it).
+        // (the axis test below creates its own variants and keeps them).
         const string machine = "McpMachine";
         const string sim = "McpSimulation";
         var before = Variants(await StatusAsync());
@@ -118,35 +118,75 @@ public class VariantEditingIntegrationTests : IAsyncLifetime
         Assert.Equal(expected.Order().ToArray(), Variants(await StatusAsync()).Order().ToArray());
     }
 
+    private static Dictionary<string, JsonElement> Rows(string setItemJson) =>
+        JsonDocument.Parse(setItemJson).RootElement.GetProperty("variants").EnumerateArray()
+            .ToDictionary(r => r.GetProperty("variant").GetString()!, r => r.Clone());
+
+    private async Task<Dictionary<string, JsonElement>> SetSimulationAsync(string treePath, string variant, bool on)
+    {
+        string result = await CallAsync("twincat_variant_set_item", new()
+        {
+            ["treePath"] = treePath,
+            ["variant"] = variant,
+            ["simulation"] = on,
+        });
+        Assert.DoesNotContain("[Error]", result, StringComparison.Ordinal);
+        return Rows(result);
+    }
+
+    /// <summary>
+    /// Issue #50: the Simulation Mode of a real (CoE) NC axis and of the EtherCAT master is on in one variant and off
+    /// in the other. Own variant and axis names, so it does not depend on the other test of the class.
+    /// </summary>
     [SkippableFact]
-    public async Task AxisSimulation_IsRefusedWhenTheXaeDoesNotExposeIt_AndChangesNothing()
+    public async Task SimulationMode_PerVariant_AxisAndEtherCatMaster()
     {
         LiveXae.GuardReady(_ready);
 
+        const string machine = "AxMachine";
+        const string sim = "AxSimulation";
+        const string axisName = "McpVariantAxis";
         var variants = Variants(await StatusAsync());
-        if (!variants.Contains("Simulation"))
+        Skip.If(variants.Contains(machine) || variants.Contains(sim), "the fixture copy still holds this test's variants");
+
+        string list = await CallAsync("twincat_list_nc_tasks_axes", []);
+        var task = System.Text.RegularExpressions.Regex.Match(list, @"TINC\^[^\r\n,""]*?SAF").Value;
+        Skip.If(task.Length == 0, "the fixture has no NC task");
+        Skip.If(list.Contains(axisName, StringComparison.Ordinal), "the fixture copy still holds this test's axis");
+
+        // The XAE offers the Simulation Mode only on an axis with a real drive, so give the new axis one.
+        string axisCreated = await CallAsync("twincat_create_axis", new() { ["ncTaskPath"] = task, ["axisName"] = axisName });
+        Assert.DoesNotContain("[Error]", axisCreated, StringComparison.Ordinal);
+        string axis = task + "^Axes^" + axisName;
+
+        foreach (string v in new[] { machine, sim })
         {
-            string created = await CallAsync("twincat_variant_create", new() { ["variantName"] = "Simulation" });
+            string created = await CallAsync("twincat_variant_create", new() { ["variantName"] = v });
             Assert.DoesNotContain("[Error]", created, StringComparison.Ordinal);
         }
 
-        string list = await CallAsync("twincat_list_nc_tasks_axes", []);
-        var task = System.Text.RegularExpressions.Regex.Match(list, @"TINC\^[^
-,]*?SAF").Value;
-        Skip.If(task.Length == 0, "the fixture has no NC task");
-        string axis = task + "^Axes^Axis 1";
-        if (!list.Contains("Axis 1", StringComparison.Ordinal))
-            await CallAsync("twincat_create_axis", new() { ["ncTaskPath"] = task, ["axisName"] = "Axis 1" });
-
-        string before = (await StatusAsync()).GetProperty("activeVariant").GetString() ?? string.Empty;
-        string result = await CallAsync("twincat_variant_set_item", new()
+        // A fresh axis has the simulation encoder: no Simulation Mode, refused before any change.
+        string refused = await CallAsync("twincat_variant_set_item", new()
         {
-            ["treePath"] = axis,
-            ["variant"] = "Simulation",
-            ["axisSimulation"] = true,
+            ["treePath"] = axis, ["variant"] = sim, ["simulation"] = true,
         });
-        Assert.StartsWith("[Error]", result, StringComparison.Ordinal);
-        Assert.Contains("simulation flag", result, StringComparison.Ordinal);
-        Assert.Equal(before, (await StatusAsync()).GetProperty("activeVariant").GetString());
+        Assert.StartsWith("[Error]", refused, StringComparison.Ordinal);
+        Assert.Contains("simulation encoder", refused, StringComparison.Ordinal);
+
+        string configured = await CallAsync("twincat_configure_axis", new() { ["axisPath"] = axis, ["axisType"] = "canopen_ds402" });
+        Assert.DoesNotContain("[Error]", configured, StringComparison.Ordinal);
+        string before = (await StatusAsync()).GetProperty("activeVariant").GetString() ?? string.Empty;
+
+        foreach (string item in new[] { axis, FixtureLayout.EtherCatMasterPath })
+        {
+            await SetSimulationAsync(item, machine, false);
+            var rows = await SetSimulationAsync(item, sim, true);
+            Assert.True(rows[sim].GetProperty("simulation").GetBoolean(), item);
+            Assert.False(rows[machine].GetProperty("simulation").GetBoolean(), item);
+            Assert.Equal(before, (await StatusAsync()).GetProperty("activeVariant").GetString());
+
+            rows = await SetSimulationAsync(item, sim, false);
+            Assert.False(rows[sim].GetProperty("simulation").GetBoolean(), item);
+        }
     }
 }

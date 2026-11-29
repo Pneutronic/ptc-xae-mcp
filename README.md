@@ -204,7 +204,7 @@ paths, access policy, tool profile) without going through the MCP handshake.
 ### Which tools a client sees
 
 Every tool belongs to one toolset: `meta`, `project`, `build`, `plc`, `ads`, `runtime`, `license`, `io`, `hmi`,
-`scope`, `nc`, `safety`, `ibn`. A client sees the toolsets of its **tool profile**:
+`scope`, `nc`, `safety`, `ibn`, `motion`. A client sees the toolsets of its **tool profile**:
 
 | Profile | Toolsets | Chosen for |
 |---|---|---|
@@ -243,6 +243,15 @@ Two tools run the chains that otherwise take four to six calls, with the order a
   against the newest PLC source, Check all objects, the last static-analysis report, libraries installed and pinned,
   required licenses against the target, boot project, PLC runtime state, open XAE dialogs. What it cannot read without
   building or saving is `unknown`, never green. It lists findings; whether a hand-over is ready stays a human's judgement.
+
+### Motion Designer projects
+
+Two tools (toolset `motion`) write and read TwinCAT Motion Designer (TE5910) projects without the XAE:
+**`twincat_motion_design_create`** writes one servo axis as a `.tnzip` from given values (load case belt, spindle or
+rotary, motion profile, gearbox ratio, motor, drive with its accessories, DC link of an EL72, AX5000 or AX8000 with
+extra modules); **`twincat_motion_design_read`** summarises an existing project. They do no sizing and choose no
+products: the values come from the caller, and the Motion Designer does the calculation after
+*File → Open → Open Solution from Archive*.
 
 ### When the XAE shows a dialog
 

@@ -22,10 +22,23 @@ public partial class McpServerTests
         Assert.Contains("treePath", setItemProps);
         Assert.Contains("variant", setItemProps);
         Assert.Contains("disabled", setItemProps);
-        Assert.Contains("axisSimulation", setItemProps);
+        Assert.Contains("simulation", setItemProps);
+        Assert.Contains("axisSimulation", setItemProps); // deprecated name, kept for callers of 4.2-4.3
         Assert.True(setItem.ProtocolTool.Annotations?.DestructiveHint);
         Assert.True(delete.ProtocolTool.Annotations?.DestructiveHint);
         Assert.False(create.ProtocolTool.Annotations?.ReadOnlyHint);
+    }
+
+    [SkippableFact]
+    public async Task VariantEditing_SetItem_ContradictingSimulationNames_ReturnsError()
+    {
+        SkipIfNotReachable();
+        var result = await CallToolAsync("twincat_variant_set_item", new Dictionary<string, object?>
+        {
+            ["treePath"] = "TIID^Device 1", ["variant"] = "Simulation", ["simulation"] = true, ["axisSimulation"] = false,
+        });
+        Assert.StartsWith("[Error]", GetText(result));
+        Assert.Contains("contradict", GetText(result));
     }
 
     [SkippableFact]

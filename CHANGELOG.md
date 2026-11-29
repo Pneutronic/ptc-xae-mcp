@@ -10,6 +10,11 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.4.0] - 2026-11-29
+
+New toolset `motion`: write and read TwinCAT Motion Designer projects without the XAE. `twincat_variant_set_item`
+sets the Simulation Mode of an NC axis or I/O device per variant (#50).
+
 ### Added
 - TwinCAT Motion Designer (TE5910) projects, new toolset `motion`, without the XAE: `twincat_motion_design_create`
   writes one servo axis as a `.tnzip` from given values (belt, spindle or rotary load case, horizontal or vertical,

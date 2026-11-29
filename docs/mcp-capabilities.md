@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-244 tools, generated from the source attributes — one section per
+246 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -35,6 +35,7 @@
 - [IoTasks](#iotasks) (4)
 - [Libraries](#libraries) (11)
 - [Lifecycle](#lifecycle) (4)
+- [MotionDesign](#motiondesign) (2)
 - [NcAxes](#ncaxes) (5)
 - [PersistentSnapshot](#persistentsnapshot) (5)
 - [PlcControl](#plccontrol) (3)
@@ -1386,6 +1387,52 @@ Close the open solution in the XAE; saveFirst=false discards unsaved changes. A 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `saveFirst` | `bool` | `true` | Save modified documents first. Default true. |
+
+## MotionDesign
+
+### `twincat_motion_design_create`
+
+Write a TwinCAT Motion Designer project (.tnzip) for one servo axis. Writes the given values only, no sizing and no product selection: pass the load, the motion, the motor, the drive and its accessories. Writes the DC link (EL72 48 V DC, AX5000 or AX8000 400 V) with the given extra modules, the load case (belt = conveyor belt, spindle, rotary = general load case with the given inertia), the profile move out, dwell, move back, dwell, a gearbox transmission when gearRatio > 1, and a constant process force. Missing values are refused with their names. Open the file in the XAE via File > Open > Open Solution from Archive. An existing file is refused unless overwrite=true. targetPath must lie in an allowed directory (%TEMP%, %LOCALAPPDATA%\ptc-xae-mcp, the TwinCAT installation or PTC_XAE_MCP_ALLOWED_PATHS).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `targetPath` | `string` |  | Output file, must end in .tnzip. |
+| `mechanism` | `string` |  | belt \| spindle \| rotary. |
+| `moveTimeS` | `double` |  | Time for one move in s. |
+| `driveFamily` | `string?` | `null` | EL72 \| AX5000 \| AX8000 (may be left empty when drive is given). |
+| `vertical` | `bool` | `false` | Linear axes: true = vertical (90°), false = horizontal. Default false. |
+| `massKg` | `double?` | `null` | Belt/spindle: moving mass in kg. |
+| `strokeMm` | `double?` | `null` | Belt/spindle: travel per move in mm. |
+| `angleDeg` | `double?` | `null` | Rotary: rotation per move in degrees. |
+| `dwellTimeS` | `double?` | `null` | Dwell after each move in s (alternative to cycleTimeS). |
+| `cycleTimeS` | `double?` | `null` | Cycle time in s (out + dwell + back + dwell). |
+| `pulleyDiameterMm` | `double?` | `null` | Belt: pitch diameter of the drive pulley in mm. |
+| `leadMm` | `double?` | `null` | Spindle: lead in mm per revolution. |
+| `spindleType` | `string?` | `null` | Spindle: ball \| trapezoid (Motion Designer efficiency and friction presets). Default ball. |
+| `spindleInertiaKgm2` | `double?` | `null` | Spindle: inertia of the spindle in kg·m². Default 0. |
+| `inertiaKgm2` | `double?` | `null` | Rotary: inertia of the turning parts in kg·m². |
+| `gearRatio` | `double?` | `null` | Gearbox ratio i (motor turns per output turn). Default 1 = no gearbox. |
+| `externalForceN` | `double?` | `null` | Linear: constant process force in N. |
+| `loadTorqueNm` | `double?` | `null` | Rotary: constant process torque in N·m. |
+| `frictionCoefficient` | `double?` | `null` | Friction coefficient μ; empty = Motion Designer preset for the mechanism. |
+| `accelFraction` | `double?` | `null` | Acceleration time as a fraction of the move time, above 0 up to 0.5. Default 0.333. |
+| `jerkFraction` | `double?` | `null` | Jerk time as a fraction of the acceleration time, 0 to 1. Default 0.2. |
+| `motor` | `string?` | `null` | Motor order code, e.g. AM8043-0KH1-0000. Empty = no motor (the Motion Designer proposes one). |
+| `motorBrake` | `bool` | `false` | Motor with holding brake. Default false. |
+| `drive` | `string?` | `null` | Drive order code, e.g. EL7211, AX5106-0000-02xx, AX8108-0x00-0000. Empty = no drive. |
+| `driveAccessories` | `string?` | `null` | Accessories plugged into the drive, comma-separated, e.g. AX5805-0000. |
+| `additionalModules` | `string?` | `null` | Further DC link modules, comma-separated, e.g. AX8620-0000-0000. |
+| `projectName` | `string?` | `null` | Project name (default 'Motion Design'). |
+| `axisName` | `string?` | `null` | Axis name (default from the mechanism). |
+| `overwrite` | `bool` | `false` | Replace an existing file. Default false. |
+
+### `twincat_motion_design_read`
+
+Summarise a TwinCAT Motion Designer project without the XAE. Reads a .tnzip archive, a .tcmdproj or its config.xml. Per DC link the drive group, supply and extra modules; per axis the load case and its values, the motion sections, process force/mass sections, drive, motor (brake), gearbox, transmissions, overall ratio and feed constant. Contact data of the project is not returned. path must lie in an allowed directory (%TEMP%, %LOCALAPPDATA%\ptc-xae-mcp, the TwinCAT installation or PTC_XAE_MCP_ALLOWED_PATHS). Result: a summary line, then JSON.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | `string` |  | Path of the .tnzip, .tcmdproj or config.xml. |
 
 ## NcAxes
 

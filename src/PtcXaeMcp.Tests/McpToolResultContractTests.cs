@@ -121,6 +121,8 @@ public sealed class McpToolResultContractTests
         ["twincat_list_ethercat_box_catalog"] = "file-only ESI directory scan (issue #85); does not touch the XAE COM session.",
         ["twincat_read_scope_file"] = "file-only: runs TC3ScopeExportTool.exe on a .svdx; does not touch the XAE COM session.",
         ["twincat_convert_scope_file"] = "file-only: runs TC3ScopeExportTool.exe on a .svdx; does not touch the XAE COM session.",
+        ["twincat_motion_design_create"] = "file-only: writes a Motion Designer .tnzip; does not touch the XAE COM session.",
+        ["twincat_motion_design_read"] = "file-only: reads a Motion Designer .tnzip/config.xml; does not touch the XAE COM session.",
     };
 
     private static readonly Regex ToolAttributeRegex =

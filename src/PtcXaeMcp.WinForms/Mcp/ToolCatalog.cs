@@ -5,7 +5,7 @@ using ModelContextProtocol.Server;
 namespace PtcXaeMcp.WinForms.Mcp;
 
 /// <summary>A named group of tools. Every tool belongs to exactly one; <see cref="Meta"/> is always visible.</summary>
-internal enum Toolset { Meta, Project, Build, Plc, Ads, Runtime, License, Io, Hmi, Scope, Nc, Safety, Ibn }
+internal enum Toolset { Meta, Project, Build, Plc, Ads, Runtime, License, Io, Hmi, Scope, Nc, Safety, Ibn, Motion }
 
 /// <summary>What a tool may change, ordered from least to most. The access policy allows a tool up to its level.</summary>
 internal enum AccessLevel { Read = 0, Engineer = 1, Runtime = 2 }
@@ -142,6 +142,10 @@ internal static class ToolCatalog
         [
             "twincat_create_nc_task", "twincat_create_axis", "twincat_configure_axis", "twincat_list_nc_tasks_axes",
             "twincat_read_axis_params", "twincat_dump_nc_tree",
+        ]),
+        (Toolset.Motion,
+        [
+            "twincat_motion_design_create", "twincat_motion_design_read",
         ]),
         (Toolset.Safety,
         [

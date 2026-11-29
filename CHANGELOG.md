@@ -10,6 +10,13 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Added
+- TwinCAT Motion Designer (TE5910) projects, new toolset `motion`, without the XAE: `twincat_motion_design_create`
+  writes one servo axis as a `.tnzip` from given values (belt, spindle or rotary load case, horizontal or vertical,
+  profile out-dwell-back-dwell, gearbox ratio, process force, motor, drive with accessories such as AX5805, DC link of
+  an EL72 / AX5000 / AX8000 with extra modules such as AX8620); `twincat_motion_design_read` summarises a `.tnzip`,
+  `.tcmdproj` or `config.xml` without its contact data. No sizing and no product selection in the tools.
+
 ## [4.3.2] - 2026-11-27
 
 `twincat_open_project` opens a bare `.plcproj` (a library repository), a project-wide `twincat_plc_search` no longer

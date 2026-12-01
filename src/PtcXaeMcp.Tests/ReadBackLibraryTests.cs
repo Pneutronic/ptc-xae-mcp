@@ -188,4 +188,27 @@ public sealed class ReadBackLibraryTests : IDisposable
         File.WriteAllBytes(Path.Combine(repo, "MyLib.library"), [1, 2, 3, 4]);
         LibraryRepository.FindCopy(source, [Path.Combine(_dir, "repo")]).Should().EndWith("MyLib.library");
     }
+
+    // #69: TC 4026 stores an installed compiled library as "<Name>.compiled-library-ge33" with the same bytes.
+    [Fact]
+    public void Repository_FindCopy_MatchesVersionedRepositoryExtension()
+    {
+        string repo = Directory.CreateDirectory(Path.Combine(_dir, "repo", "Company", "MyLib", "1.0.0.0")).FullName;
+        string source = Path.Combine(_dir, "MyLib.compiled-library");
+        File.WriteAllBytes(source, [7, 8, 9]);
+        File.WriteAllBytes(Path.Combine(repo, "MyLib.compiled-library-ge33"), [7, 8, 9]);
+
+        LibraryRepository.FindCopy(source, [Path.Combine(_dir, "repo")]).Should().EndWith("MyLib.compiled-library-ge33");
+    }
+
+    [Theory]
+    [InlineData("MyLib.compiled-library", true)]
+    [InlineData("MyLib.compiled-library-ge33", true)]
+    [InlineData("MyLib.compiled-library-v3", true)]
+    [InlineData("MyLib.compiled-library-", false)]
+    [InlineData("MyLib.compiled-library.bak", false)]
+    [InlineData("MyLib.compiled-libraryX", false)]
+    [InlineData("MyLib.compiled-library-ge33.bak", false)]
+    public void Repository_ExtensionVariants(string name, bool match) =>
+        LibraryRepository.HasExtensionOrVariant(Path.Combine("C:", "repo", name), ".compiled-library").Should().Be(match);
 }

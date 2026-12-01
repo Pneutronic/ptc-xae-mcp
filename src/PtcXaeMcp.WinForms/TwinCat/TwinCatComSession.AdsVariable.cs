@@ -305,10 +305,12 @@ internal sealed partial class TwinCatComSession
             if (sym is null)
                 return new(false, symbolPath, null, null, resolvedNetId, adsPort, loadError!);
 
-            // Refuse writes to input-mapped symbols (%I*).
-            if (IsInputMapped(sym))
-                return new(false, symbolPath, sym.TypeName, null, resolvedNetId, adsPort,
-                    $"[Error] Symbol '{symbolPath}' is input-mapped (AT %I*) — write refused.");
+            // #71: input-mapped symbols (AT %I*) are written too. Unlinked, in simulation or with the device/terminal
+            // disabled the value holds; a linked input on active I/O is overwritten by the next I/O cycle, which the
+            // read-back below may or may not catch, so the result says so.
+            bool inputMapped = IsInputMapped(sym);
+            string okMessage = inputMapped ? AdsVariableCoordinator.InputMappedNote : "OK (read back)";
+            string overwrittenHint = inputMapped ? InputOverwrittenHint : OverwrittenHint;
 
             string plcType = NormalizeTypeName(sym.TypeName);
 
@@ -325,10 +327,10 @@ internal sealed partial class TwinCatComSession
                         string? mismatch = PlcStringCodec.SlotMismatch(written, back, i * elemSize, elemSize);
                         if (mismatch is not null)
                             return new(false, symbolPath, plcType, null, resolvedNetId, adsPort,
-                                $"[Error] The STRING array write did not land: element {i}: {mismatch}" + OverwrittenHint);
+                                $"[Error] The STRING array write did not land: element {i}: {mismatch}" + overwrittenHint);
                     }
                     string[] roundTrip = ReadStringArray(client, symbolPath, sym, arrCount);
-                    return new(true, symbolPath, plcType, roundTrip, resolvedNetId, adsPort, "OK (read back)");
+                    return new(true, symbolPath, plcType, roundTrip, resolvedNetId, adsPort, okMessage);
                 }
                 catch (Exception ex) when (ComCall.NotBusy(ex)) {
                     return new(false, symbolPath, plcType, null, resolvedNetId, adsPort,
@@ -345,9 +347,9 @@ internal sealed partial class TwinCatComSession
                     string? mismatch = PlcStringCodec.SlotMismatch(written, back, 0, written.Length);
                     if (mismatch is not null)
                         return new(false, symbolPath, plcType, null, resolvedNetId, adsPort,
-                            $"[Error] The STRING write did not land: {mismatch}" + OverwrittenHint);
+                            $"[Error] The STRING write did not land: {mismatch}" + overwrittenHint);
                     return new(true, symbolPath, plcType, PlcStringCodec.Decode(back, 0, back.Length),
-                        resolvedNetId, adsPort, "OK (read back)");
+                        resolvedNetId, adsPort, okMessage);
                 }
                 catch (Exception ex) when (ComCall.NotBusy(ex)) {
                     return new(false, symbolPath, plcType, null, resolvedNetId, adsPort,
@@ -377,8 +379,8 @@ internal sealed partial class TwinCatComSession
                     string? enumMismatch = AdsReadBack.PrimitiveMismatch(enumConverted, enumBack);
                     if (enumMismatch is not null)
                         return new(false, symbolPath, plcType, ToEnumJsonValue(enumBack, enumType), resolvedNetId, adsPort,
-                            $"[Error] The write did not land: {enumMismatch}" + OverwrittenHint);
-                    return new(true, symbolPath, plcType, ToEnumJsonValue(enumBack, enumType), resolvedNetId, adsPort, "OK (read back)");
+                            $"[Error] The write did not land: {enumMismatch}" + overwrittenHint);
+                    return new(true, symbolPath, plcType, ToEnumJsonValue(enumBack, enumType), resolvedNetId, adsPort, okMessage);
                 }
                 finally
                 {
@@ -408,8 +410,8 @@ internal sealed partial class TwinCatComSession
                 string? mismatch = AdsReadBack.PrimitiveMismatch(converted, back);
                 if (mismatch is not null)
                     return new(false, symbolPath, plcType, ConvertToJson(back, plcType), resolvedNetId, adsPort,
-                        $"[Error] The write did not land: {mismatch}" + OverwrittenHint);
-                return new(true, symbolPath, plcType, ConvertToJson(back, plcType), resolvedNetId, adsPort, "OK (read back)");
+                        $"[Error] The write did not land: {mismatch}" + overwrittenHint);
+                return new(true, symbolPath, plcType, ConvertToJson(back, plcType), resolvedNetId, adsPort, okMessage);
             }
             finally
             {
@@ -675,11 +677,19 @@ internal sealed partial class TwinCatComSession
     private static string ResolveAmsNetId(string? amsNetId) =>
         AdsTargetNetId.Resolve(amsNetId, LocalAmsNetIdResolver.Shared, ProjectTargetNetIdOrNull);
 
-    // Reads TargetNetId from the open solution's .tsproj. Parsed from the file
-    // rather than asked of COM, so it also works when the XAE is busy or absent.
-    // A .tsproj without one targets Local (AdsTargetNetId.ProjectTargetIsLocal).
+    // The open solution's target: first the XAE's own (ITcSysManager.GetTargetNetId, so a twincat_set_target
+    // that is not saved yet counts, #70), then TargetNetId from the .tsproj on disk, which also works when the
+    // XAE is busy. A target that is Local, or a .tsproj without one, gives AdsTargetNetId.ProjectTargetIsLocal.
     private static string? ProjectTargetNetIdOrNull()
     {
+        try
+        {
+            object sysObj = RequireSystemManager(GetActiveTcDte());
+            string? live = ComCall.ReadProp(() => (string?)((dynamic)sysObj).GetTargetNetId(), null);
+            if (live is not null) return AdsTargetNetId.NormalizeProjectTarget(live);
+        }
+        catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
+
         bool readOne = false;
         try
         {
@@ -856,6 +866,10 @@ internal sealed partial class TwinCatComSession
             try { client.DeleteVariableHandle(handle); } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
         }
     }
+
+    private const string InputOverwrittenHint =
+        " (the ADS write returned without error; the symbol is input-mapped (AT %I*), so a linked input on active I/O " +
+        "is overwritten every I/O cycle - write it in simulation, unlinked, or with the device disabled)";
 
     private const string OverwrittenHint =
         " (the ADS write returned without error; if the PLC program assigns this variable every cycle, it overwrites the value)";

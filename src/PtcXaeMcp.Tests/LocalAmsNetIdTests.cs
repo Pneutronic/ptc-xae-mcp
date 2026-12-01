@@ -343,4 +343,34 @@ public class LocalAmsNetIdTests
         Assert.Equal(RouterNetId, AdsTargetNetId.Resolve("project", local, () => AdsTargetNetId.ProjectTargetIsLocal));
         Assert.Equal(1, local.Calls);
     }
+
+    // #70: the XAE's GetTargetNetId reports a Local target in several spellings.
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("  ", "")]
+    [InlineData("0.0.0.0.0.0", "")]
+    [InlineData("Local", "")]
+    [InlineData("127.0.0.1.1.1", "")]
+    [InlineData(" 192.168.250.20.1.1 ", "192.168.250.20.1.1")]
+    public void ProjectTarget_IsNormalized(string reported, string expected) =>
+        Assert.Equal(expected, AdsTargetNetId.NormalizeProjectTarget(reported));
+
+    // #70: a call without amsNetId that failed on the local system names the project target it may have meant.
+    [Fact]
+    public void DefaultTargetHint_NamesTheProjectTarget_WhenItDiffers()
+    {
+        string? hint = AdsTargetNetId.DefaultTargetHint(null, RouterNetId, "192.168.250.20.1.1");
+
+        Assert.NotNull(hint);
+        Assert.Contains("192.168.250.20.1.1", hint);
+        Assert.Contains("amsNetId=\"project\"", hint);
+    }
+
+    [Theory]
+    [InlineData("192.168.250.20.1.1", "192.168.250.20.1.1")] // NetId was given
+    [InlineData(null, null)]                                 // project target unknown
+    [InlineData(null, "")]                                   // project target is Local
+    [InlineData(null, RouterNetId)]                          // project target is what was used
+    public void DefaultTargetHint_IsNull_OtherwiseNot(string? requested, string? projectTarget) =>
+        Assert.Null(AdsTargetNetId.DefaultTargetHint(requested, RouterNetId, projectTarget));
 }

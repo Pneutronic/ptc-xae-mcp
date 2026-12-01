@@ -10,6 +10,19 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Changed
+- `twincat_write_ads_variable` writes input-mapped symbols (`AT %I*`) instead of refusing them (#71). The value
+  holds in simulation, when the input is unlinked or its device/terminal is disabled; the result then carries a
+  `note`. A linked input on active I/O is overwritten by the next I/O cycle, and a read-back that catches it says so.
+
+### Fixed
+- `twincat_install_library` no longer reports a failure when the repository stores the file under a versioned
+  extension such as `.compiled-library-ge33` (#69); the read-back now finds that byte-identical copy.
+- `amsNetId="project"` follows an unsaved `twincat_set_target`: the target is asked of the XAE first, the `.tsproj`
+  on disk is only the fallback (#70). `twincat_plc_start` / `twincat_plc_stop` document `"project"`, and a call
+  without `amsNetId` that fails on the local system names the project target and how to address it. The local
+  system stays the default, so a NetId-less call is never redirected to a plant.
+
 ## [4.4.0] - 2026-11-29
 
 New toolset `motion`: write and read TwinCAT Motion Designer projects without the XAE. `twincat_variant_set_item`

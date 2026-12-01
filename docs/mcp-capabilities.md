@@ -108,7 +108,7 @@ Dump an FB/struct instance's member layout and RPC methods via ADS. Read-only di
 
 ### `twincat_write_ads_variable`
 
-Write a value to a live PLC symbol via ADS on a running PLC or UMR. Takes effect in the running process immediately. Refuses input-mapped symbols (AT %I*). Returns JSON { success, symbol, plcType, writtenValue, amsNetId, adsPort } or [Error].
+Write a value to a live PLC symbol via ADS on a running PLC or UMR. Takes effect in the running process immediately and is read back. Input-mapped symbols (AT %I*) are written too: the value holds in simulation, when the input is unlinked or its device/terminal is disabled; a linked input on active I/O is overwritten by the next I/O cycle (the result then carries a note). Returns JSON { success, symbol, plcType, writtenValue, amsNetId, adsPort, note? } or [Error].
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1564,7 +1564,7 @@ Start the PLC runtime (RUN) over ADS. Use after twincat_login mode=download, whi
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `amsNetId` | `string?` | `null` | Target AmsNetId. Default: the local NetId. |
+| `amsNetId` | `string?` | `null` | Target AmsNetId, or "project" for the open project's target (twincat_set_target). Default: the local NetId. |
 | `adsPort` | `int` | `851` | ADS port of the PLC runtime. Default 851 (first PLC). |
 
 ### `twincat_plc_stop`
@@ -1573,7 +1573,7 @@ Stop the PLC runtime over ADS; on a real machine this stops the process. Reads t
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `amsNetId` | `string?` | `null` | Target AmsNetId. Default: the local NetId. |
+| `amsNetId` | `string?` | `null` | Target AmsNetId, or "project" for the open project's target (twincat_set_target). Default: the local NetId. |
 | `adsPort` | `int` | `851` | ADS port of the PLC runtime. Default 851 (first PLC). |
 
 ### `twincat_activate_boot_project`

@@ -231,4 +231,30 @@ internal static class AdsTargetNetId
         if (!string.IsNullOrWhiteSpace(requested)) return requested;
         return local.Resolve().NetId;
     }
+
+    /// <summary>
+    /// A target as the XAE reports it (<c>GetTargetNetId</c>): empty, 0.0.0.0.0.0, the loopback and "local" are a
+    /// Local target (<see cref="ProjectTargetIsLocal"/>); anything else is returned trimmed.
+    /// </summary>
+    public static string NormalizeProjectTarget(string target)
+    {
+        string t = target.Trim();
+        return t.Length == 0 || t == "0.0.0.0.0.0" || t == LocalAmsNetId.LoopbackNetId
+               || string.Equals(t, "local", StringComparison.OrdinalIgnoreCase)
+            ? ProjectTargetIsLocal
+            : t;
+    }
+
+    /// <summary>
+    /// Hint for a failed call that went to the local default (no <paramref name="requested"/> NetId) while the open
+    /// solution targets another system (#70): names that target and how to address it. Null when a NetId was given,
+    /// the project target is unknown or Local, or it is the NetId that was used.
+    /// </summary>
+    public static string? DefaultTargetHint(string? requested, string usedNetId, string? projectTarget)
+    {
+        if (!string.IsNullOrWhiteSpace(requested) || string.IsNullOrEmpty(projectTarget)) return null;
+        if (string.Equals(projectTarget, usedNetId, StringComparison.OrdinalIgnoreCase)) return null;
+        return $" Without amsNetId the call goes to the local system ({usedNetId}); the open project targets " +
+               $"{projectTarget}. Pass amsNetId=\"{ProjectKeyword}\" (or \"{projectTarget}\") to address the project target.";
+    }
 }

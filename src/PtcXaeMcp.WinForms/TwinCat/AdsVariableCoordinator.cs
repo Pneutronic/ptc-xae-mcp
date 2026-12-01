@@ -174,6 +174,18 @@ internal sealed class AdsVariableCoordinator(ITwinCatSession session)
         if (!r.Success)
             return FailedAt(r.Message, r.AmsNetId, r.AdsPort);
 
+        if (r.Message == InputMappedNote)
+            return JsonSerializer.Serialize(new
+            {
+                success = true,
+                symbol = r.Symbol,
+                plcType = r.PlcType,
+                writtenValue = r.Value,
+                amsNetId = r.AmsNetId,
+                adsPort = r.AdsPort,
+                note = InputMappedNote,
+            }, JsonOpts);
+
         return JsonSerializer.Serialize(new
         {
             success = true,
@@ -184,4 +196,12 @@ internal sealed class AdsVariableCoordinator(ITwinCatSession session)
             adsPort = r.AdsPort,
         }, JsonOpts);
     }
+
+    /// <summary>
+    /// Result note of a write to an input-mapped symbol (AT %I*, #71): the value read back holds only while no active
+    /// I/O drives the input (simulation, unlinked, device or terminal disabled).
+    /// </summary>
+    internal const string InputMappedNote =
+        "Input-mapped (AT %I*): the value was read back, but a linked input on active I/O is overwritten by the next " +
+        "I/O cycle. It holds in simulation, when the input is unlinked, or with the device/terminal disabled.";
 }

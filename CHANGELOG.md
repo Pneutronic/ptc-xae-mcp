@@ -10,6 +10,11 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-01
+
+`twincat_write_ads_variable` writes input-mapped symbols (`AT %I*`) for simulation (#71). Fixes a false failure of
+`twincat_install_library` (#69) and makes `amsNetId="project"` follow an unsaved `twincat_set_target` (#70).
+
 ### Changed
 - `twincat_write_ads_variable` writes input-mapped symbols (`AT %I*`) instead of refusing them (#71). The value
   holds in simulation, when the input is unlinked or its device/terminal is disabled; the result then carries a
@@ -1057,7 +1062,9 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.3.2...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.5.0...HEAD
+[4.5.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.0
+[4.4.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.4.0
 [4.3.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.3.2
 [4.3.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.3.1
 [4.3.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.3.0

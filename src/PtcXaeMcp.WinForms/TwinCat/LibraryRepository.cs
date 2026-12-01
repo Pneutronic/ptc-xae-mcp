@@ -35,10 +35,13 @@ internal static class LibraryRepository
         foreach (string root in roots)
         {
             var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
-            foreach (string candidate in Directory.EnumerateFiles(root, "*" + source.Extension, options))
+            // The repository may store the file under a versioned extension (TC 4026: ".compiled-library-ge33",
+            // ".compiled-library-v3") with the same bytes, so match the extension as a prefix (#69).
+            foreach (string candidate in Directory.EnumerateFiles(root, "*" + source.Extension + "*", options))
             {
                 try
                 {
+                    if (!HasExtensionOrVariant(candidate, source.Extension)) continue;
                     var fi = new FileInfo(candidate);
                     if (fi.Length != source.Length ||
                         string.Equals(fi.FullName, source.FullName, StringComparison.OrdinalIgnoreCase))
@@ -50,6 +53,16 @@ internal static class LibraryRepository
             }
         }
         return null;
+    }
+
+    // ".compiled-library" or ".compiled-library-<suffix>"; not ".compiled-libraryX" or ".library.bak".
+    internal static bool HasExtensionOrVariant(string path, string extension)
+    {
+        string name = Path.GetFileName(path);
+        int at = name.LastIndexOf(extension, StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return false;
+        string rest = name[(at + extension.Length)..];
+        return rest.Length == 0 || (rest[0] == '-' && rest.Length > 1 && !rest.Contains('.'));
     }
 
     private static byte[] Hash(string path)

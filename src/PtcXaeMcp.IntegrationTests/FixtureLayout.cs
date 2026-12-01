@@ -105,7 +105,7 @@ public static class FixtureLayout
 
     public const string GvlName = "GVL_Fixture";
     public const string BoolSymbol = GvlName + ".bEnable";
-    /// <summary>BOOL declared <c>AT %I*</c> — a write via ADS must be refused.</summary>
+    /// <summary>BOOL declared <c>AT %I*</c>; a write via ADS carries the input-mapped note.</summary>
     public const string InputMappedBoolSymbol = GvlName + ".bInputSignal";
     /// <summary>UINT initialised to <see cref="UintSymbolValue"/>; also the runtime-readiness probe.</summary>
     public const string UintSymbol = GvlName + ".nCount";

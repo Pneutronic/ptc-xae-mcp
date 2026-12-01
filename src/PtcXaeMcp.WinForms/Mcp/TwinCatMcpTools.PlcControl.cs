@@ -12,7 +12,7 @@ internal sealed partial class TwinCatMcpTools
                  "the downloaded program instead of reloading the old boot project. Reads the state back, so a command " +
                  "without effect is reported as a failure.")]
     public string PlcStart(
-        [Description("Target AmsNetId. Default: the local NetId.")] string? amsNetId = null,
+        [Description("Target AmsNetId, or \"project\" for the open project's target (twincat_set_target). Default: the local NetId.")] string? amsNetId = null,
         [Description("ADS port of the PLC runtime. Default 851 (first PLC).")] int adsPort = 851,
         CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_plc_start", new { amsNetId, adsPort }, () =>
@@ -23,7 +23,7 @@ internal sealed partial class TwinCatMcpTools
     [Description("Stop the PLC runtime over ADS; on a real machine this stops the process. " +
                  "Reads the state back and reports the actual runtime state.")]
     public string PlcStop(
-        [Description("Target AmsNetId. Default: the local NetId.")] string? amsNetId = null,
+        [Description("Target AmsNetId, or \"project\" for the open project's target (twincat_set_target). Default: the local NetId.")] string? amsNetId = null,
         [Description("ADS port of the PLC runtime. Default 851 (first PLC).")] int adsPort = 851,
         CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_plc_stop", new { amsNetId, adsPort }, () =>

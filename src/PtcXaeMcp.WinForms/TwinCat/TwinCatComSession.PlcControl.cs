@@ -72,8 +72,15 @@ internal sealed partial class TwinCatComSession
                       "The command was accepted but the runtime did not change state (no program loaded, or it faulted).");
         }
         catch (Exception ex) when (ComCall.NotBusy(ex)) {
+            // Only a hint: an absent XAE or solution must not turn the reported failure into another one.
+            string? hint = null;
+            if (string.IsNullOrWhiteSpace(amsNetId))
+            {
+                try { hint = AdsTargetNetId.DefaultTargetHint(amsNetId, resolvedNetId, ProjectTargetNetIdOrNull()); }
+                catch (Exception hintEx) when (ComCall.NotBusy(hintEx)) { }
+            }
             return new(false, null, null, resolvedNetId, adsPort,
-                $"[Error] PLC {verb} failed on {resolvedNetId}:{adsPort}: {ex.Message}");
+                $"[Error] PLC {verb} failed on {resolvedNetId}:{adsPort}: {ex.Message}{hint}");
         }
     }
 #endif

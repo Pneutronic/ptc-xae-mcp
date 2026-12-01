@@ -124,9 +124,9 @@ public class AdsVariableIntegrationTests : IAsyncLifetime
 
     // ---- Write tests ---------------------------------------------------------
 
-    [Trait("Description", "Schreiben auf ein eingangsgemapptes Symbol (AT %I*, GVL_Fixture.bInputSignal) → abgewiesen.")]
+    [Trait("Description", "Schreiben auf ein eingangsgemapptes Symbol (AT %I*, GVL_Fixture.bInputSignal) → geschrieben mit Hinweis, oder vom I/O-Zyklus überschrieben gemeldet.")]
     [SkippableFact]
-    public async Task Write_InputMapped_Refused()
+    public async Task Write_InputMapped_IsWrittenOrReportedOverwritten()
     {
         SkipIfNotReady();
         var text = await CallAsync("twincat_write_ads_variable",
@@ -136,10 +136,13 @@ public class AdsVariableIntegrationTests : IAsyncLifetime
                 ["value"] = "true",
             });
 
-        // Must refuse: AT %I* symbol.
-        // If the input-mapped detection is inconclusive (fail-open), we accept
-        // either [Error] or a success JSON (documented limitation in spec).
-        Assert.False(string.IsNullOrWhiteSpace(text));
+        // The input is linked to an EL1008 channel. Without driving I/O the value holds and the result carries
+        // the input-mapped note; with active I/O the read-back reports it overwritten. Never a plain refusal.
+        Assert.DoesNotContain("write refused", text);
+        if (text.StartsWith("[Error]", StringComparison.Ordinal))
+            Assert.Contains("AT %I*", text);
+        else
+            Assert.Contains("\"success\":true", text.Replace(" ", ""));
     }
 
     [Trait("Description", "Schreiben mit leerem Symbolpfad → muss mit [Error] abgewiesen werden.")]

@@ -59,8 +59,10 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_write_ads_variable", ReadOnly = false, Destructive = true)]
     [Description("Write a value to a live PLC symbol via ADS on a running PLC or UMR. " +
-                 "Takes effect in the running process immediately. Refuses input-mapped symbols (AT %I*). " +
-                 "Returns JSON { success, symbol, plcType, writtenValue, amsNetId, adsPort } or [Error].")]
+                 "Takes effect in the running process immediately and is read back. Input-mapped symbols (AT %I*) are written " +
+                 "too: the value holds in simulation, when the input is unlinked or its device/terminal is disabled; a linked " +
+                 "input on active I/O is overwritten by the next I/O cycle (the result then carries a note). " +
+                 "Returns JSON { success, symbol, plcType, writtenValue, amsNetId, adsPort, note? } or [Error].")]
     public string WriteAdsVariable(
         [Description("Fully-qualified PLC symbol path, e.g. 'MAIN.bEnable'.")] string symbolPath,
         [Description("Value as text, e.g. 'true', '42', '3.14', 'Hello'. BOOL accepts only true/false/1/0; " +

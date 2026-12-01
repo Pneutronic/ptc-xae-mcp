@@ -180,21 +180,35 @@ public class AdsVariableTests
     }
 
     [Fact]
-    public void Coordinator_Write_InputMappedRefused_ReturnsErrorString()
+    // #71: input-mapped symbols are written; the result carries the note about active I/O.
+    public void Coordinator_Write_InputMapped_SucceedsWithNote()
     {
         var fake = new FakeTwinCatSession
         {
             FakeWriteAdsVariableResult = new AdsVariableResult(
-                false, "GVL_Safety.bSI_DriveReleased", "BOOL", null,
-                "127.0.0.1.1.1", 851,
-                "[Error] Symbol 'GVL_Safety.bSI_DriveReleased' is input-mapped (AT %I*) — write refused."),
+                true, "GVL_Cmd.bStart", "BOOL", true, "127.0.0.1.1.1", 851, AdsVariableCoordinator.InputMappedNote),
         };
 
-        var text = new AdsVariableCoordinator(fake).WriteAdsVariable(
-            "GVL_Safety.bSI_DriveReleased", "true", null, null);
+        var text = new AdsVariableCoordinator(fake).WriteAdsVariable("GVL_Cmd.bStart", "true", null, null);
 
-        Assert.StartsWith("[Error]", text);
-        Assert.Contains("input-mapped", text);
+        using var doc = JsonDocument.Parse(text);
+        Assert.True(doc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Contains("AT %I*", doc.RootElement.GetProperty("note").GetString());
+    }
+
+    [Fact]
+    public void Coordinator_Write_NotInputMapped_HasNoNote()
+    {
+        var fake = new FakeTwinCatSession
+        {
+            FakeWriteAdsVariableResult = new AdsVariableResult(
+                true, "MAIN.bEnable", "BOOL", true, "127.0.0.1.1.1", 851, "OK (read back)"),
+        };
+
+        var text = new AdsVariableCoordinator(fake).WriteAdsVariable("MAIN.bEnable", "true", null, null);
+
+        using var doc = JsonDocument.Parse(text);
+        Assert.False(doc.RootElement.TryGetProperty("note", out _));
     }
 
     [Fact]

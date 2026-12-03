@@ -65,7 +65,7 @@ dotnet test src\PtcXaeMcp.IntegrationTests --filter Stage=XAE
 
 Without `PTC_XAE_MCP_REQUIRE_LIVE` (and without `PTC_XAE_MCP_FIXTURE_SLN`) every live test skips.
 `PTC_XAE_MCP_FIXTURE_SLN` points the suite at another, disposable `.sln` (used as-is). Recreate
-the fixture with `python tests\Fixtures\create_fixture.py --force` (needs `pywin32` + `mcp`).
+the fixture with `python tests\Fixtures\create_fixture.py --force` (needs the `mcp` package and the server on port 5010).
 
 **Appium (requires Appium server + WinAppDriver/appium-windows-driver, and the exe running):**
 

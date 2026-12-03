@@ -10,6 +10,23 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Added
+- `twincat_solution_create` creates a new solution with one empty TwinCAT project from the installed project
+  template, like File > New > TwinCAT Project. It launches the XAE if none runs and works on 4024 and 4026 (#81).
+
+### Changed
+- `twincat_open_project` sets `TwinCAT RT (x64)` when the XAE opens a project saved for a 64-bit target
+  (`Target64Bit="true"`) with `TwinCAT RT (x86)`. That happens on the first open without a `.suo`, and a save
+  then drops `Target64Bit` from the `.tsproj`. The result says so; if the platform does not change, the warning
+  stays (#83).
+- `tests/Fixtures/create_fixture.py` uses only the MCP server, no longer pywin32. It runs with the `mcp` 1.x and
+  2.x client, uses the current `twincat_link_variables` parameters and finds the PLC project node on 4024 and
+  4026 (#80).
+
+### Fixed
+- The `twincat_plc_rename` note for `updateReferences=false` names 4024.22 as well: the XAE renames the callers
+  there too (#82).
+
 ## [4.5.1] - 2026-12-03
 
 Fixes findings of a test against TwinCAT 3.1.4024.22 (#79, #83–#88).

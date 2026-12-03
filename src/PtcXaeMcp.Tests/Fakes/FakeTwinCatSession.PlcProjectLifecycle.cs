@@ -54,4 +54,21 @@ internal sealed partial class FakeTwinCatSession
         ActiveSlnPath = sln;
         return sln;
     }
+
+    public Exception? CreateSolutionThrows { get; set; }
+
+    public string CreateSolution(string destDir, string name, string templatePath)
+    {
+        CallLog.Add($"CreateSolution({destDir},{name},{templatePath})");
+        if (CreateSolutionThrows is not null) throw CreateSolutionThrows;
+        if (NoOpMutations.Contains(nameof(CreateSolution))) return string.Empty;
+        string projectDir = Path.Combine(destDir, name);
+        Directory.CreateDirectory(projectDir);
+        File.WriteAllText(Path.Combine(projectDir, name + ".tsproj"), "<TcSmProject><Project/></TcSmProject>");
+        string sln = Path.Combine(destDir, name + ".sln");
+        File.WriteAllText(sln, "sln");
+        SolutionOpen = true;
+        ActiveSlnPath = sln;
+        return sln;
+    }
 }

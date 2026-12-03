@@ -71,6 +71,7 @@ public partial class McpServerTests
         Assert.Contains("twincat_plc_project_create", names);
         Assert.Contains("twincat_plc_instance_from_tmc", names);
         Assert.Contains("twincat_solution_open_archive", names);
+        Assert.Contains("twincat_solution_create", names);
         Assert.Contains("twincat_solution_save_archive", names);
         Assert.Contains("twincat_plc_project_import", names);
         Assert.Contains("twincat_plc_project_export", names);

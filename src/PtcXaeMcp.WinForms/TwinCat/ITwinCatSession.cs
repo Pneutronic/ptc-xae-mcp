@@ -424,6 +424,11 @@ internal interface ITwinCatSession : IDisposable
     string SetTarget(string netId, string? platform);
     /// <summary>The open project's active platform and target NetId (issue #58). A value the XAE does not give is null.</summary>
     ProjectTargetInfo ReadProjectTarget();
+    /// <summary>
+    /// Issue #83: sets the active solution platform (ConfigurationManager.ActiveTargetPlatform) and returns what it
+    /// reads back afterwards. The target NetId is not touched.
+    /// </summary>
+    string SetActivePlatform(string platform);
     string RestartRuntime();
 
     // ---- scope-measurement ----
@@ -813,6 +818,13 @@ internal interface ITwinCatSession : IDisposable
     /// and opens it (a solution open before is replaced). Returns the full path of the now-open .sln.
     /// </summary>
     string OpenSolutionArchive(string tszipPath, string destDir, string name);
+
+    /// <summary>
+    /// Issue #81: <c>dte.Solution.Create(destDir, name)</c>, then <c>AddFromTemplate(templatePath, destDir/name, name)</c>
+    /// and <c>SaveAs(destDir/name.sln)</c> — a new solution with one empty TwinCAT project, now open. Returns the full
+    /// path of the open .sln.
+    /// </summary>
+    string CreateSolution(string destDir, string name, string templatePath);
 
     // ---- plc-instance-settings ----
     /// <summary>Name and ItemType of each child of <paramref name="treePath"/>, in tree order (match by type, not label).</summary>

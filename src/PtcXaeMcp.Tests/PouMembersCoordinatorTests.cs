@@ -363,6 +363,8 @@ public class PouMembersCoordinatorTests
     public void RefactoringNote_WithoutPrompt_DependsOnUpdateReferences()
     {
         Assert.Contains("could NOT be enforced", PouMembersCoordinator.RefactoringNote(null, updateReferences: false));
+        // Issue #82: seen on both builds, so the note names both.
+        Assert.Contains("seen live on 4024.22 and 4026.22", PouMembersCoordinator.RefactoringNote(null, updateReferences: false));
         Assert.DoesNotContain("could NOT be enforced", PouMembersCoordinator.RefactoringNote(null, updateReferences: true));
         Assert.Equal("Refactoring prompt: answered 'Ja'.", PouMembersCoordinator.RefactoringNote("answered 'Ja'", true));
     }

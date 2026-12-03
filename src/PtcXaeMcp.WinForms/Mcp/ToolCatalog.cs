@@ -63,7 +63,7 @@ internal static class ToolCatalog
         (Toolset.Project,
         [
             "twincat_open_project", "twincat_close_project", "twincat_save_project", "twincat_get_active_project",
-            "twincat_solution_open_archive", "twincat_solution_save_archive", "twincat_set_active_variant",
+            "twincat_solution_open_archive", "twincat_solution_save_archive", "twincat_solution_create", "twincat_set_active_variant",
             "twincat_get_variant_status", "twincat_variant_create", "twincat_variant_delete",
             "twincat_variant_set_item", "twincat_force_close_xae", "twincat_plc_project_create",
             "twincat_plc_project_add_existing", "twincat_plc_project_export", "twincat_plc_project_import",

@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-246 tools, generated from the source attributes — one section per
+247 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -34,7 +34,7 @@
 - [IoMapping](#iomapping) (4)
 - [IoTasks](#iotasks) (4)
 - [Libraries](#libraries) (11)
-- [Lifecycle](#lifecycle) (4)
+- [Lifecycle](#lifecycle) (5)
 - [MotionDesign](#motiondesign) (2)
 - [NcAxes](#ncaxes) (5)
 - [PersistentSnapshot](#persistentsnapshot) (5)
@@ -1365,6 +1365,17 @@ Open a TwinCAT solution or project in the XAE, launching the XAE if needed. A pr
 | `closeCurrentFirst` | `bool` | `false` | Close the open solution first, without saving. Default false. |
 | `allowMissingReferences` | `bool` | `false` | Open despite missing .xti files (result starts with [Warn]). Default false refuses. |
 | `host` | `string` | `"auto"` | XAE host: 'auto' (default, selected by TcVersion), '64' or '32'. '64' opens an older project in the 64-bit XAE; the .tsproj TcVersion is never rewritten. Refused if that XAE is not installed or one of the other bitness is running. |
+
+### `twincat_solution_create`
+
+Create and open a new solution with one empty TwinCAT project. It is <destDir>\<name>.sln with <destDir>\<name>\<name>.tsproj, made from the installed TwinCAT project template as File > New > TwinCAT Project does. Launches the XAE if none runs. An open solution is closed (without saving) only when closeCurrentFirst=true. Verified by the files on disk and the open solution. Then twincat_plc_project_create adds a PLC project.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `destDir` | `string` |  | Absolute directory for the new solution (new or empty; its parent must exist). |
+| `name` | `string` |  | Name of the solution and its TwinCAT project (without extension). |
+| `closeCurrentFirst` | `bool` | `false` | Close the open solution first, without saving. Default false. |
+| `host` | `string` | `"auto"` | XAE host to launch when none runs: 'auto' (default), '64' or '32'. |
 
 ### `twincat_save_project`
 

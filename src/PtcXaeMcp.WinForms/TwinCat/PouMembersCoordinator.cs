@@ -294,10 +294,10 @@ internal sealed class PouMembersCoordinator(ITwinCatSession session)
             : updateReferences
                 ? "Refactoring prompt: none appeared. The XAE may have updated the callers on its own or not at all — " +
                   "rebuild (twincat_build_plc) to check the callers of the old name."
-                // Issue #239: on 4026.22 the XAE rewrote a caller WITHOUT asking, so "leave the callers" was
+                // Issue #239/#82: on 4024.22 and 4026.22 the XAE rewrote a caller WITHOUT asking, so "leave the callers" was
                 // not enforceable. Say so instead of implying the callers still use the old name.
                 : "Refactoring prompt: none appeared. updateReferences=false could NOT be enforced: the XAE may have " +
-                  "renamed the callers on its own without asking (seen live on 4026.22, issue #239). Search the " +
+                  "renamed the callers on its own without asking (seen live on 4024.22 and 4026.22, issue #82). Search the " +
                   "project for the old and the new name and rebuild before relying on the callers.";
 
     private static string PromptSuffix(string? prompt) => prompt is null ? "" : $" (refactoring prompt: {prompt})";

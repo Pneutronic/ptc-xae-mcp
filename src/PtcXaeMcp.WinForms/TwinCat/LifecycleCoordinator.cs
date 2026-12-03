@@ -14,6 +14,63 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
 
     internal sealed record FileReferenceMemo(string SolutionPath, string Description);
 
+    /// <summary>
+    /// Issue #81 (twincat_solution_create): a new solution &lt;destDir&gt;\&lt;name&gt;.sln with one empty TwinCAT project
+    /// &lt;destDir&gt;\&lt;name&gt;\&lt;name&gt;.tsproj from the installed project template, the way File &gt; New &gt; TwinCAT
+    /// Project makes it. Launches the XAE when none runs. Proved by the files on disk and the open solution.
+    /// </summary>
+    public async Task<string> CreateSolutionAsync(string destDir, string name, bool closeCurrentFirst, CancellationToken ct,
+        string host = "auto", Func<string, bool>? fileExists = null, IReadOnlyList<string>? templateCandidates = null)
+    {
+        fileExists ??= File.Exists;
+        if (PlcProjectLifecycleArgs.ValidateProjectName(name) is { } nameError) return $"[Error] {nameError}";
+        if (string.IsNullOrWhiteSpace(destDir) || !Path.IsPathFullyQualified(destDir))
+            return $"[Error] destDir must be an absolute path: {destDir}";
+        if (Directory.Exists(destDir) && Directory.EnumerateFileSystemEntries(destDir).Any())
+            return $"[Error] destDir '{destDir}' already exists and is not empty — pass a new or empty directory.";
+        string? parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(destDir));
+        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent))
+            return $"[Error] The parent directory of destDir does not exist: {parent}";
+        if (!XaeHostReport.TryParseOverride(host, out XaeHostClass? hostOverride))
+            return $"[Error] host must be auto, 64 or 32 (got '{host}').";
+        if (hostOverride is { } forcedClass && HostOverrideError(forcedClass) is { } overrideError)
+            return $"[Error] {overrideError}";
+
+        templateCandidates ??= TwinCatProjectTemplate.Candidates();
+        string? template = TwinCatProjectTemplate.Find(templateCandidates, fileExists);
+        if (template is null)
+            return "[Error] The TwinCAT project template was not found (looked for " +
+                   string.Join(", ", templateCandidates) + "). Is the TwinCAT XAE installed?";
+
+        if (session.MultiXaeBlockReason() is { } multi) return multi;
+        if (!session.IsConnected)
+            await session.ConnectOrLaunchAsync(launchWithSlnPath: null, timeout: LaunchTimeout, ct: ct, hostOverride: hostOverride);
+        if (!session.IsConnected)
+            return "[Error] Unable to connect to TwinCAT XAE after launch attempt.";
+        if (session.HasOpenSolution())
+        {
+            if (!closeCurrentFirst)
+                return "[Error] A solution is already open. Use closeCurrentFirst=true (closes it without saving) or close it first.";
+            session.CloseSolution(saveFirst: false);
+        }
+
+        string opened = session.CreateSolution(destDir, name, template);
+        session.SaveAll();
+
+        string sln = Path.Combine(destDir, name + ".sln");
+        string tsproj = Path.Combine(destDir, name, name + ".tsproj");
+        var missing = new[] { sln, tsproj }.Where(f => !File.Exists(f)).ToList();
+        if (missing.Count > 0)
+            return $"[Error] The new solution did not land: {string.Join(" and ", missing)} does not exist after the XAE returned " +
+                   $"(open solution: '{opened}').";
+        string? active = session.ActiveSolutionPath();
+        if (!SolutionPathMatch.Equal(active, sln))
+            return $"[Error] The solution was created as '{sln}', but the open solution is '{active ?? "<none>"}'. Open it with twincat_open_project.";
+        return $"Created solution {sln} with the empty TwinCAT project {tsproj} (template {template}). " +
+               $"read-back: both files exist, the open solution is {active}.\n" +
+               $"{McpErrors.NextPrefix}twincat_plc_project_create adds a PLC project; twincat_set_target sets the target and platform.";
+    }
+
     public async Task<string> OpenProjectAsync(
         string slnPath, bool closeCurrentFirst, CancellationToken ct, bool allowMissingReferences = false,
         string host = "auto")
@@ -60,9 +117,27 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
         // Issue #58: after a restart the XAE can come back with another platform than the project was saved
         // with; say which one is active, and warn when it does not fit the target.
         ProjectTargetInfo projectTarget = ReadProjectTargetOrUnknown();
+        string? platformNote = null;
+        if (PlatformFit.PlatformToRestore(projectTarget) is { } restore)
+        {
+            string chosen = projectTarget.Platform!;
+            string? now = TrySetPlatform(restore);
+            if (now is not null && string.Equals(now.Trim(), restore, StringComparison.OrdinalIgnoreCase))
+            {
+                projectTarget = projectTarget with { Platform = now };
+                platformNote = $"The XAE opened it with '{chosen}'; the .tsproj is saved for a 64-bit target " +
+                               $"(Target64Bit=\"true\"), so the platform was set to '{restore}' (read back).";
+            }
+            else
+            {
+                platformNote = $"The XAE opened it with '{chosen}'; setting '{restore}' for the 64-bit project did not land " +
+                               $"(reads back '{now ?? "unknown"}').";
+            }
+        }
         if (projectTarget.Platform is not null)
         {
             result = $"{result}{(result.EndsWith('.') ? "" : ".")} {projectTarget.Describe()}";
+            if (platformNote is not null) result = $"{result} {platformNote}";
             PlatformFitResult fit = PlatformFit.Check(projectTarget);
             if (fit.Kind != PlatformFitKind.Ok)
                 referenceWarn = (referenceWarn is null ? "" : referenceWarn + "\n") + $"[Warn] {fit.Message}";
@@ -80,6 +155,16 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
 
     // Best effort: the platform note must never turn a successful open into a failure (an HMI-only solution has no
     // System Manager to ask).
+    // Best effort like the read: a platform the XAE refuses leaves the warning of PlatformFit.Check in place.
+    private string? TrySetPlatform(string platform)
+    {
+        try { return session.SetActivePlatform(platform); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or PlatformNotSupportedException)
+        {
+            return null;
+        }
+    }
+
     private ProjectTargetInfo ReadProjectTargetOrUnknown()
     {
         try { return session.ReadProjectTarget(); }

@@ -48,7 +48,7 @@ internal static class XaeDialogInspector
                 var buttons = w.Buttons.Where(b => b.Caption.Length > 0)
                     .Select(b => (b.Caption, windowEnabled && (b.Hwnd == IntPtr.Zero || isEnabled(b.Hwnd)))).ToList();
                 return new XaeDialogView(IdOf(w.Hwnd), w.Title.Trim(), w.ClassName, blocking,
-                    XaeDialogClassifier.Classify(w.Title, texts), texts, buttons);
+                    XaeDialogClassifier.Classify(w.Title, texts, buttons.Select(b => b.Caption)), texts, buttons);
             })
             .OrderByDescending(v => v.Blocking)
             .ToList();

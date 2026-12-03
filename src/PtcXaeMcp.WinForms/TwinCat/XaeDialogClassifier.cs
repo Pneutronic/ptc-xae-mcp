@@ -46,9 +46,18 @@ internal static class XaeDialogClassifier
         ("", "has been modified outside"), ("gehe zu", ""), ("go to", ""),
     ];
 
-    public static XaeDialogClass Classify(string title, IEnumerable<string> texts)
+    // Information notices that only report a state and offer nothing but OK. Their text can name a destructive word
+    // ("…must be resolved before activation") without the dialog doing anything: pressing OK only closes it (issue #84).
+    // Exact phrases only; a dialog with any other button stays classified by DestructiveText.
+    private static readonly string[] OkOnlyNotices =
+    [
+        "at least one project file missing",
+    ];
+
+    public static XaeDialogClass Classify(string title, IEnumerable<string> texts, IEnumerable<string>? buttons = null)
     {
         var all = texts.Prepend(title).Select(Normalize).Where(t => t.Length > 0).ToList();
+        if (IsOkOnlyNotice(all, buttons)) return XaeDialogClass.Unknown;
         if (all.Any(t => DestructiveText.Any(p => t.Contains(p, StringComparison.Ordinal))))
             return XaeDialogClass.KnownDestructive;
 
@@ -59,6 +68,14 @@ internal static class XaeDialogClassifier
             return XaeDialogClass.KnownSafe;
 
         return XaeDialogClass.Unknown;
+    }
+
+    private static bool IsOkOnlyNotice(List<string> normalizedTexts, IEnumerable<string>? buttons)
+    {
+        if (buttons is null) return false;
+        var captions = buttons.Select(Normalize).Where(c => c.Length > 0).ToList();
+        if (captions.Count != 1 || captions[0] != "ok") return false;
+        return normalizedTexts.Any(t => OkOnlyNotices.Any(n => t.Contains(n, StringComparison.Ordinal)));
     }
 
     public static bool IsDestructiveButton(string caption)

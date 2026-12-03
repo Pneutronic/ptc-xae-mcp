@@ -136,9 +136,12 @@ internal static class TwinCatEnvironmentProbe
         return candidates;
     }
 
-    private static string NormalizePlcProjectName(string name)
+    // Every direct child of TIPC is a PLC, whatever it is called. The name used to be kept only when it contained
+    // "PLC", so a PLC named e.g. "SPS_Line" was dropped and get_status / get_log showed no PLC (issue #88).
+    internal static string NormalizePlcProjectName(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return "";
+        name = name.Trim();
         if (name.EndsWith(" Instance", StringComparison.OrdinalIgnoreCase))
             name = name[..^" Instance".Length].Trim();
         if (name.EndsWith(" Instanz", StringComparison.OrdinalIgnoreCase))
@@ -147,12 +150,7 @@ internal static class TwinCatEnvironmentProbe
             return name[..^" Project".Length].Trim();
         if (name.EndsWith(" Projekt", StringComparison.OrdinalIgnoreCase))
             return name[..^" Projekt".Length].Trim();
-        if (string.Equals(name, "PLC Projekt", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(name, "PLC Project", StringComparison.OrdinalIgnoreCase))
-            return "PLC";
-        if (name.Contains("PLC", StringComparison.OrdinalIgnoreCase))
-            return name.Trim();
-        return "";
+        return name;
     }
 
     private static List<string> GetMasterNames(object sysMan)

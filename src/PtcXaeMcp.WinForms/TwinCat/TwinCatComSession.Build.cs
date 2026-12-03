@@ -748,34 +748,10 @@ internal sealed partial class TwinCatComSession
 
     private static BuildArtifactInfo? FindNewestCompileArtifact(dynamic dte)
     {
-        try
-        {
-            string slnPath = (string)dte.Solution.FullName;
-            string? dir = Path.GetDirectoryName(slnPath);
-            if (string.IsNullOrEmpty(dir)) return null;
-
-            // .compileinfo is rewritten on every successful translation; the
-            // others are reported only when nothing better exists.
-            var patterns = new[] { "*.compileinfo", "*.app", "*.tmc" };
-            foreach (var pattern in patterns)
-            {
-                FileInfo? newest = null;
-                try
-                {
-                    foreach (var f in Directory.EnumerateFiles(dir, pattern, SearchOption.AllDirectories))
-                    {
-                        var fi = new FileInfo(f);
-                        if (newest is null || fi.LastWriteTimeUtc > newest.LastWriteTimeUtc) newest = fi;
-                    }
-                }
-                catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
-                if (newest is not null)
-                    return new BuildArtifactInfo(newest.FullName, newest.LastWriteTimeUtc,
-                        (DateTime.UtcNow - newest.LastWriteTimeUtc).TotalSeconds);
-            }
-        }
-        catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
-        return null;
+        string? slnPath = ComCall.ReadProp(() => (string?)dte.Solution.FullName, null);
+        if (string.IsNullOrEmpty(slnPath)) return null;
+        // For a .tsproj opened without .sln the solution lives in %TEMP%; the artifacts are next to the project (#86).
+        return CompileArtifacts.FindNewest(SolutionFile.ContentDirectories(slnPath), DateTime.UtcNow);
     }
 
     // Output-window panes accumulate for the whole XAE session — the TwinCAT pane

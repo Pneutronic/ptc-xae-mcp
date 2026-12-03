@@ -135,9 +135,10 @@ public class StaticAnalysisTests
         fake.FakeErrorList.Add(new BuildError("Warning", "SA0033: Unused variable 'nX'", null, 12));
         try
         {
+            string sarifPath = Path.Combine(dir, "Plant.static-analysis.sarif.json");
             new StaticAnalysisCoordinator(fake, dir).Run().Should().Be(
                 "Static analysis (check all objects): 0 errors, 1 warning, 0 notes — read from the Error List " +
-                "(no SARIF: ExportToSarif is not offered by this XAE (needs TwinCAT 3.1.4026.20)).\n" +
+                $"(no SARIF: ExportToSarif is not offered by this XAE (needs TwinCAT 3.1.4026.20)); saved as {sarifPath}.\n" +
                 "Rules: SA0033 ×1\n" +
                 "  [warning] SA0033 L12 — Unused variable 'nX'\n" +
                 "Showing 1–1 of 1 (minLevel warning).\n" +
@@ -156,9 +157,43 @@ public class StaticAnalysisTests
         try
         {
             new StaticAnalysisCoordinator(fake, dir).Run().Should().StartWith(
-                "Static analysis (check all objects): no findings — clean. Read from the Error List (no SARIF: export failed).");
+                "Static analysis (check all objects): no findings — clean. Read from the Error List (no SARIF: export failed); saved as ");
+            SarifReader.Parse(File.ReadAllText(Path.Combine(dir, "Plant.static-analysis.sarif.json")), null)
+                .Should().BeEmpty("the stale report was replaced by this run's (empty) result");
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    // Issue #85: on 4024 (no SARIF) a project that does not compile was reported as "clean".
+    [Fact]
+    public void Run_WithoutSarif_CompileErrors_AreAnError_NotClean()
+    {
+        var (fake, dir) = OpenFake(sarif: null);
+        fake.StaticAnalysisSarifNote = "ExportToSarif is not offered by this XAE (needs TwinCAT 3.1.4026.20)";
+        fake.FakeErrorList.Add(new BuildError("Error", "C0077: Unknown type 'FOO'", @"C:\work\Plant\Plc\DUTs\ST_X.TcDUT", 4));
+        fake.FakeErrorList.Add(new BuildError("Error", "C0077: Unknown type 'BAR'", null, null));
+        fake.FakeErrorList.Add(new BuildError("Warning", "SA0033: Unused variable 'nX'", null, 12));
+        try
+        {
+            new StaticAnalysisCoordinator(fake, dir).Run().Should().Be(
+                "[Error] The static analysis did not run: the Error List holds 2 compile error(s), first: C0077: Unknown type 'FOO' (ST_X.TcDUT L4). " +
+                "Fix them (twincat_plc_check_all_objects, twincat_get_error_list) and run it again. No report was written.");
+            File.Exists(Path.Combine(dir, "Plant.static-analysis.sarif.json")).Should().BeFalse();
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    // Issue #79: the fallback result is saved as SARIF, so twincat_release_check can read it.
+    [Fact]
+    public void Write_RoundTripsThroughParse()
+    {
+        StaticAnalysisFinding[] findings =
+        [
+            new("SA0033", "warning", "Unused variable 'nX'", @"Plc\POUs\FB_Motor.TcPOU", 12, 5),
+            new("SA0101", "note", "Name too long", null, null, null),
+            new("SA0035", "error", "Unused output", null, 3, null),
+        ];
+        SarifReader.Parse(SarifReader.Write(findings), null).Should().Equal(findings);
     }
 
     [Fact]

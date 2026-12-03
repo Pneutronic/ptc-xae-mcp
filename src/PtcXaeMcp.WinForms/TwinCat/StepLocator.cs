@@ -21,10 +21,11 @@ internal sealed record StepLocateResult(
 /// (<c>CASE Step OF … 1010: … END_CASE</c>). Works on the cleartext
 /// ImplementationText; line numbers are 1-based implementation lines (LF split).
 ///
-/// Scope: only NUMERIC LITERAL
-/// labels are matched — a single literal (<c>1010:</c>) or a comma list of literals
-/// (<c>100, 1110:</c>). Ranges (<c>10..20:</c>), constants and enum members are
-/// reported in <see cref="StepLocateResult.LabelsSeen"/> but never matched.
+/// Scope: NUMERIC LITERAL labels — a single literal (<c>1010:</c>) or a comma list of
+/// literals (<c>100, 1110:</c>) — and, when the caller passes the ENUM's values
+/// (<see cref="EnumStepLabels"/>, issue #87), ENUM members (<c>Axis_Step.HW_READY:</c>).
+/// Ranges (<c>10..20:</c>) and constants are reported in
+/// <see cref="StepLocateResult.LabelsSeen"/> but never matched.
 ///
 /// Robustness: line comments (<c>// 10:</c> — the PTC template has such a commented-out
 /// step), block comments <c>(* … *)</c> and string literals are blanked out before
@@ -43,7 +44,8 @@ internal static class StepLocator
         @"^\s*(?<lbl>[\w.\-+]+(?:\s*\.\.\s*[\w.\-+]+)?(?:\s*,\s*[\w.\-+]+(?:\s*\.\.\s*[\w.\-+]+)?)*)\s*:(?![=:])",
         RegexOptions.Compiled);
 
-    public static StepLocateResult Locate(string implementation, int step, string stepVariable)
+    public static StepLocateResult Locate(string implementation, int step, string stepVariable,
+        IReadOnlyDictionary<string, long>? enumValues = null)
     {
         if (string.IsNullOrWhiteSpace(stepVariable))
             throw new ArgumentException("stepVariable is required.", nameof(stepVariable));
@@ -105,7 +107,7 @@ internal static class StepLocator
         for (int k = 0; k < labelLines.Count; k++)
         {
             var (line, lbl) = labelLines[k];
-            if (!LabelMatchesStep(lbl, step)) continue;
+            if (!LabelMatchesStep(lbl, step, enumValues)) continue;
 
             int nextBoundary = k + 1 < labelLines.Count ? labelLines[k + 1].Line : endCaseLine;
             if (elseLine > line && elseLine < nextBoundary) nextBoundary = elseLine;
@@ -122,12 +124,17 @@ internal static class StepLocator
             $"step {step} has no numeric-literal label in 'CASE {stepVariable} OF' (line {caseLine + 1}); labels seen: {seen}");
     }
 
-    /// <summary>True when the label is a numeric literal or a comma list of literals containing <paramref name="step"/>.</summary>
-    internal static bool LabelMatchesStep(string label, int step)
+    /// <summary>
+    /// True when the label is a numeric literal or a comma list of literals containing <paramref name="step"/>,
+    /// or names an ENUM member of <paramref name="enumValues"/> whose value is <paramref name="step"/>.
+    /// </summary>
+    internal static bool LabelMatchesStep(string label, int step, IReadOnlyDictionary<string, long>? enumValues = null)
     {
         foreach (string part in label.Split(','))
         {
-            if (int.TryParse(part.Trim(), out int v) && v == step) return true;
+            string p = part.Trim();
+            if (int.TryParse(p, out int v) && v == step) return true;
+            if (enumValues is not null && enumValues.TryGetValue(p, out long e) && e == step) return true;
         }
         return false;
     }

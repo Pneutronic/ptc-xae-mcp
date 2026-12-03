@@ -11,7 +11,8 @@ internal sealed partial class TwinCatMcpTools
     [McpServerTool(Name = "twincat_locate_step", ReadOnly = true)]
     [Description(
         "HEADLESS: find the CASE branch of a step in an ST POU's step chain. Looks for 'CASE <stepVariable> OF … 1010: …'; " +
-        "only numeric literal labels match ('1010:' or '100, 1110:'). Ranges, constants and enum labels are listed in the error " +
+        "numeric literal labels match ('1010:' or '100, 1110:'), and ENUM labels ('E_Step.HOMING:') by the member's value when " +
+        "the ENUM is a DUT of this PLC project with literal values. Ranges, constants and other labels are listed in the error " +
         "but never matched — then read the POU and call twincat_goto_line yourself. Returns the 1-based implementation line " +
         "(the pane's gutter number, not the .TcPOU file line), the label, the branch end line and the branch source. Does not " +
         "touch the editor.")]

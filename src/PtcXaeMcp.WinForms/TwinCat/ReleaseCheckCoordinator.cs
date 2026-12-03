@@ -400,14 +400,19 @@ internal static class SolutionFileScan
     public static SolutionFileFacts Scan(string solutionPath)
     {
         string solutionDirectory = Path.GetDirectoryName(solutionPath) ?? solutionPath;
-        if (!Directory.Exists(solutionDirectory))
+        // A generated solution (.tsproj opened without .sln) sits in %TEMP%; sources and build products are next to the project (#86).
+        var directories = SolutionFile.ContentDirectories(solutionPath).Where(Directory.Exists).ToList();
+        if (directories.Count == 0)
             return new SolutionFileFacts { Problem = $"{solutionDirectory} does not exist" };
 
         (string? Path, DateTime? Utc) source = (null, null), compileInfo = (null, null), bootApp = (null, null);
-        foreach (string pattern in SourcePatterns)
-            source = Newest(Walk(solutionDirectory, pattern, includeBuildDirectories: false), source);
-        compileInfo = Newest(Walk(solutionDirectory, "*.compileinfo", includeBuildDirectories: true), compileInfo);
-        bootApp = Newest(Walk(solutionDirectory, "*.app", includeBuildDirectories: true), bootApp);
+        foreach (string directory in directories)
+        {
+            foreach (string pattern in SourcePatterns)
+                source = Newest(Walk(directory, pattern, includeBuildDirectories: false), source);
+            compileInfo = Newest(Walk(directory, "*.compileinfo", includeBuildDirectories: true), compileInfo);
+            bootApp = Newest(Walk(directory, "*.app", includeBuildDirectories: true), bootApp);
+        }
 
         string name = Path.GetFileNameWithoutExtension(solutionPath);
         string sarif = Path.Combine(StaticAnalysisCoordinator.DefaultDirectory, $"{name}.static-analysis.sarif.json");

@@ -104,7 +104,7 @@ internal sealed class TwinCatMcpToolsDiagnostics(McpBridge bridge)
         "Typical flow: read Step / LastSteps via twincat_read_ads_variables_batch → " +
         "twincat_show_step(treePath, step) → the audience sees the fault branch in XAE, Online values " +
         "included. Refuses to touch the editor when the step cannot be located (numeric literal " +
-        "labels only — see twincat_locate_step). Returns the located line/label, the branch source, " +
+        "and ENUM labels — see twincat_locate_step). Returns the located line/label, the branch source, " +
         "and the cursor confirmation. Only registered when the host is started with " +
         "--diagnostics / PTC_XAE_MCP_DIAGNOSTICS=1.")]
     public string ShowStep(

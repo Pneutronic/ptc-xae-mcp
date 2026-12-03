@@ -10,7 +10,9 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
-Findings of a test against TwinCAT 3.1.4024.22.
+## [4.5.1] - 2026-12-03
+
+Fixes findings of a test against TwinCAT 3.1.4024.22 (#79, #83–#88).
 
 ### Changed
 - `twincat_locate_step` resolves ENUM step labels (`Axis_Step.HW_READY:`) by the member's value, read from the
@@ -1084,7 +1086,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.5.0...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.5.1...HEAD
+[4.5.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.1
 [4.5.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.0
 [4.4.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.4.0
 [4.3.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.3.2

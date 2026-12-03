@@ -36,8 +36,23 @@ internal sealed class EditorNavigationCoordinator(ITwinCatSession session)
                 return ($"[Error] POU '{treePath}' is implemented in {body.Language}; step location works on ST implementations only.", null);
 
             var r = StepLocator.Locate(body.Implementation, step, selector);
+            string enumNote = "";
+            if (!r.Found && r.LabelsSeen.Count > 0)
+            {
+                // Issue #87: ENUM labels. Read the ENUM's declaration and match the member whose value is the step.
+                var (declaration, note) = FindStepEnum(r.LabelsSeen, body.Declaration, selector);
+                if (declaration is not null)
+                {
+                    var byEnum = StepLocator.Locate(body.Implementation, step, selector, declaration.LabelValues());
+                    if (byEnum.Found) r = byEnum;
+                    else enumNote = $" ENUM {declaration.Name} read: " + (declaration.Members.Any(m => m.Value == step)
+                        ? $"its member with value {step} ({string.Join(", ", declaration.Members.Where(m => m.Value == step).Select(m => m.Member))}) has no branch."
+                        : $"no member has the value {step}.");
+                }
+                else if (note is not null) enumNote = " " + note;
+            }
             if (!r.Found)
-                return ($"[Error] Step {step} not located in '{treePath}': {r.Reason}. " +
+                return ($"[Error] Step {step} not located in '{treePath}': {r.Reason}.{enumNote} " +
                         "Determine the implementation line yourself from twincat_plc_read and use twincat_goto_line.", null);
 
             var loc = new StepLocation(treePath, step, selector, r.Line, r.Label, r.EndLine, r.Snippet);
@@ -47,6 +62,30 @@ internal sealed class EditorNavigationCoordinator(ITwinCatSession session)
         {
             return ($"[Error] {ex.Message}", null);
         }
+    }
+
+    // The ENUM the labels belong to, read from the project's DUTs; a note says why none was used.
+    private (EnumDeclaration? Declaration, string? Note) FindStepEnum(IReadOnlyList<string> labelsSeen, string pouDeclaration, string selector)
+    {
+        var candidates = EnumStepLabels.CandidateTypes(labelsSeen, pouDeclaration, selector);
+        if (candidates.Count == 0) return (null, null);
+        IReadOnlyList<PouEntry> duts;
+        try { duts = session.ListPous().Where(p => string.Equals(p.Kind, PouKind.Dut, StringComparison.OrdinalIgnoreCase)).ToList(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return (null, $"The DUTs could not be listed to resolve ENUM labels: {ex.Message}."); }
+
+        foreach (string candidate in candidates)
+        {
+            string name = candidate[(candidate.LastIndexOf('.') + 1)..];
+            var dut = duts.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (dut is null) continue;
+            string text;
+            try { text = session.ReadGvl(dut.Path); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return (null, $"The ENUM {dut.Path} could not be read: {ex.Message}."); }
+            if (EnumStepLabels.Parse(text) is { } parsed && string.Equals(parsed.Name, name, StringComparison.OrdinalIgnoreCase))
+                return (parsed, null);
+            return (null, $"{dut.Path} is no ENUM with literal values, so its labels cannot be mapped to step numbers.");
+        }
+        return (null, $"No DUT named {string.Join(" or ", candidates)} in this PLC project (an ENUM from a library is not read).");
     }
 
     private static string FormatLocate(StepLocation loc) =>

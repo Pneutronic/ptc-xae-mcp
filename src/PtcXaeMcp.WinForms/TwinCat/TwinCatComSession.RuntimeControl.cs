@@ -198,7 +198,9 @@ internal sealed partial class TwinCatComSession
             using (var umrManager = new UmrProcessManager()) umr = umrManager.InstanceNetIds();
             // The resolver is used without a guard by BroadcastSearch above; it falls back to the loopback.
             var local = new List<string> { LocalAmsNetId.LoopbackNetId, LocalAmsNetIdResolver.Shared.Resolve().NetId };
-            return new ProjectTargetInfo(platform, netId, umr, local);
+            string? solutionPath = ComCall.ReadProp(() => (string?)dte.Solution.FullName, null);
+            bool? target64Bit = SolutionFile.TsprojOf(solutionPath) is { } tsproj ? SolutionFile.ReadTarget64Bit(tsproj) : null;
+            return new ProjectTargetInfo(platform, netId, umr, local, target64Bit);
         }, RouteTimeout);
 
     public string RestartRuntime() =>

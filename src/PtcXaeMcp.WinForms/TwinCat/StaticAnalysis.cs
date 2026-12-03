@@ -60,6 +60,51 @@ internal static class SarifReader
                 x.Match.Groups["text"].Value.Trim(), Relative(x.Entry.File, solutionDirectory), x.Entry.Line, null))
             .ToList();
 
+    /// <summary>Error List entries of level error that are not static-analysis findings: compiler errors.</summary>
+    internal static IReadOnlyList<BuildError> CompileErrors(IEnumerable<BuildError> entries) =>
+        entries.Where(e => NormaliseLevel(e.Level) == "error" && !SaEntry.IsMatch(e.Description)).ToList();
+
+    /// <summary>The findings as a SARIF 2.1.0 document that <see cref="Parse"/> reads back (used for the Error List fallback).</summary>
+    internal static string Write(IReadOnlyList<StaticAnalysisFinding> findings)
+    {
+        var results = findings.Select(f =>
+        {
+            var result = new Dictionary<string, object?>
+            {
+                ["ruleId"] = f.RuleId,
+                ["level"] = f.Level,
+                ["message"] = new Dictionary<string, object?> { ["text"] = f.Message },
+            };
+            if (f.File is not null || f.Line is not null)
+            {
+                var physical = new Dictionary<string, object?>();
+                if (f.File is not null) physical["artifactLocation"] = new Dictionary<string, object?> { ["uri"] = f.File };
+                if (f.Line is int line)
+                {
+                    var region = new Dictionary<string, object?> { ["startLine"] = line };
+                    if (f.Column is int column) region["startColumn"] = column;
+                    physical["region"] = region;
+                }
+                result["locations"] = new[] { new Dictionary<string, object?> { ["physicalLocation"] = physical } };
+            }
+            return result;
+        }).ToList();
+
+        var doc = new Dictionary<string, object?>
+        {
+            ["version"] = "2.1.0",
+            ["runs"] = new[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["tool"] = new Dictionary<string, object?> { ["driver"] = new Dictionary<string, object?> { ["name"] = "TwinCAT Static Analysis (read from the Error List by ptc-xae-mcp)" } },
+                    ["results"] = results,
+                },
+            },
+        };
+        return JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = true });
+    }
+
     // SARIF levels are error/warning/note/none; the Error List says Error/Warning/Message.
     internal static string NormaliseLevel(string level) =>
         level.Trim().ToLowerInvariant() switch

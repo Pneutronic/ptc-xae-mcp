@@ -328,7 +328,7 @@ TEST-ONLY narration marker for the live integration suite. Signals which test is
 
 ### `twincat_show_step`
 
-SHOWCASE composite: locate a step's CASE branch (as twincat_locate_step) and move the visible XAE editor cursor to its label line (as twincat_goto_line, implementation pane). Typical flow: read Step / LastSteps via twincat_read_ads_variables_batch → twincat_show_step(treePath, step) → the audience sees the fault branch in XAE, Online values included. Refuses to touch the editor when the step cannot be located (numeric literal labels only — see twincat_locate_step). Returns the located line/label, the branch source, and the cursor confirmation. Only registered when the host is started with --diagnostics / PTC_XAE_MCP_DIAGNOSTICS=1.
+SHOWCASE composite: locate a step's CASE branch (as twincat_locate_step) and move the visible XAE editor cursor to its label line (as twincat_goto_line, implementation pane). Typical flow: read Step / LastSteps via twincat_read_ads_variables_batch → twincat_show_step(treePath, step) → the audience sees the fault branch in XAE, Online values included. Refuses to touch the editor when the step cannot be located (numeric literal and ENUM labels — see twincat_locate_step). Returns the located line/label, the branch source, and the cursor confirmation. Only registered when the host is started with --diagnostics / PTC_XAE_MCP_DIAGNOSTICS=1.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -414,7 +414,7 @@ _No parameters._
 
 ### `twincat_locate_step`
 
-HEADLESS: find the CASE branch of a step in an ST POU's step chain. Looks for 'CASE <stepVariable> OF … 1010: …'; only numeric literal labels match ('1010:' or '100, 1110:'). Ranges, constants and enum labels are listed in the error but never matched — then read the POU and call twincat_goto_line yourself. Returns the 1-based implementation line (the pane's gutter number, not the .TcPOU file line), the label, the branch end line and the branch source. Does not touch the editor.
+HEADLESS: find the CASE branch of a step in an ST POU's step chain. Looks for 'CASE <stepVariable> OF … 1010: …'; numeric literal labels match ('1010:' or '100, 1110:'), and ENUM labels ('E_Step.HOMING:') by the member's value when the ENUM is a DUT of this PLC project with literal values. Ranges, constants and other labels are listed in the error but never matched — then read the POU and call twincat_goto_line yourself. Returns the 1-based implementation line (the pane's gutter number, not the .TcPOU file line), the label, the branch end line and the branch source. Does not touch the editor.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

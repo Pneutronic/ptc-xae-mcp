@@ -55,10 +55,35 @@ internal sealed class StaticAnalysisCoordinator(ITwinCatSession session, string?
         }
         else
         {
-            try { findings = SarifReader.FromErrorList(session.GetErrorList(), solutionDir); }
+            IReadOnlyList<BuildError> errorList;
+            try { errorList = session.GetErrorList(); }
             catch (Exception ex) when (ComCall.IsBusy(ex)) { return McpErrors.EnsureError(ComCall.Describe(ex)); }
             catch (Exception ex) { return $"[Error] No SARIF ({run.SarifNote ?? "not written"}) and the Error List could not be read: {ex.Message}"; }
+
+            // The analysis only runs on a project that compiles. Compiler errors in the Error List mean it did not run,
+            // so "no findings" would be a false "clean" (issue #85).
+            var compileErrors = SarifReader.CompileErrors(errorList);
+            if (compileErrors.Count > 0)
+            {
+                var first = compileErrors[0];
+                string where = first.File is null ? "" : $" ({Path.GetFileName(first.File)}{(first.Line is int l ? $" L{l}" : "")})";
+                return $"[Error] The static analysis did not run: the Error List holds {compileErrors.Count} compile error(s), " +
+                       $"first: {first.Description}{where}. Fix them (twincat_plc_check_all_objects, twincat_get_error_list) and run it again. " +
+                       "No report was written.";
+            }
+
+            findings = SarifReader.FromErrorList(errorList, solutionDir);
             source = $"the Error List (no SARIF: {run.SarifNote ?? "the XAE wrote no file"})";
+            // Keep the result as a report as well, so twincat_release_check can judge it on XAEs without ExportToSarif (issue #79).
+            try
+            {
+                File.WriteAllText(sarifPath, SarifReader.Write(findings));
+                source += $"; saved as {sarifPath}";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                source += $"; the report could not be saved: {ex.Message}";
+            }
         }
 
         string scope = checkAll ? "check all objects" : "objects in use";

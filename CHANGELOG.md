@@ -10,6 +10,30 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.5.1] - 2026-12-03
+
+Fixes findings of a test against TwinCAT 3.1.4024.22 (#79, #83–#88).
+
+### Changed
+- `twincat_locate_step` resolves ENUM step labels (`Axis_Step.HW_READY:`) by the member's value, read from the
+  ENUM's DUT in the PLC project (#87).
+- `twincat_plc_static_analysis` saves the result of its Error-List fallback (XAE without `ExportToSarif`, below
+  3.1.4026.20) as a SARIF report, so `twincat_release_check` can judge static analysis there too (#79).
+- `twincat_open_project` warns when a referenced project file path is longer than 259 characters (#84).
+
+### Fixed
+- `twincat_plc_static_analysis` reports an `[Error]` instead of "no findings — clean" when the Error List holds
+  compile errors after the run, i.e. when the analysis cannot have run (#85).
+- A build of a `.tsproj` opened without `.sln` no longer reports "failed" for want of a compile artifact:
+  `*.compileinfo`, the boot application and the sources are searched next to the project, not in the generated
+  solution's temp folder (#86). The same applies to `twincat_release_check`.
+- The solution generated for a `.tsproj` selects the platform the project is saved for (`Target64Bit="true"` →
+  `TwinCAT RT (x64)`), and `platformWarning` / the open result warn when the active platform does not fit
+  `Target64Bit`, also with the target offline (#83).
+- The XAE notice "At least one project file missing!" with only an OK button is no longer classified
+  `known-destructive`, so `twincat_xae_dialog_answer` may close it (#84).
+- `twincat_get_status` and the log name a PLC that is not called "PLC" (#88).
+
 ## [4.5.0] - 2026-12-01
 
 `twincat_write_ads_variable` writes input-mapped symbols (`AT %I*`) for simulation (#71). Fixes a false failure of
@@ -1062,7 +1086,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.5.0...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.5.1...HEAD
+[4.5.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.1
 [4.5.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.0
 [4.4.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.4.0
 [4.3.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.3.2

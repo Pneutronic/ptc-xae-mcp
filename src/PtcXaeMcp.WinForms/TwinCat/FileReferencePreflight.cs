@@ -21,6 +21,13 @@ internal sealed record FileReferenceReport(IReadOnlyList<MissingFileReference> M
 /// </summary>
 internal static class FileReferencePreflight
 {
+    /// <summary>
+    /// The longest path the XAE reads: MAX_PATH (260) minus the terminating NUL. .NET reads longer paths, the TcXaeShell
+    /// does not (seen on 3.1.4024.22, 32-bit, LongPathsEnabled=0): the open succeeds and the build then stops at
+    /// "At least one project file missing!" for a file that exists (issue #84).
+    /// </summary>
+    internal const int MaxXaePath = 259;
+
     public static FileReferenceReport Check(string slnPath)
     {
         var missing = new List<MissingFileReference>();
@@ -32,13 +39,24 @@ internal static class FileReferencePreflight
             if (!p.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase)) continue;
             string tsproj = Path.GetFullPath(Path.Combine(slnDir, p));
             if (!File.Exists(tsproj)) continue; // the XAE reports a missing project file itself
-            CheckProject(tsproj, missing, warnings);
+            var tooLong = new List<string>();
+            CheckProject(tsproj, missing, warnings, tooLong);
+            if (tooLong.Count > 0) warnings.Add(DescribeTooLong(tooLong));
         }
         return new FileReferenceReport(missing, warnings);
     }
 
-    private static void CheckProject(string tsproj, List<MissingFileReference> missing, List<string> warnings)
+    internal static string DescribeTooLong(IReadOnlyList<string> paths)
     {
+        string longest = paths.OrderByDescending(p => p.Length).First();
+        return $"{paths.Count} project file path{(paths.Count == 1 ? " is" : "s are")} longer than {MaxXaePath} characters; " +
+               "the XAE may not read them, and the build then stops at 'At least one project file missing!'. " +
+               $"Longest ({longest.Length} characters): {longest}. Open the project from a shorter folder";
+    }
+
+    private static void CheckProject(string tsproj, List<MissingFileReference> missing, List<string> warnings, List<string> tooLong)
+    {
+        if (tsproj.Length > MaxXaePath) tooLong.Add(tsproj);
         string tsprojDir = Path.GetDirectoryName(tsproj) ?? string.Empty;
         string configDir = Path.Combine(tsprojDir, "_Config");
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -69,6 +87,7 @@ internal static class FileReferencePreflight
                     missing.Add(new MissingFileReference(Relative(tsprojDir, file), reference, Relative(tsprojDir, searchRoot)));
                     continue;
                 }
+                if (found.Length > MaxXaePath && !tooLong.Contains(found, StringComparer.OrdinalIgnoreCase)) tooLong.Add(found);
                 queue.Enqueue((found, Path.GetDirectoryName(found) ?? searchRoot));
             }
         }

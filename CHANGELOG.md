@@ -10,6 +10,10 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.5.2] - 2026-12-03
+
+Fixes #80–#83: a new tool for an empty solution, the 64-bit platform on the first open, the fixture script.
+
 ### Added
 - `twincat_solution_create` creates a new solution with one empty TwinCAT project from the installed project
   template, like File > New > TwinCAT Project. It launches the XAE if none runs and works on 4024 and 4026 (#81).
@@ -1103,7 +1107,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.5.1...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.5.2...HEAD
+[4.5.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.2
 [4.5.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.1
 [4.5.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.0
 [4.4.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.4.0

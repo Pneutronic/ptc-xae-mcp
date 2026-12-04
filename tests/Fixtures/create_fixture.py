@@ -1,14 +1,13 @@
 """Re-creates the neutral live-suite fixture tests/Fixtures/PtcXaeMcpFixture.
 
-Drives the ONE running TwinCAT XAE (TcXaeShell, 4026) in two ways:
-  * the XAE COM Automation Interface (pywin32) for what the MCP server cannot do:
-    create the solution + TwinCAT project and add the PLC project;
-  * the repo's own MCP server on http://localhost:5010 for everything else
-    (POUs/DUTs/GVLs/interface, a PLC visualization, disabled EtherCAT master + EK1100,
-    NC task, save).
+Drives the TwinCAT XAE (TcXaeShell, 4024 or 4026) only through the repo's own MCP
+server on http://localhost:5010: a new solution (twincat_solution_create), the PLC
+project, POUs/DUTs/GVLs/interface, a PLC visualization, a disabled EtherCAT master
++ EK1100, NC task, save. The server launches the XAE if none runs.
 
-Requirements: Windows, TwinCAT XAE 4026 running, ptc-xae-mcp.exe --http-server
-listening on port 5010, Python 3.11+ with `pywin32` and `mcp` installed.
+Requirements: Windows, TwinCAT XAE 4024 or 4026, ptc-xae-mcp.exe --http-server
+listening on port 5010 (version with twincat_solution_create), Python 3.11+ with
+the `mcp` package (1.x or 2.x client API).
 
 WARNING: closes the solution currently open in the XAE WITHOUT saving.
 
@@ -22,19 +21,16 @@ with FixtureLayout.cs.
 """
 import argparse
 import asyncio
+import contextlib
 import os
+import re
 import shutil
 import sys
-import time
-
-import pythoncom
-import win32com.client
 
 SERVER = "http://localhost:5010/"
 NAME = "PtcXaeMcpFixture"
 PLC = "FixturePlc"
-TEMPLATE = r"C:\Program Files (x86)\Beckhoff\TwinCAT\3.1\Components\Base\PrjTemplate\TwinCAT Project.tsproj"
-PLC_TEMPLATE = "Standard PLC Template.plcproj"
+PLC_TEMPLATE = "Standard PLC Template"
 ETHERCAT_MASTER = "Device 1 (EtherCAT)"
 
 # ── ST sources (neutral names only) ─────────────────────────────────────────
@@ -261,37 +257,45 @@ SCRATCH_IMPL = ("; // integration-test scratch POU. Body is freely overwritten a
                 "restored by the live test suite. Never put real logic here.")
 
 
-# ── COM helpers ─────────────────────────────────────────────────────────────
-
-def get_dte():
-    rot = pythoncom.GetRunningObjectTable()
-    ctx = pythoncom.CreateBindCtx(0)
-    for moniker in rot.EnumRunning():
-        if moniker.GetDisplayName(ctx, None).startswith("!TcXaeShell.DTE"):
-            obj = rot.GetObject(moniker)
-            return win32com.client.Dispatch(obj.QueryInterface(pythoncom.IID_IDispatch))
-    raise SystemExit("No running TcXaeShell DTE in the ROT - start the XAE first.")
-
-
-def com_retry(fn, attempts=60):
-    """XAE rejects calls while busy (RPC_E_CALL_REJECTED / RETRYLATER) - retry."""
-    for i in range(attempts):
-        try:
-            return fn()
-        except pythoncom.com_error as ex:
-            if ex.hresult in (-2147418111, -2147417846) and i < attempts - 1:
-                time.sleep(1)
-                continue
-            raise
-
-
 # ── MCP helpers ─────────────────────────────────────────────────────────────
+
+@contextlib.asynccontextmanager
+async def open_streams(url):
+    """The read and write streams of the streamable HTTP transport, for both client APIs of `mcp`:
+    2.x has streamable_http_client (two streams, timeouts on the http_client it is given), 1.x
+    streamablehttp_client (three streams, timeout arguments). A build takes minutes: 600 s either way."""
+    try:
+        from mcp.client.streamable_http import streamable_http_client
+    except ImportError:
+        from mcp.client.streamable_http import streamablehttp_client
+        async with streamablehttp_client(url, timeout=600, sse_read_timeout=600) as (r, w, _):
+            yield r, w
+        return
+    import httpx2
+    from mcp.shared._httpx_utils import create_mcp_http_client
+    async with create_mcp_http_client(timeout=httpx2.Timeout(600, read=600)) as http:
+        async with streamable_http_client(url, http_client=http) as streams:
+            yield streams[0], streams[1]
+
+
+def is_error(res):
+    """CallToolResult.is_error (mcp 2.x) or .isError (1.x)."""
+    return bool(getattr(res, "is_error", getattr(res, "isError", False)))
+
+
+def plc_project_root(listing):
+    """The PLC project node from a twincat_plc_list listing: 'TIPC^<PLC>^<PLC> Project' on 4026,
+    'TIPC^<PLC>^<PLC>Projekt' on a German 4024 - with or without a space, localized."""
+    m = re.search(r"(TIPC\^" + re.escape(PLC) + r"\^[^\^\r\n]+?)\^(?:POUs|DUTs|GVLs)\b", listing)
+    if m is None:
+        raise SystemExit(f"PLC project node not found in twincat_plc_list:\n{listing}")
+    return m.group(1)
+
 
 async def with_mcp(steps):
     from mcp import ClientSession
-    from mcp.client.streamable_http import streamablehttp_client
 
-    async with streamablehttp_client(SERVER, timeout=600, sse_read_timeout=600) as (r, w, _):
+    async with open_streams(SERVER) as (r, w):
         async with ClientSession(r, w) as s:
             await s.initialize()
 
@@ -299,7 +303,7 @@ async def with_mcp(steps):
                 for attempt in range(6):
                     res = await s.call_tool(tool, args)
                     text = "\n".join(c.text for c in res.content if getattr(c, "type", "") == "text")
-                    failed = bool(res.isError) or text.startswith("[Error]")
+                    failed = is_error(res) or text.startswith("[Error]")
                     # Freshly created nodes are sometimes briefly "not found" (XAE busy).
                     if failed and ("not found" in text or "0x8001010A" in text) and attempt < 5:
                         await asyncio.sleep(2)
@@ -317,53 +321,31 @@ def main():
     ap.add_argument("--force", action="store_true", help="delete --out first")
     a = ap.parse_args()
     out = os.path.abspath(a.out)
+    keep = os.path.join(out, ".gitignore")
+    gitignore = open(keep, encoding="utf-8").read() if os.path.exists(keep) else None
     if os.path.exists(out):
         if not a.force:
             raise SystemExit(f"{out} exists - pass --force to recreate it.")
-        keep = os.path.join(out, ".gitignore")
-        gitignore = open(keep, encoding="utf-8").read() if os.path.exists(keep) else None
         shutil.rmtree(out)
-        if gitignore is not None:
-            os.makedirs(out)
-            with open(keep, "w", encoding="utf-8") as f:
-                f.write(gitignore)
     sln = os.path.join(out, NAME + ".sln")
 
-    # 1. Close whatever is open (discard) and create solution + project + PLC via COM.
-    async def close(call):
-        # "[Error] No solution is currently open" is fine here.
-        await call("twincat_close_project", allow_error=True, saveFirst=False)
-    asyncio.run(with_mcp(close))
-
-    pythoncom.CoInitialize()
-    dte = get_dte()
-    sol = dte.Solution
-    os.makedirs(out, exist_ok=True)
-    com_retry(lambda: sol.Create(out, NAME))
-    proj = com_retry(lambda: sol.AddFromTemplate(TEMPLATE, os.path.join(out, NAME), NAME))
-    sysman = com_retry(lambda: proj.Object)
-    tipc = com_retry(lambda: sysman.LookupTreeItem("TIPC"))
-    com_retry(lambda: tipc.CreateChild(PLC, 0, "", PLC_TEMPLATE))
-    com_retry(lambda: sol.SaveAs(sln))
-    com_retry(lambda: dte.ExecuteCommand("File.SaveAll"))
+    # 1. A new solution with the TwinCAT project and the PLC project (closes whatever is open, without saving).
+    #    twincat_solution_create needs an empty directory: the kept .gitignore goes back afterwards.
     root = None
-    # The nested PLC project node is "<name> Project" with a localized suffix
-    # ("Projekt" on a German XAE) and is not enumerable via Child(i) - probe it.
-    for suffix in ("Project", "Projekt", "Projet", "Progetto", "Proyecto"):
-        candidate = f"TIPC^{PLC}^{PLC} {suffix}"
-        try:
-            com_retry(lambda: sysman.LookupTreeItem(candidate + "^POUs"))
-            root = candidate
-            break
-        except pythoncom.com_error:
-            continue
-    if root is None:
-        raise SystemExit("PLC project node with a POUs folder not found.")
+
+    async def create(call):
+        nonlocal root
+        await call("twincat_solution_create", destDir=out, name=NAME, closeCurrentFirst=True)
+        await call("twincat_plc_project_create", name=PLC, template=PLC_TEMPLATE)
+        root = plc_project_root(await call("twincat_plc_list", kind="FOLDER"))
+    asyncio.run(with_mcp(create))
+    if gitignore is not None:
+        with open(os.path.join(out, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write(gitignore)
     print(f"PLC project root: {root}")
 
     # 2. Content via the repo's MCP tools.
     async def content(call):
-        await call("twincat_open_project", slnPath=sln.replace("\\", "/"), closeCurrentFirst=True)
         dut, gvl, pou = f"{root}^DUTs", f"{root}^GVLs", f"{root}^POUs"
         await call("twincat_plc_create", kind="DUT", subtype="ENUM", parentPath=dut, name="E_FixtureMode", declaration=DUT_ENUM)
         await call("twincat_plc_create", kind="DUT", subtype="STRUCT", parentPath=dut, name="ST_FixtureRecord", declaration=DUT_STRUCT)
@@ -410,8 +392,8 @@ def main():
         await call("twincat_add_ethercat_box", parentPath=coupler, vInfo="EL3174", name="Term 3 (EL3174)")
         instance = root.rsplit("^", 1)[0] + f"^{PLC} Instance"
         await call("twincat_link_variables",
-                   v1=f"{instance}^PlcTask Inputs^GVL_Fixture.bInputSignal",
-                   v2=f"{coupler}^Term 2 (EL1008)^Channel 1^Input")
+                   variable1TreePath=f"{instance}^PlcTask Inputs^GVL_Fixture.bInputSignal",
+                   variable2TreePath=f"{coupler}^Term 2 (EL1008)^Channel 1^Input")
         # Disabled on purpose: activating the fixture must not need an EtherCAT
         # adapter (an enabled master without one fails IO init with a modal
         # "Zielsystem meldet fatalen Fehler"). Topology, CoE (offline ESI

@@ -9,7 +9,8 @@ internal sealed record ProjectTargetInfo(
     string? Platform,
     string? TargetNetId,
     IReadOnlyList<string> UmrNetIds,
-    IReadOnlyList<string> LocalNetIds)
+    IReadOnlyList<string> LocalNetIds,
+    bool? ProjectTarget64Bit = null)
 {
     public static ProjectTargetInfo Unknown { get; } = new(null, null, [], []);
 
@@ -35,6 +36,23 @@ internal sealed record PlatformFitResult(PlatformFitKind Kind, string Message)
 internal static class PlatformFit
 {
     public const string OsX64 = "TwinCAT OS (x64)";
+
+    internal const string RtX64 = "TwinCAT RT (x64)";
+
+    /// <summary>
+    /// Issue #83: the platform the open should switch to, or null. Without a .suo the XAE chooses its default
+    /// 'TwinCAT RT (x86)' even for a project saved for a 64-bit target, and a save then drops Target64Bit from the
+    /// .tsproj (seen live on 4024.22). Only that case is switched: x86 active, Target64Bit="true" in the .tsproj.
+    /// An ARM platform is left to the warning, the project says nothing about which 64-bit platform it wants there.
+    /// </summary>
+    public static string? PlatformToRestore(ProjectTargetInfo info)
+    {
+        string? platform = info.Platform?.Trim();
+        return info.ProjectTarget64Bit == true && platform is not null
+               && platform.Contains("(x86)", StringComparison.OrdinalIgnoreCase)
+            ? RtX64
+            : null;
+    }
 
     public static PlatformFitResult Check(ProjectTargetInfo info)
     {
@@ -67,6 +85,14 @@ internal static class PlatformFit
             return new(PlatformFitKind.Warn,
                 $"The platform is '{platform}' (ARM), but the target is the local PC, which is an x64 system. " +
                 "Set a TwinCAT RT (x64) or OS (x64) platform with twincat_set_target.");
+
+        // Issue #83: the .tsproj says which bitness the project is saved for; judged also when the target is offline.
+        bool x86 = platform.Contains("(x86)", StringComparison.OrdinalIgnoreCase);
+        if (info.ProjectTarget64Bit == true && (arm || x86))
+            return new(PlatformFitKind.Warn,
+                $"The platform is '{platform}', but the project is saved for a 64-bit target (Target64Bit=\"true\" in the .tsproj). " +
+                $"A build writes the boot project for '{platform}'. Set the platform with twincat_set_target(" +
+                (netId.Length > 0 ? $"amsNetId='{netId}', " : "") + "platform='TwinCAT RT (x64)').");
 
         return PlatformFitResult.Ok;
     }

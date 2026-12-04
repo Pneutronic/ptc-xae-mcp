@@ -35,16 +35,18 @@ internal sealed partial class TwinCatComSession
             }
 
             string? note = null;
+            bool notOffered = false;
             try { plcProj.ExportToSarif(sarifPath); }
             catch (Exception ex) when (ComCall.NotBusy(ex) && IsMissingDispatchMember(ex))
             {
                 note = "ExportToSarif is not offered by this XAE (needs TwinCAT 3.1.4026.20)";
+                notOffered = true;
             }
             catch (Exception ex) when (ComCall.NotBusy(ex)) { note = $"ExportToSarif failed: {ex.Message}"; }
 
             bool written = note is null && File.Exists(sarifPath);
             if (note is null && !written) note = "ExportToSarif returned but wrote no file";
-            return new StaticAnalysisRun(written, note, node);
+            return new StaticAnalysisRun(written, note, node, notOffered);
         }, OpenTimeout);
 
     // The member is not on this object's IDispatch (an older XAE): RuntimeBinder, DISP_E_UNKNOWNNAME,

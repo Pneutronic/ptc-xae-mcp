@@ -1,3 +1,4 @@
+using PtcXaeMcp.WinForms.Security;
 using PtcXaeMcp.WinForms.TwinCat;
 using ModelContextProtocol.Server;
 using System.ComponentModel;
@@ -43,6 +44,43 @@ internal sealed partial class TwinCatMcpTools
             catch (XaeCallDetachedException)
             {
                 throw; // the [Blocked] answer, returned unchanged by the trace
+            }
+            catch (Exception ex)
+            {
+                return $"[Error] {ex.Message}" + UnexpectedXaeHint(ex);
+            }
+        }, cancellationToken);
+
+    [McpServerTool(Name = "twincat_solution_create", ReadOnly = false, Destructive = true)]
+    [Description("Create and open a new solution with one empty TwinCAT project. It is <destDir>\\<name>.sln with " +
+                 "<destDir>\\<name>\\<name>.tsproj, made from the installed TwinCAT project template as File > New > TwinCAT " +
+                 "Project does. Launches the XAE " +
+                 "if none runs. An open solution is closed (without saving) only when closeCurrentFirst=true. Verified by the " +
+                 "files on disk and the open solution. Then twincat_plc_project_create adds a PLC project.")]
+    public async Task<string> SolutionCreate(
+        [Description("Absolute directory for the new solution (new or empty; its parent must exist).")] string destDir,
+        [Description("Name of the solution and its TwinCAT project (without extension).")] string name,
+        [Description("Close the open solution first, without saving. Default false.")] bool closeCurrentFirst = false,
+        [Description("XAE host to launch when none runs: 'auto' (default), '64' or '32'.")] string host = "auto",
+        CancellationToken cancellationToken = default)
+        => await bridge.Activity.TraceAsync("twincat_solution_create",
+            new { destDir, name, closeCurrentFirst, host }, async () =>
+        {
+            if (McpPathGuard.CheckRequiredFile(destDir, bridge.Dispatcher.Session, "destDir") is { } pathError) return pathError;
+            try
+            {
+                return await bridge.Dispatcher.RunAsync(
+                    () => new LifecycleCoordinator(bridge.Dispatcher.Session)
+                        .CreateSolutionAsync(destDir, name, closeCurrentFirst, cancellationToken, host),
+                    afterSuccess: () => ServerHost.RequestEnvironmentRefresh("After SolutionCreate"));
+            }
+            catch (OperationCanceledException)
+            {
+                return McpErrors.Cancelled("create solution cancelled");
+            }
+            catch (XaeCallDetachedException)
+            {
+                throw;
             }
             catch (Exception ex)
             {

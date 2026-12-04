@@ -132,15 +132,35 @@ internal static class PlcProjectLifecycleArgs
     }
 
     /// <summary>Template folders of TC3 4024 and 4026 (Infosys "Wie ein PLC-Projekt angelegt wird").</summary>
-    public static IReadOnlyList<string> DefaultTemplateRoots()
+    public static IReadOnlyList<string> DefaultTemplateRoots() =>
+        DefaultTemplateRoots(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            TwinCatPaths.GetInstallDir(),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
+
+    /// <summary>
+    /// The roots for <paramref name="programData"/> and the TwinCAT install dirs, without duplicates. A 4024 XAE keeps its
+    /// templates under &lt;install dir&gt;\Components\Plc\PlcTemplates\1.0.0.0\Plc Templates and
+    /// …\Components\Plc\PlcTemplate\Plc Templates, install dir C:\TwinCAT\3.1 (4024 test 2026-12-04).
+    /// </summary>
+    internal static IReadOnlyList<string> DefaultTemplateRoots(string programData, string? installDir, string programFilesX86)
     {
-        string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-        var roots = new List<string>
+        string drive = Path.GetPathRoot(programData) ?? @"C:\";
+        var roots = new List<string>();
+        void Add(string path)
         {
-            Path.Combine(programData, "Beckhoff", "TwinCAT", "PlcEngineering", "PlcTemplates"),
-            // Up to 4024 (Infosys): C:/TwinCAT3/.xComponents/Plc/PlcTemplate/…
-            Path.Combine(Path.GetPathRoot(programData) ?? @"C:\", "TwinCAT3", ".xComponents", "Plc", "PlcTemplate"),
-        };
+            string full = Path.TrimEndingDirectorySeparator(path);
+            if (!roots.Contains(full, StringComparer.OrdinalIgnoreCase)) roots.Add(full);
+        }
+        Add(Path.Combine(programData, "Beckhoff", "TwinCAT", "PlcEngineering", "PlcTemplates"));
+        // Up to 4024 (Infosys): C:/TwinCAT3/.xComponents/Plc/PlcTemplate/…
+        Add(Path.Combine(drive, "TwinCAT3", ".xComponents", "Plc", "PlcTemplate"));
+        foreach (string? dir in new[] { installDir, Path.Combine(drive, "TwinCAT", "3.1"), Path.Combine(programFilesX86, "Beckhoff", "TwinCAT", "3.1") })
+        {
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+            Add(Path.Combine(dir.Trim(), "Components", "Plc", "PlcTemplates"));
+            Add(Path.Combine(dir.Trim(), "Components", "Plc", "PlcTemplate"));
+        }
         return roots;
     }
 

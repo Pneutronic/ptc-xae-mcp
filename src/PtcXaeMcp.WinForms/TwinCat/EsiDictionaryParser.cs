@@ -29,7 +29,7 @@ internal static class EsiDictionaryParser
         return (new CoeDictionary(treePath, slaveType, objects.Count, objects, fallbackNote), fallbackNote);
     }
 
-    private static (XmlNode? Device, string? FallbackNote) FindDevice(
+    internal static (XmlNode? Device, string? FallbackNote) FindDevice(
         XmlDocument doc, long productCode, long revisionNo)
     {
         string pcHex = productCode.ToString("x", CultureInfo.InvariantCulture).TrimStart('0');

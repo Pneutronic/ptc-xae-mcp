@@ -85,6 +85,30 @@ internal sealed partial class TwinCatComSession
         return sln;
     }, OpenTimeout);
 
+    // Each step on its own busy retry: a busy reject means that step did not run, so a retry never repeats a step
+    // that already succeeded (a second Solution.Create would replace the new solution).
+    public string CreateSolution(string destDir, string name, string templatePath)
+    {
+        string sln = Path.Combine(destDir, name + ".sln");
+        string projectDir = Path.Combine(destDir, name);
+        dynamic dte = ComBusyRetry.Run(() => GetActiveTcDte(), OpenTimeout);
+        Step($"dte.Solution.Create('{destDir}', '{name}')", () => dte.Solution.Create(destDir, name));
+        Step($"dte.Solution.AddFromTemplate('{templatePath}', '{projectDir}', '{name}')",
+            () => dte.Solution.AddFromTemplate(templatePath, projectDir, name, false));
+        Step($"dte.Solution.SaveAs('{sln}')", () => dte.Solution.SaveAs(sln));
+        SetExpectedSolutionPath(sln);
+        return ComCall.ReadProp(() => (string?)dte.Solution.FullName ?? string.Empty, string.Empty);
+
+        static void Step(string what, Action call) => ComBusyRetry.Run(() =>
+        {
+            try { call(); }
+            catch (Exception ex) when (ComCall.NotBusy(ex))
+            {
+                throw new InvalidOperationException($"{what} failed: {Innermost(ex)}", ex);
+            }
+        }, OpenTimeout);
+    }
+
     private dynamic RequireTipc()
     {
         dynamic dte = GetActiveTcDte();

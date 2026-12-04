@@ -91,7 +91,11 @@ public class XaeHostReportTests
     [Fact]
     public void ForSolution_NoTsproj_ReturnsNullWithoutProbingTheRunningHosts()
     {
-        string sln = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".sln");
+        // Its own empty directory: the locator searches the solution's tree, and %TEMP% itself can hold
+        // .tsproj files of tests running in parallel.
+        string dir = Path.Combine(Path.GetTempPath(), "ptc-host-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string sln = Path.Combine(dir, "Empty.sln");
         File.WriteAllText(sln, "dummy");
         try
         {
@@ -100,7 +104,7 @@ public class XaeHostReportTests
 
             Assert.Null(report);
         }
-        finally { File.Delete(sln); }
+        finally { Directory.Delete(dir, true); }
     }
 
     // ── twincat_open_project ────────────────────────────────────────────────

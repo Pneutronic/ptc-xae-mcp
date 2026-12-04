@@ -55,10 +55,37 @@ internal sealed class StaticAnalysisCoordinator(ITwinCatSession session, string?
         }
         else
         {
-            try { findings = SarifReader.FromErrorList(session.GetErrorList(), solutionDir); }
+            // Without SARIF only the Error List tells the result, and on 4024 RunStaticAnalysis returns at once without a
+            // compile of its own: after twincat_clear_error_list a project with compile errors read as "clean". So compile
+            // first with Check all objects (it clears the Error List and compiles every object); errors there end the run.
+            // Check all objects also removes the SA entries of the run above, so the analysis runs once more afterwards.
+            // Only for an XAE without ExportToSarif (4024, 4026 below .20): a 4026.20+ whose export failed keeps the
+            // earlier behaviour unchanged.
+            if (run.ExportNotOffered && CompileFirst(run, checkAll, settingsFile, sarifPath) is { } refused) return refused;
+
+            IReadOnlyList<BuildError> errorList;
+            try { errorList = session.GetErrorList(); }
             catch (Exception ex) when (ComCall.IsBusy(ex)) { return McpErrors.EnsureError(ComCall.Describe(ex)); }
             catch (Exception ex) { return $"[Error] No SARIF ({run.SarifNote ?? "not written"}) and the Error List could not be read: {ex.Message}"; }
-            source = $"the Error List (no SARIF: {run.SarifNote ?? "the XAE wrote no file"})";
+
+            // The analysis only runs on a project that compiles. Compiler errors in the Error List mean it did not run,
+            // so "no findings" would be a false "clean" (issue #85).
+            var compileErrors = SarifReader.CompileErrors(errorList);
+            if (compileErrors.Count > 0) return CompileErrorsRefusal(compileErrors, "the Error List holds");
+
+            findings = SarifReader.FromErrorList(errorList, solutionDir);
+            source = (run.ExportNotOffered ? "the Error List after check all objects compiled without errors" : "the Error List") +
+                     $" (no SARIF: {run.SarifNote ?? "the XAE wrote no file"})";
+            // Keep the result as a report as well, so twincat_release_check can judge it on XAEs without ExportToSarif (issue #79).
+            try
+            {
+                File.WriteAllText(sarifPath, SarifReader.Write(findings));
+                source += $"; saved as {sarifPath}";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                source += $"; the report could not be saved: {ex.Message}";
+            }
         }
 
         string scope = checkAll ? "check all objects" : "objects in use";
@@ -85,6 +112,35 @@ internal sealed class StaticAnalysisCoordinator(ITwinCatSession session, string?
         else sb.Append(CultureInfo.InvariantCulture, $"\nShowing {page.Offset + 1}–{page.Offset + page.Returned} of {shown.Count} (minLevel {level}).");
         sb.Append('\n').Append(page.Footer());
         return sb.ToString();
+    }
+
+    // Check all objects, then the analysis again; null when both ran and the Error List can be read, else the refusal.
+    private string? CompileFirst(StaticAnalysisRun run, bool checkAll, string? settingsFile, string sarifPath)
+    {
+        BuildResult compile;
+        try { compile = session.CheckAllPlcObjects(null, bringToFront: false); }
+        catch (Exception ex) when (ComCall.IsBusy(ex)) { return McpErrors.EnsureError(ComCall.Describe(ex)); }
+        catch (Exception ex) { return $"[Error] No SARIF ({run.SarifNote ?? "not written"}) and the compile check before the Error List could not run: {ex.Message}. No report was written."; }
+
+        var checkErrors = SarifReader.CompileErrors(compile.Errors);
+        if (checkErrors.Count > 0) return CompileErrorsRefusal(checkErrors, "check all objects found");
+        if (!compile.Success)
+            return $"[Error] The static analysis did not run: check all objects did not succeed ({compile.FailureReason ?? "no reason given"}). " +
+                   "No report was written.";
+
+        try { session.RunStaticAnalysis(checkAll, settingsFile, sarifPath); }
+        catch (Exception ex) when (ComCall.IsBusy(ex)) { return McpErrors.EnsureError(ComCall.Describe(ex)); }
+        catch (Exception ex) { return $"[Error] The static analysis could not run after the compile check: {ex.Message}"; }
+        return null;
+    }
+
+    private static string CompileErrorsRefusal(IReadOnlyList<BuildError> compileErrors, string where)
+    {
+        var first = compileErrors[0];
+        string at = first.File is null ? "" : $" ({Path.GetFileName(first.File)}{(first.Line is int l ? $" L{l}" : "")})";
+        return $"[Error] The static analysis did not run: {where} {compileErrors.Count} compile error(s), " +
+               $"first: {first.Description}{at}. Fix them (twincat_plc_check_all_objects, twincat_get_error_list) and run it again. " +
+               "No report was written.";
     }
 
     private static string Location(StaticAnalysisFinding f)

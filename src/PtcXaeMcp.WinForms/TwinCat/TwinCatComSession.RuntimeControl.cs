@@ -177,6 +177,16 @@ internal sealed partial class TwinCatComSession
             });
         }, RouteTimeout);
 
+    public string SetActivePlatform(string platform) =>
+        ComBusyRetry.Run(() =>
+        {
+            dynamic dte = GetActiveTcDte();
+            object sysObj = RequireSystemManager(dte);
+            ((dynamic)sysObj).ConfigurationManager.ActiveTargetPlatform = platform;
+            return AfterMutation(() => ComCall.ReadProp(
+                () => (string?)((dynamic)sysObj).ConfigurationManager.ActiveTargetPlatform, null) ?? string.Empty);
+        }, RouteTimeout);
+
     // Issue #58: the platform the XAE reports (ConfigurationManager.ActiveTargetPlatform, the toolbar's
     // solution platform) and the target NetId. Read-only; a value the XAE refuses to give stays null.
     public ProjectTargetInfo ReadProjectTarget() =>
@@ -198,7 +208,9 @@ internal sealed partial class TwinCatComSession
             using (var umrManager = new UmrProcessManager()) umr = umrManager.InstanceNetIds();
             // The resolver is used without a guard by BroadcastSearch above; it falls back to the loopback.
             var local = new List<string> { LocalAmsNetId.LoopbackNetId, LocalAmsNetIdResolver.Shared.Resolve().NetId };
-            return new ProjectTargetInfo(platform, netId, umr, local);
+            string? solutionPath = ComCall.ReadProp(() => (string?)dte.Solution.FullName, null);
+            bool? target64Bit = SolutionFile.TsprojOf(solutionPath) is { } tsproj ? SolutionFile.ReadTarget64Bit(tsproj) : null;
+            return new ProjectTargetInfo(platform, netId, umr, local, target64Bit);
         }, RouteTimeout);
 
     public string RestartRuntime() =>

@@ -49,6 +49,7 @@ public class MutatingCallGuardTests
     [InlineData("twincat_plc_project_create")]
     [InlineData("twincat_plc_instance_from_tmc")]
     [InlineData("twincat_solution_open_archive")]
+    [InlineData("twincat_solution_create")]
     [InlineData("twincat_solution_save_archive")]
     [InlineData("twincat_plc_project_import")]
     [InlineData("twincat_plc_project_export")]

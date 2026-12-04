@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-246 tools, generated from the source attributes — one section per
+248 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -14,7 +14,7 @@
 - [AdsVariable](#adsvariable) (4)
 - [Build](#build) (14)
 - [ClientInfo](#clientinfo) (1)
-- [Coe](#coe) (4)
+- [Coe](#coe) (5)
 - [CoreDump](#coredump) (3)
 - [Diagnostics](#diagnostics) (9)
 - [Doctor](#doctor) (1)
@@ -34,7 +34,7 @@
 - [IoMapping](#iomapping) (4)
 - [IoTasks](#iotasks) (4)
 - [Libraries](#libraries) (11)
-- [Lifecycle](#lifecycle) (4)
+- [Lifecycle](#lifecycle) (5)
 - [MotionDesign](#motiondesign) (2)
 - [NcAxes](#ncaxes) (5)
 - [PersistentSnapshot](#persistentsnapshot) (5)
@@ -273,6 +273,16 @@ Read the full EtherCAT Startup list of boxes, as the Startup tab shows it. Read-
 | `includeFixed` | `bool` | `true` | Include the TwinCAT-generated fixed entries. Default true; false = only what the project configures. |
 | `protocol` | `string?` | `null` | Only CoE, SoE, EoE or FoE (case-insensitive). Omit for all. |
 
+### `twincat_read_diag_history`
+
+Read the diagnosis history (CoE 0x10F3) of an EtherCAT slave live over ADS. Lists it as the XAE's 'Diag History' tab does; never writes or acknowledges. Use it to trace a TwinSAFE or complex terminal back to the first fault (e.g. a test pulse error of an EL1918 module before 'Module Fault due to Fault Link'). Only some terminals have 0x10F3, mostly TwinSAFE and complex ones; for others the result is an [Error] (checked in the ESI first). Needs the configuration active on the target and the slave at least in PREOP. Texts come from the slave's ESI (text ID -> message, printf parameters filled in). Result: summary line, one line per message (time, type, (text ID) text), JSON { treePath, slaveType, netId, port, maximumMessages, newestMessage, newestAcknowledgedMessage, newMessagesAvailable, flags, esiNote, read, messages[{ subIndex, type (info | warning | error), diagCode, textId, text, template, timestampNs, time (UTC, system time since 2000-01-01), localTime, acknowledged, parameters[{kind, dataType, value, hex}], hex, note }], errors[{subIndex, code, name}] }, messages newest first. hex is authoritative.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `treePath` | `string` |  | Tree path of the EtherCAT box, e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)^Term 5 (EL1918)'. From twincat_get_fieldbus_topology. |
+| `limit` | `int?` | `null` | Newest messages to read, 1-255. Omit or 0 for the whole ring buffer. |
+| `timeoutMs` | `int?` | `null` | ADS timeout per read in ms (default 5000, 100-30000); a timed-out read is retried once. |
+
 ### `twincat_read_soe_parameter`
 
 Read SoE parameters (IDNs) live from a SoE drive over ADS; never writes. For drives such as Beckhoff AX5000 or Rexroth IndraDrive. Needs the configuration active on the target and the slave at least in PREOP. With idns: reads those IDNs and elements. Without idns: reads every SoE entry of the box's Startup list (twincat_read_ethercat_startup) from the drive and compares (projected, actual, match; AT/MDT lists compared without max length; entries that do not write the value element get a note). Result: summary line + JSON { treePath, netId, port, mode (read | compare), parameters[{ idn, idnRaw, driveNo, name, unit, attribute {rawHex, ...}, value/min/max/default {hex, length, unsigned, signed + scaled (only with attribute), list, idnList, text}, dataStatus, errors[{element, code, name}], fixed, comment, projected, actual, match, note }] }. Scaling from the attribute is not yet verified against a drive: rawHex is authoritative. An ADS error of one IDN (e.g. DeviceInvalidOffset = not supported) goes into its errors; a drive that does not answer is an [Error] with NetId and port.
@@ -328,7 +338,7 @@ TEST-ONLY narration marker for the live integration suite. Signals which test is
 
 ### `twincat_show_step`
 
-SHOWCASE composite: locate a step's CASE branch (as twincat_locate_step) and move the visible XAE editor cursor to its label line (as twincat_goto_line, implementation pane). Typical flow: read Step / LastSteps via twincat_read_ads_variables_batch → twincat_show_step(treePath, step) → the audience sees the fault branch in XAE, Online values included. Refuses to touch the editor when the step cannot be located (numeric literal labels only — see twincat_locate_step). Returns the located line/label, the branch source, and the cursor confirmation. Only registered when the host is started with --diagnostics / PTC_XAE_MCP_DIAGNOSTICS=1.
+SHOWCASE composite: locate a step's CASE branch (as twincat_locate_step) and move the visible XAE editor cursor to its label line (as twincat_goto_line, implementation pane). Typical flow: read Step / LastSteps via twincat_read_ads_variables_batch → twincat_show_step(treePath, step) → the audience sees the fault branch in XAE, Online values included. Refuses to touch the editor when the step cannot be located (numeric literal and ENUM labels — see twincat_locate_step). Returns the located line/label, the branch source, and the cursor confirmation. Only registered when the host is started with --diagnostics / PTC_XAE_MCP_DIAGNOSTICS=1.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -414,7 +424,7 @@ _No parameters._
 
 ### `twincat_locate_step`
 
-HEADLESS: find the CASE branch of a step in an ST POU's step chain. Looks for 'CASE <stepVariable> OF … 1010: …'; only numeric literal labels match ('1010:' or '100, 1110:'). Ranges, constants and enum labels are listed in the error but never matched — then read the POU and call twincat_goto_line yourself. Returns the 1-based implementation line (the pane's gutter number, not the .TcPOU file line), the label, the branch end line and the branch source. Does not touch the editor.
+HEADLESS: find the CASE branch of a step in an ST POU's step chain. Looks for 'CASE <stepVariable> OF … 1010: …'; numeric literal labels match ('1010:' or '100, 1110:'), and ENUM labels ('E_Step.HOMING:') by the member's value when the ENUM is a DUT of this PLC project with literal values. Ranges, constants and other labels are listed in the error but never matched — then read the POU and call twincat_goto_line yourself. Returns the 1-based implementation line (the pane's gutter number, not the .TcPOU file line), the label, the branch end line and the branch source. Does not touch the editor.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1365,6 +1375,17 @@ Open a TwinCAT solution or project in the XAE, launching the XAE if needed. A pr
 | `closeCurrentFirst` | `bool` | `false` | Close the open solution first, without saving. Default false. |
 | `allowMissingReferences` | `bool` | `false` | Open despite missing .xti files (result starts with [Warn]). Default false refuses. |
 | `host` | `string` | `"auto"` | XAE host: 'auto' (default, selected by TcVersion), '64' or '32'. '64' opens an older project in the 64-bit XAE; the .tsproj TcVersion is never rewritten. Refused if that XAE is not installed or one of the other bitness is running. |
+
+### `twincat_solution_create`
+
+Create and open a new solution with one empty TwinCAT project. It is <destDir>\<name>.sln with <destDir>\<name>\<name>.tsproj, made from the installed TwinCAT project template as File > New > TwinCAT Project does. Launches the XAE if none runs. An open solution is closed (without saving) only when closeCurrentFirst=true. Verified by the files on disk and the open solution. Then twincat_plc_project_create adds a PLC project.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `destDir` | `string` |  | Absolute directory for the new solution (new or empty; its parent must exist). |
+| `name` | `string` |  | Name of the solution and its TwinCAT project (without extension). |
+| `closeCurrentFirst` | `bool` | `false` | Close the open solution first, without saving. Default false. |
+| `host` | `string` | `"auto"` | XAE host to launch when none runs: 'auto' (default), '64' or '32'. |
 
 ### `twincat_save_project`
 
@@ -2473,7 +2494,7 @@ Compare live values of any symbols with a baseline, or capture them. Read-only o
 
 ### `twincat_plc_static_analysis`
 
-Run PLC Static Analysis (TE1200) on the open PLC project and return findings. Covers rules, naming conventions and metrics; each finding: level, rule, file, line, message. Read from the SARIF export (TwinCAT >= 3.1.4026.20, written to %LOCALAPPDATA%\ptc-xae-mcp\static-analysis, outside the project), else from the Error List's SA entries (the result says why). Without a TE1200 license only the free rule subset runs. Compiles like a build, saves nothing. Counts and top rules cover every finding; listed findings are filtered by minLevel and paged with limit/offset (last line: total, has_more, next_offset).
+Run PLC Static Analysis (TE1200) on the open PLC project and return findings. Covers rules, naming conventions and metrics; each finding: level, rule, file, line, message. Read from the SARIF export (TwinCAT >= 3.1.4026.20, written to %LOCALAPPDATA%\ptc-xae-mcp\static-analysis, outside the project), else from the Error List's SA entries (the result says why); an XAE without ExportToSarif first runs Check all objects and refuses on compile errors. Without a TE1200 license only the free rule subset runs. Compiles like a build, saves nothing. Counts and top rules cover every finding; listed findings are filtered by minLevel and paged with limit/offset (last line: total, has_more, next_offset).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

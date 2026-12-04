@@ -172,6 +172,12 @@ internal interface ITwinCatSession : IDisposable
     /// the result. Read-only.
     /// </summary>
     SoeParameterReadResult ReadSoeParameters(string treePath, IReadOnlyList<int>? idns, int? driveNo, IReadOnlyList<int> elements, int timeoutMs);
+    /// <summary>
+    /// Reads the Diagnosis History (CoE 0x10F3) of the EtherCAT slave at <paramref name="treePath"/> over ADS, newest
+    /// message first, at most <paramref name="limit"/> messages (null = all), texts from the slave's ESI. Throws when the
+    /// slave does not answer, has no 0x10F3 (by its ESI or by the slave) or the node is no EtherCAT box. Read-only.
+    /// </summary>
+    DiagHistoryResult ReadDiagHistory(string treePath, int? limit, int timeoutMs);
 
     // ---- ethercat-topology-edit ----
     /// <summary>

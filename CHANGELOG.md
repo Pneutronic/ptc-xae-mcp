@@ -13,11 +13,18 @@ pull-request numbers refer to those.
 ## [4.5.2] - 2026-12-04
 
 Fixes #80–#83: a new tool for an empty solution, the 64-bit platform on the first open, the fixture script. Fixes
-#90–#92 from a test of this version against TwinCAT 3.1.4024.22.
+#90–#92 from a test of this version against TwinCAT 3.1.4024.22. Adds a tool for the diagnosis history of EtherCAT
+slaves (#100).
 
 ### Added
 - `twincat_solution_create` creates a new solution with one empty TwinCAT project from the installed project
   template, like File > New > TwinCAT Project. It launches the XAE if none runs and works on 4024 and 4026 (#81).
+- `twincat_read_diag_history` (read-only, online over ADS) reads the Diagnosis History (CoE `0x10F3`) of an EtherCAT
+  slave, as the XAE's Diag History tab shows it: newest message first, type, text ID, time, parameters and the
+  message text from the ESI. It reads through the EtherCAT master while the runtime runs: no PLC code, no login, no
+  stop, nothing is acknowledged. The summary names the oldest error read, the first fault of a TwinSAFE terminal.
+  Only some terminals have `0x10F3` (mostly TwinSAFE and complex terminals); for a slave whose ESI lacks it the tool
+  refuses before any ADS read (#100).
 
 ### Changed
 - `twincat_open_project` sets `TwinCAT RT (x64)` when the XAE opens a project saved for a 64-bit target

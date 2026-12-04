@@ -163,6 +163,7 @@ public partial class McpServerTests
         Assert.Contains("twincat_read_coe_startup", names);
         Assert.Contains("twincat_read_ethercat_startup", names);
         Assert.Contains("twincat_read_soe_parameter", names);
+        Assert.Contains("twincat_read_diag_history", names);
 
         // safety
         Assert.Contains("twincat_safety_recon", names);

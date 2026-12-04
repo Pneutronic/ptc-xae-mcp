@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-247 tools, generated from the source attributes — one section per
+248 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -14,7 +14,7 @@
 - [AdsVariable](#adsvariable) (4)
 - [Build](#build) (14)
 - [ClientInfo](#clientinfo) (1)
-- [Coe](#coe) (4)
+- [Coe](#coe) (5)
 - [CoreDump](#coredump) (3)
 - [Diagnostics](#diagnostics) (9)
 - [Doctor](#doctor) (1)
@@ -272,6 +272,16 @@ Read the full EtherCAT Startup list of boxes, as the Startup tab shows it. Read-
 | `treePath` | `string?` | `null` | Tree path of ONE EtherCAT box, e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)^Drive 1'. From twincat_get_fieldbus_topology. Omit for all boxes of all masters (only boxes with entries are listed). |
 | `includeFixed` | `bool` | `true` | Include the TwinCAT-generated fixed entries. Default true; false = only what the project configures. |
 | `protocol` | `string?` | `null` | Only CoE, SoE, EoE or FoE (case-insensitive). Omit for all. |
+
+### `twincat_read_diag_history`
+
+Read the diagnosis history (CoE 0x10F3) of an EtherCAT slave live over ADS. Lists it as the XAE's 'Diag History' tab does; never writes or acknowledges. Use it to trace a TwinSAFE or complex terminal back to the first fault (e.g. a test pulse error of an EL1918 module before 'Module Fault due to Fault Link'). Only some terminals have 0x10F3, mostly TwinSAFE and complex ones; for others the result is an [Error] (checked in the ESI first). Needs the configuration active on the target and the slave at least in PREOP. Texts come from the slave's ESI (text ID -> message, printf parameters filled in). Result: summary line, one line per message (time, type, (text ID) text), JSON { treePath, slaveType, netId, port, maximumMessages, newestMessage, newestAcknowledgedMessage, newMessagesAvailable, flags, esiNote, read, messages[{ subIndex, type (info | warning | error), diagCode, textId, text, template, timestampNs, time (UTC, system time since 2000-01-01), localTime, acknowledged, parameters[{kind, dataType, value, hex}], hex, note }], errors[{subIndex, code, name}] }, messages newest first. hex is authoritative.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `treePath` | `string` |  | Tree path of the EtherCAT box, e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)^Term 5 (EL1918)'. From twincat_get_fieldbus_topology. |
+| `limit` | `int?` | `null` | Newest messages to read, 1-255. Omit or 0 for the whole ring buffer. |
+| `timeoutMs` | `int?` | `null` | ADS timeout per read in ms (default 5000, 100-30000); a timed-out read is retried once. |
 
 ### `twincat_read_soe_parameter`
 

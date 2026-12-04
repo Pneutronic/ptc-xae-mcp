@@ -11,9 +11,9 @@
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
     <!-- Pinned to 7.2.2: last Apache-2.0 (free) release. 8.x requires a paid commercial license. -->
     <PackageReference Include="FluentAssertions" Version="7.2.2" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="ModelContextProtocol" Version="1.4.1" />
-    <PackageReference Include="ModelContextProtocol.Core" Version="1.4.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.2" />
+    <PackageReference Include="ModelContextProtocol" Version="1.4.2" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="1.4.2" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
     <PackageReference Include="Xunit.SkippableFact" Version="1.5.85" />

@@ -341,4 +341,19 @@ public sealed class McpDispatcherBlockTests : IDisposable
         Assert.Contains("Waiting for a dialog: twincat_plc_read (answered [Blocked] 12 s ago for 'Microsoft Visual Studio', id 0x1A2B)",
             TwinCatMcpTools.WaitingCall(call, now));
     }
+
+    [Fact]
+    public void WaitingCall_SaysWhenTheBlockingDialogIsGone()
+    {
+        var call = new DetachedCall("twincat_build_solution", Reload, new DateTime(2026, 12, 4, 16, 0, 0, DateTimeKind.Utc));
+        var now = call.SinceUtc.AddSeconds(56);
+
+        string open = TwinCatMcpTools.WaitingCall(call, now, [Reload.Id.ToLowerInvariant(), "0x999"]);
+        Assert.Contains("It returns once the dialog is answered", open);
+        Assert.DoesNotContain("no longer open", open);
+
+        string gone = TwinCatMcpTools.WaitingCall(call, now, []);
+        Assert.Contains($"id {Reload.Id}). That dialog is no longer open, but the call has not returned", gone);
+        Assert.Contains("twincat_force_close_xae", gone);
+    }
 }

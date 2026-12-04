@@ -59,15 +59,17 @@ internal sealed record XaeWindowScope(IReadOnlySet<uint> XaePids, IntPtr XaeMain
         return new XaeWindowScope(pids, xaeMain, (uint)Environment.ProcessId);
     }
 
-    private static IntPtr MainWindowOf(uint pid)
-    {
-        try
-        {
-            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
-            return p.MainWindowHandle;
-        }
-        catch (Exception) { return IntPtr.Zero; } // process gone meanwhile
-    }
+    // Not Process.MainWindowHandle: that is the first visible ownerless window, and an ownerless message box on top
+    // (the XAE's assertion box, raised from a timer) is one. Taken as the main window, Snapshot skipped it (#103).
+    private static IntPtr MainWindowOf(uint pid) => ChooseMainWindow(XaeDialogs.TopLevelWindowsOf(pid));
+
+    /// <summary>
+    /// The XAE main window among a process's top-level windows (Z-order): the first visible ownerless window that is
+    /// not a message box (<c>#32770</c>); zero when there is none. Pure — unit-tested.
+    /// </summary>
+    internal static IntPtr ChooseMainWindow(IEnumerable<(IntPtr Hwnd, IntPtr Owner, string ClassName, bool Visible)> windows) =>
+        windows.FirstOrDefault(w => w.Visible && w.Owner == IntPtr.Zero &&
+                                    !string.Equals(w.ClassName, "#32770", StringComparison.Ordinal)).Hwnd;
 
     public bool IsEmpty => XaePids.Count == 0 && XaeMain == IntPtr.Zero;
 }
@@ -166,15 +168,36 @@ internal static class XaeDialogs
                 _ = GetWindowThreadProcessId(hwnd, out uint pid);
                 IntPtr owner = GetWindow(hwnd, GW_OWNER);
                 if (!scope.Includes(pid, owner)) return true;
-                // The ownerless XAE main window is huge and never a dialog — skip its child walk.
-                if (hwnd == scope.XaeMain && !includeMainWindow) return true;
                 string className = ClassOf(hwnd);
+                // The ownerless XAE main window is huge and never a dialog — skip its child walk. A message box is
+                // never the main window, even when the scope was given one (#103).
+                if (hwnd == scope.XaeMain && !includeMainWindow && !IsMessageBoxClass(className)) return true;
                 if (keep is not null && !keep(hwnd, owner, className)) return true;
                 list.Add(new XaeDialog(hwnd, pid, owner, className, TitleOf(hwnd), Controls(hwnd)));
                 return true;
             }, IntPtr.Zero);
         }
         catch (Exception) { /* enumeration hiccup — treat as "nothing found" */ }
+        return list;
+    }
+
+    internal static bool IsMessageBoxClass(string className) => string.Equals(className, "#32770", StringComparison.Ordinal);
+
+    /// <summary>Top-level windows of <paramref name="pid"/> in Z-order, with owner, class and visibility. Never throws.</summary>
+    internal static List<(IntPtr Hwnd, IntPtr Owner, string ClassName, bool Visible)> TopLevelWindowsOf(uint pid)
+    {
+        var list = new List<(IntPtr, IntPtr, string, bool)>();
+        if (pid == 0) return list;
+        try
+        {
+            EnumWindows((hwnd, lp) =>
+            {
+                _ = GetWindowThreadProcessId(hwnd, out uint p);
+                if (p == pid) list.Add((hwnd, GetWindow(hwnd, GW_OWNER), ClassOf(hwnd), IsWindowVisible(hwnd)));
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch (Exception) { /* enumeration hiccup — no main window known */ }
         return list;
     }
 

@@ -10,6 +10,19 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Fixed
+- `twincat_xae_dialogs` and `twincat_xae_dialog_answer` see an ownerless message box of the XAE, such as its
+  assertion box ("Assertionsfehler: … Ignorieren=Fortsetzen"). Such a box on top was taken for the XAE main window
+  and skipped; the main window is now the first visible ownerless window that is not a message box (#103).
+- When a call was answered `[Blocked]` by a dialog that is no longer open, `twincat_xae_dialogs` says so: the call
+  then waits for the XAE itself, and `twincat_force_close_xae` frees the lock if it does not return (#103).
+- The live test of `twincat_release_check` ignores the XAE's `.vs` folder, whose file index is written at any time
+  (#104).
+
+### Changed
+- Dependencies: `Beckhoff.TwinCAT.Ads` 7.0.453, `ModelContextProtocol` 1.4.2, `Microsoft.Data.Sqlite.Core` 9.0.23
+  (#75), `actions/setup-dotnet` 6.1.0 (#74).
+
 ## [4.6.0] - 2026-12-04
 
 Tested against TwinCAT 3.1.4024.22 as well as 4026. Fixes #80–#83: a new tool for an empty solution, the 64-bit

@@ -32,12 +32,12 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="1.4.2" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <!-- ads-variable-rw: managed ADS client, compiles on CI, P/Invoke only at runtime -->
     <PackageReference Include="Beckhoff.TwinCAT.Ads" Version="7.0.453" />
     <!-- coredump-analysis: SQLite reader for offline LoggedEvents.db.
          Use .Core + bundle_winsqlite3 to avoid GHSA-2m69-gcr7-jv3q in lib.e_sqlite3. -->
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.23" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.11" />
   </ItemGroup>
 
@@ -149,9 +149,9 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(EnvDteFromXaeShell)'!='true'">
-    <PackageReference Include="envdte" Version="17.14.40260" />
-    <PackageReference Include="envdte80" Version="17.14.40260" />
-    <PackageReference Include="ModelContextProtocol" Version="1.4.2" />
+    <PackageReference Include="envdte" Version="18.12.1603" />
+    <PackageReference Include="envdte80" Version="18.12.1603" />
+    <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
   </ItemGroup>
 
   <ItemGroup>

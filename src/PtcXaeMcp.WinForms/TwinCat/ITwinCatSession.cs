@@ -172,6 +172,12 @@ internal interface ITwinCatSession : IDisposable
     /// the result. Read-only.
     /// </summary>
     SoeParameterReadResult ReadSoeParameters(string treePath, IReadOnlyList<int>? idns, int? driveNo, IReadOnlyList<int> elements, int timeoutMs);
+    /// <summary>
+    /// Reads the Diagnosis History (CoE 0x10F3) of the EtherCAT slave at <paramref name="treePath"/> over ADS, newest
+    /// message first, at most <paramref name="limit"/> messages (null = all), texts from the slave's ESI. Throws when the
+    /// slave does not answer, has no 0x10F3 (by its ESI or by the slave) or the node is no EtherCAT box. Read-only.
+    /// </summary>
+    DiagHistoryResult ReadDiagHistory(string treePath, int? limit, int timeoutMs);
 
     // ---- ethercat-topology-edit ----
     /// <summary>
@@ -424,6 +430,11 @@ internal interface ITwinCatSession : IDisposable
     string SetTarget(string netId, string? platform);
     /// <summary>The open project's active platform and target NetId (issue #58). A value the XAE does not give is null.</summary>
     ProjectTargetInfo ReadProjectTarget();
+    /// <summary>
+    /// Issue #83: sets the active solution platform (ConfigurationManager.ActiveTargetPlatform) and returns what it
+    /// reads back afterwards. The target NetId is not touched.
+    /// </summary>
+    string SetActivePlatform(string platform);
     string RestartRuntime();
 
     // ---- scope-measurement ----
@@ -813,6 +824,13 @@ internal interface ITwinCatSession : IDisposable
     /// and opens it (a solution open before is replaced). Returns the full path of the now-open .sln.
     /// </summary>
     string OpenSolutionArchive(string tszipPath, string destDir, string name);
+
+    /// <summary>
+    /// Issue #81: <c>dte.Solution.Create(destDir, name)</c>, then <c>AddFromTemplate(templatePath, destDir/name, name)</c>
+    /// and <c>SaveAs(destDir/name.sln)</c> — a new solution with one empty TwinCAT project, now open. Returns the full
+    /// path of the open .sln.
+    /// </summary>
+    string CreateSolution(string destDir, string name, string templatePath);
 
     // ---- plc-instance-settings ----
     /// <summary>Name and ItemType of each child of <paramref name="treePath"/>, in tree order (match by type, not label).</summary>

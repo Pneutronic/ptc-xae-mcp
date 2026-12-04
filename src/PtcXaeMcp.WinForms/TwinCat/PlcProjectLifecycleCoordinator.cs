@@ -29,7 +29,28 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
             ?? SessionGuards.EnsureOfflineForWrite(session);
         if (error is not null) return error;
 
-        if (!TryCreate(name, 0, source, vInfoNull: false, out string created, out error)) return error!;
+        var newFolders = ProjectFolderCandidates(name).Where(d => !Directory.Exists(d)).ToList();
+        if (!TryCreate(name, 0, source, vInfoNull: false, out string created, out error))
+        {
+            // 4024 test 2026-12-04: a failed CreateChild ("Cannot insert project") left the copied template files in
+            // <project dir>\<name>, which the .tsproj does not reference. They are removed only when TIPC does not list
+            // the project afterwards: on 4026 (live 2026-12-04) CreateChild threw "Project file … already exist" although
+            // the project was created — its folder holds that project's sources and must stay.
+            string removed;
+            if (!TryListNames(out var after, out _))
+                removed = " TIPC could not be read after the failure, so nothing was removed.";
+            else if (after.Count(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) >
+                     before.Count(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
+                removed = $" TIPC lists '{name}' now (TIPC: {Join(after)}): the project was created despite the error; nothing was removed. " +
+                          "Check it with twincat_plc_list and save with twincat_save_project.";
+            else
+                removed = RemoveLeftoverFolders(newFolders, name);
+            string hint = Path.IsPathFullyQualified(source)
+                ? " A .plcproj path as template failed this way on TwinCAT 3.1.4024.22; pass the template by name instead " +
+                  $"({string.Join(", ", PlcProjectLifecycleArgs.AvailableTemplateNames(TemplateRoots).DefaultIfEmpty(PlcProjectLifecycleArgs.StandardTemplate))})."
+                : "";
+            return $"{error}{removed}{hint}";
+        }
         return ReadBackNewProject(name, before, created,
             $"Created PLC project '{name}' from template '{source}'.");
     }
@@ -271,6 +292,40 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
 
     private static string FileProof(string path) =>
         $"{new FileInfo(path).Length} bytes written {File.GetLastWriteTimeUtc(path):HH:mm:ss}Z";
+
+    /// <summary>Where the XAE puts a new PLC project's folder: &lt;dir&gt;\&lt;name&gt; for the solution's content
+    /// directories (the .tsproj's directory for a generated .sln) and their direct subfolders.</summary>
+    private IReadOnlyList<string> ProjectFolderCandidates(string name)
+    {
+        var result = new List<string>();
+        try
+        {
+            string? sln = session.ActiveSolutionPath();
+            if (string.IsNullOrEmpty(sln)) return result;
+            foreach (string dir in SolutionFile.ContentDirectories(sln).Where(Directory.Exists))
+            {
+                result.Add(Path.Combine(dir, name));
+                foreach (string sub in Directory.EnumerateDirectories(dir)) result.Add(Path.Combine(sub, name));
+            }
+        }
+        // Only feeds the clean-up after a failed create; the XAE call itself reports real failures.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { }
+        return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static string RemoveLeftoverFolders(IReadOnlyList<string> newFolders, string name)
+    {
+        var removed = new List<string>();
+        var kept = new List<string>();
+        foreach (string dir in newFolders.Where(d => File.Exists(Path.Combine(d, name + ".plcproj"))))
+        {
+            try { Directory.Delete(dir, recursive: true); removed.Add(dir); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { kept.Add($"{dir} ({ex.Message})"); }
+        }
+        string text = removed.Count == 0 ? "" : $" The folder the failed call left behind was removed: {string.Join(", ", removed)}.";
+        if (kept.Count > 0) text += $" Left behind, remove by hand: {string.Join(", ", kept)}.";
+        return text;
+    }
 
     private string? SolutionDirectory()
     {

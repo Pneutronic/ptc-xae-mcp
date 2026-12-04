@@ -41,6 +41,17 @@ internal sealed partial class FakeTwinCatSession
         return FakeSoeParameterResult;
     }
 
+    public DiagHistoryResult FakeDiagHistoryResult { get; set; } =
+        new("", "EL1918", "10.0.0.1.2.1", 1002, 0, 0, 0, null, null, null, 0, [], []);
+    public Exception? ReadDiagHistoryThrows { get; set; }
+
+    public DiagHistoryResult ReadDiagHistory(string treePath, int? limit, int timeoutMs)
+    {
+        CallLog.Add($"ReadDiagHistory({treePath},{(limit is null ? "-" : limit.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))},{timeoutMs})");
+        if (ReadDiagHistoryThrows is not null) throw ReadDiagHistoryThrows;
+        return FakeDiagHistoryResult;
+    }
+
     public CoeStartupList ReadCoeStartup(string treePath)
     {
         CallLog.Add($"ReadCoeStartup({treePath})");

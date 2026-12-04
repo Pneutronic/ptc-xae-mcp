@@ -205,6 +205,92 @@ public sealed class PlcProjectLifecycleTests : IDisposable
         Coordinator(fake).CreateProject("Plc2", null).Should().StartWith("[Error]").And.Contain("Cannot create new PLC project");
     }
 
+    // 4024 test 2026-12-04: the templates lie under <install dir>\Components\Plc\PlcTemplates and …\PlcTemplate, the
+    // install dir C:\TwinCAT\3.1 only in the registry's version subkey.
+    [Fact]
+    public void DefaultTemplateRoots_Include4024InstallDirFolders_WithoutDuplicates()
+    {
+        var roots = PlcProjectLifecycleArgs.DefaultTemplateRoots(@"C:\ProgramData", @"C:\TwinCAT\3.1\", @"C:\Program Files (x86)");
+
+        roots.Should().Equal(
+            @"C:\ProgramData\Beckhoff\TwinCAT\PlcEngineering\PlcTemplates",
+            @"C:\TwinCAT3\.xComponents\Plc\PlcTemplate",
+            @"C:\TwinCAT\3.1\Components\Plc\PlcTemplates",
+            @"C:\TwinCAT\3.1\Components\Plc\PlcTemplate",
+            @"C:\Program Files (x86)\Beckhoff\TwinCAT\3.1\Components\Plc\PlcTemplates",
+            @"C:\Program Files (x86)\Beckhoff\TwinCAT\3.1\Components\Plc\PlcTemplate");
+    }
+
+    [Fact]
+    public void ResolveTemplate_Finds4024Layout_ByName()
+    {
+        string root = Path.Combine(_dir, "4024", "PlcTemplates");
+        Directory.CreateDirectory(Path.Combine(root, "1.0.0.0", "Plc Templates"));
+        File.WriteAllText(Path.Combine(root, "1.0.0.0", "Plc Templates", "Standard PLC Template.plcproj"), "<Project/>");
+        File.WriteAllText(Path.Combine(root, "1.0.0.0", "Plc Templates", "Empty PLC Template.plcproj"), "<Project/>");
+
+        PlcProjectLifecycleArgs.ResolveTemplate(null, [Path.Combine(_dir, "missing"), root], out string source).Should().BeNull();
+        source.Should().Be("Standard PLC Template");
+    }
+
+    // 4024 test 2026-12-04: "Cannot insert project" left <project dir>\<name> with the copied template behind.
+    [Fact]
+    public void Create_ComFailure_RemovesTheFolderItLeftBehind_AndNamesTheTemplatesForAPath()
+    {
+        string projectDir = Path.Combine(_dir, "Sol");
+        Directory.CreateDirectory(Path.Combine(projectDir, "Existing"));
+        File.WriteAllText(Path.Combine(projectDir, "Sol.sln"), "");
+        var fake = OpenFake();
+        fake.ActiveSlnPath = Path.Combine(projectDir, "Sol.sln");
+        fake.CreatePlcProjectChildThrows = new InvalidOperationException("Cannot insert project 'x'!");
+        fake.CreatePlcProjectChildLeavesFolderIn = projectDir;
+        string templatePath = Path.Combine(_templates, "1.0.0.0", "Plc Templates", "Empty PLC Template.plcproj");
+
+        string result = Coordinator(fake).CreateProject("Plc2", templatePath);
+
+        result.Should().StartWith("[Error]").And.Contain("Cannot insert project")
+            .And.Contain($"The folder the failed call left behind was removed: {Path.Combine(projectDir, "Plc2")}.")
+            .And.Contain("pass the template by name instead (Empty PLC Template, Standard PLC Template)");
+        Directory.Exists(Path.Combine(projectDir, "Plc2")).Should().BeFalse();
+        Directory.Exists(Path.Combine(projectDir, "Existing")).Should().BeTrue();
+    }
+
+    // 4026 live 2026-12-04: CreateChild threw "Project file … already exist", but the project was created. Its folder
+    // holds the new project's sources and must never be removed.
+    [Fact]
+    public void Create_ComFailure_ButTipcListsTheProject_RemovesNothing_AndSaysSo()
+    {
+        string projectDir = Path.Combine(_dir, "Sol3");
+        Directory.CreateDirectory(projectDir);
+        File.WriteAllText(Path.Combine(projectDir, "Sol3.sln"), "");
+        var fake = OpenFake();
+        fake.ActiveSlnPath = Path.Combine(projectDir, "Sol3.sln");
+        fake.CreatePlcProjectChildThrows = new ArgumentException("Project file 'x' already exist. Cannot create new project!");
+        fake.CreatePlcProjectChildLeavesFolderIn = projectDir;
+        fake.CreatePlcProjectChildCreatesAnyway = true;
+
+        string result = Coordinator(fake).CreateProject("Plc2", null);
+
+        result.Should().Contain("TIPC lists 'Plc2' now").And.Contain("the project was created despite the error; nothing was removed")
+            .And.NotContain("was removed:");
+        File.Exists(Path.Combine(projectDir, "Plc2", "Plc2.plcproj")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Create_ComFailure_NeverRemovesAFolderThatExistedBefore()
+    {
+        string projectDir = Path.Combine(_dir, "Sol2");
+        Directory.CreateDirectory(Path.Combine(projectDir, "Plc2"));
+        File.WriteAllText(Path.Combine(projectDir, "Plc2", "Plc2.plcproj"), "<Project/>");
+        File.WriteAllText(Path.Combine(projectDir, "Sol2.sln"), "");
+        var fake = OpenFake();
+        fake.ActiveSlnPath = Path.Combine(projectDir, "Sol2.sln");
+        fake.CreatePlcProjectChildThrows = new InvalidOperationException("Cannot insert project 'x'!");
+
+        Coordinator(fake).CreateProject("Plc2", null).Should().NotContain("removed");
+        File.Exists(Path.Combine(projectDir, "Plc2", "Plc2.plcproj")).Should().BeTrue();
+    }
+
     // ---- add_existing ----------------------------------------------------------------------
 
     private string Plcproj(string folder, string fileName, string? innerName)

@@ -71,6 +71,7 @@ public partial class McpServerTests
         Assert.Contains("twincat_plc_project_create", names);
         Assert.Contains("twincat_plc_instance_from_tmc", names);
         Assert.Contains("twincat_solution_open_archive", names);
+        Assert.Contains("twincat_solution_create", names);
         Assert.Contains("twincat_solution_save_archive", names);
         Assert.Contains("twincat_plc_project_import", names);
         Assert.Contains("twincat_plc_project_export", names);
@@ -162,6 +163,7 @@ public partial class McpServerTests
         Assert.Contains("twincat_read_coe_startup", names);
         Assert.Contains("twincat_read_ethercat_startup", names);
         Assert.Contains("twincat_read_soe_parameter", names);
+        Assert.Contains("twincat_read_diag_history", names);
 
         // safety
         Assert.Contains("twincat_safety_recon", names);

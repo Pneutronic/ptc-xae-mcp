@@ -177,6 +177,16 @@ internal sealed partial class TwinCatComSession
             });
         }, RouteTimeout);
 
+    public string SetActivePlatform(string platform) =>
+        ComBusyRetry.Run(() =>
+        {
+            dynamic dte = GetActiveTcDte();
+            object sysObj = RequireSystemManager(dte);
+            ((dynamic)sysObj).ConfigurationManager.ActiveTargetPlatform = platform;
+            return AfterMutation(() => ComCall.ReadProp(
+                () => (string?)((dynamic)sysObj).ConfigurationManager.ActiveTargetPlatform, null) ?? string.Empty);
+        }, RouteTimeout);
+
     // Issue #58: the platform the XAE reports (ConfigurationManager.ActiveTargetPlatform, the toolbar's
     // solution platform) and the target NetId. Read-only; a value the XAE refuses to give stays null.
     public ProjectTargetInfo ReadProjectTarget() =>

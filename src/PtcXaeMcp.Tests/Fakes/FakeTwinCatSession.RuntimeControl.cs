@@ -46,6 +46,19 @@ internal sealed partial class FakeTwinCatSession
         return FakeProjectTarget;
     }
 
+    /// <summary>What SetActivePlatform reads back; null = the platform that was set (it landed).</summary>
+    public string? SetActivePlatformReadBack { get; set; }
+    public Exception? SetActivePlatformThrows { get; set; }
+
+    public string SetActivePlatform(string platform)
+    {
+        CallLog.Add($"SetActivePlatform({platform})");
+        if (SetActivePlatformThrows is not null) throw SetActivePlatformThrows;
+        string now = SetActivePlatformReadBack ?? platform;
+        FakeProjectTarget = FakeProjectTarget with { Platform = now };
+        return now;
+    }
+
     public string RestartRuntime()
     {
         CallLog.Add("RestartRuntime()");

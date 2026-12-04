@@ -3,8 +3,9 @@ using System.Text.RegularExpressions;
 
 namespace PtcXaeMcp.WinForms.TwinCat;
 
-/// <summary>What one static-analysis run produced: whether SARIF was written, why not, and the node that ran it.</summary>
-internal sealed record StaticAnalysisRun(bool SarifExported, string? SarifNote, string Node);
+/// <summary>What one static-analysis run produced: whether SARIF was written, why not, and the node that ran it.
+/// ExportNotOffered: the XAE has no ExportToSarif at all (below 3.1.4026.20), unlike an export that failed.</summary>
+internal sealed record StaticAnalysisRun(bool SarifExported, string? SarifNote, string Node, bool ExportNotOffered = false);
 
 /// <summary>One finding; Level is error, warning or note. File is relative to the solution directory when it lies below it.</summary>
 internal sealed record StaticAnalysisFinding(string RuleId, string Level, string Message, string? File, int? Line, int? Column);

@@ -132,12 +132,13 @@ public class StaticAnalysisTests
     {
         var (fake, dir) = OpenFake(sarif: null);
         fake.StaticAnalysisSarifNote = "ExportToSarif is not offered by this XAE (needs TwinCAT 3.1.4026.20)";
+        fake.StaticAnalysisExportNotOffered = true;
         fake.FakeErrorList.Add(new BuildError("Warning", "SA0033: Unused variable 'nX'", null, 12));
         try
         {
             string sarifPath = Path.Combine(dir, "Plant.static-analysis.sarif.json");
             new StaticAnalysisCoordinator(fake, dir).Run().Should().Be(
-                "Static analysis (check all objects): 0 errors, 1 warning, 0 notes — read from the Error List " +
+                "Static analysis (check all objects): 0 errors, 1 warning, 0 notes — read from the Error List after check all objects compiled without errors " +
                 $"(no SARIF: ExportToSarif is not offered by this XAE (needs TwinCAT 3.1.4026.20)); saved as {sarifPath}.\n" +
                 "Rules: SA0033 ×1\n" +
                 "  [warning] SA0033 L12 — Unused variable 'nX'\n" +
@@ -170,6 +171,7 @@ public class StaticAnalysisTests
     {
         var (fake, dir) = OpenFake(sarif: null);
         fake.StaticAnalysisSarifNote = "ExportToSarif is not offered by this XAE (needs TwinCAT 3.1.4026.20)";
+        fake.StaticAnalysisExportNotOffered = true;
         fake.FakeErrorList.Add(new BuildError("Error", "C0077: Unknown type 'FOO'", @"C:\work\Plant\Plc\DUTs\ST_X.TcDUT", 4));
         fake.FakeErrorList.Add(new BuildError("Error", "C0077: Unknown type 'BAR'", null, null));
         fake.FakeErrorList.Add(new BuildError("Warning", "SA0033: Unused variable 'nX'", null, 12));
@@ -179,6 +181,84 @@ public class StaticAnalysisTests
                 "[Error] The static analysis did not run: the Error List holds 2 compile error(s), first: C0077: Unknown type 'FOO' (ST_X.TcDUT L4). " +
                 "Fix them (twincat_plc_check_all_objects, twincat_get_error_list) and run it again. No report was written.");
             File.Exists(Path.Combine(dir, "Plant.static-analysis.sarif.json")).Should().BeFalse();
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    // 4024 test 2026-12-04: after twincat_clear_error_list the Error List is empty, RunStaticAnalysis returns at once and a
+    // project with 422 compile errors read as "clean". Without SARIF the tool compiles first; its errors end the run.
+    [Fact]
+    public void Run_WithoutSarif_CompilesFirst_AndItsErrorsAreAnError_EvenWithAnEmptyErrorList()
+    {
+        var (fake, dir) = OpenFake(sarif: null);
+        fake.StaticAnalysisSarifNote = "ExportToSarif is not offered by this XAE (needs TwinCAT 3.1.4026.20)";
+        fake.StaticAnalysisExportNotOffered = true;
+        fake.FakeCheckAllObjectsResult = new BuildResult(false, 1,
+            [new BuildError("Error", "C0077: Unknown type 'FOO'", @"C:\work\Plant\Plc\DUTs\ST_X.TcDUT", 4),
+             new BuildError("Warning", "C0373: unused", null, null)]);
+        try
+        {
+            new StaticAnalysisCoordinator(fake, dir).Run().Should().Be(
+                "[Error] The static analysis did not run: check all objects found 1 compile error(s), first: C0077: Unknown type 'FOO' (ST_X.TcDUT L4). " +
+                "Fix them (twincat_plc_check_all_objects, twincat_get_error_list) and run it again. No report was written.");
+            File.Exists(Path.Combine(dir, "Plant.static-analysis.sarif.json")).Should().BeFalse();
+            fake.CallLog.Count(e => e.StartsWith("RunStaticAnalysis", StringComparison.Ordinal)).Should().Be(1);
+            fake.CallLog.Should().NotContain("GetErrorList()");
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Run_WithoutSarif_ChecksAll_ThenRunsTheAnalysisAgain_ThenReadsTheErrorList()
+    {
+        var (fake, dir) = OpenFake(sarif: null);
+        fake.StaticAnalysisSarifNote = "ExportToSarif is not offered by this XAE (needs TwinCAT 3.1.4026.20)";
+        fake.StaticAnalysisExportNotOffered = true;
+        try
+        {
+            new StaticAnalysisCoordinator(fake, dir).Run(checkAll: false);
+            var order = fake.CallLog.Where(e => e.StartsWith("RunStaticAnalysis", StringComparison.Ordinal)
+                                                || e.StartsWith("CheckAllPlcObjects", StringComparison.Ordinal)
+                                                || e == "GetErrorList()")
+                .Select(e => e.Split('(')[0]).ToList();
+            order.Should().Equal("RunStaticAnalysis", "CheckAllPlcObjects", "RunStaticAnalysis", "GetErrorList");
+            fake.CallLog.Should().Contain("CheckAllPlcObjects(<null>)", "never brings the XAE to the front");
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Run_WithoutSarif_ACheckThatFailsWithoutErrors_IsAnError()
+    {
+        var (fake, dir) = OpenFake(sarif: null);
+        fake.StaticAnalysisExportNotOffered = true;
+        fake.FakeCheckAllObjectsResult = new BuildResult(false, 0, [], FailureReason: "this XAE does not offer ITcPlcIECProject2.CheckAllObjects");
+        try
+        {
+            new StaticAnalysisCoordinator(fake, dir).Run().Should().Be(
+                "[Error] The static analysis did not run: check all objects did not succeed (this XAE does not offer ITcPlcIECProject2.CheckAllObjects). " +
+                "No report was written.");
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    // 4026 must not change: an XAE that offers ExportToSarif but whose export failed keeps the earlier path — no Check
+    // all objects, one analysis run, the same text as before.
+    [Fact]
+    public void Run_ExportFailedOnAnXaeThatOffersIt_KeepsTheEarlierPath()
+    {
+        var (fake, dir) = OpenFake(sarif: null);
+        fake.StaticAnalysisSarifNote = "ExportToSarif failed: boom";
+        fake.FakeCheckAllObjectsResult = new BuildResult(false, 1, [new BuildError("Error", "C0077: x", null, null)]);
+        fake.FakeErrorList.Add(new BuildError("Warning", "SA0033: Unused variable 'nX'", null, 12));
+        try
+        {
+            string sarifPath = Path.Combine(dir, "Plant.static-analysis.sarif.json");
+            new StaticAnalysisCoordinator(fake, dir).Run().Should().StartWith(
+                "Static analysis (check all objects): 0 errors, 1 warning, 0 notes — read from the Error List " +
+                $"(no SARIF: ExportToSarif failed: boom); saved as {sarifPath}.\n");
+            fake.CallLog.Should().NotContain(e => e.StartsWith("CheckAllPlcObjects", StringComparison.Ordinal));
+            fake.CallLog.Count(e => e.StartsWith("RunStaticAnalysis", StringComparison.Ordinal)).Should().Be(1);
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }

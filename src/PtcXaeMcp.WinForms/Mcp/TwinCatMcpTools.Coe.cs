@@ -82,6 +82,32 @@ internal sealed partial class TwinCatMcpTools
                 new EtherCatStartupCoordinator(bridge.Dispatcher.Session)
                     .Read(treePath, includeFixed, protocol)), cancellationToken);
 
+    [McpServerTool(Name = "twincat_read_diag_history", ReadOnly = true)]
+    [Description("Read the diagnosis history (CoE 0x10F3) of an EtherCAT slave live over ADS. " +
+                 "Lists it as the XAE's 'Diag History' tab does; never writes or acknowledges. Use it to trace a TwinSAFE or complex terminal back to the " +
+                 "first fault (e.g. a test pulse error of an EL1918 module before 'Module Fault due to Fault Link'). Only " +
+                 "some terminals have 0x10F3, mostly TwinSAFE and complex ones; for others the result is an [Error] (checked " +
+                 "in the ESI first). Needs the configuration active on the target and the slave at least in PREOP. Texts " +
+                 "come from the slave's ESI (text ID -> message, printf parameters filled in). Result: summary line, one " +
+                 "line per message (time, type, (text ID) text), JSON { treePath, slaveType, netId, port, maximumMessages, " +
+                 "newestMessage, newestAcknowledgedMessage, newMessagesAvailable, flags, esiNote, read, messages[{ " +
+                 "subIndex, type (info | warning | error), diagCode, textId, text, template, timestampNs, time (UTC, " +
+                 "system time since 2000-01-01), localTime, acknowledged, parameters[{kind, dataType, value, hex}], hex, " +
+                 "note }], errors[{subIndex, code, name}] }, messages newest first. hex is authoritative.")]
+    public string ReadDiagHistory(
+        [Description("Tree path of the EtherCAT box, e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)^Term 5 (EL1918)'. " +
+                     "From twincat_get_fieldbus_topology.")]
+        string treePath,
+        [Description("Newest messages to read, 1-255. Omit or 0 for the whole ring buffer.")]
+        int? limit = null,
+        [Description("ADS timeout per read in ms (default 5000, 100-30000); a timed-out read is retried once.")]
+        int? timeoutMs = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_read_diag_history", new { treePath, limit, timeoutMs }, () =>
+            bridge.Dispatcher.Run(() =>
+                new DiagHistoryCoordinator(bridge.Dispatcher.Session)
+                    .Read(treePath, limit, timeoutMs)), cancellationToken);
+
     [McpServerTool(Name = "twincat_read_soe_parameter", ReadOnly = true)]
     [Description("Read SoE parameters (IDNs) live from a SoE drive over ADS; never writes. " +
                  "For drives such as Beckhoff AX5000 or Rexroth IndraDrive. Needs the configuration active on the target " +

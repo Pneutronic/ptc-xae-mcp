@@ -10,6 +10,45 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-04
+
+Tested against TwinCAT 3.1.4024.22 as well as 4026. Fixes #80–#83: a new tool for an empty solution, the 64-bit
+platform on the first open, the fixture script. Fixes #90–#92 from the test against 4024.22. Adds a tool for the
+diagnosis history of EtherCAT slaves (#100).
+
+### Added
+- `twincat_solution_create` creates a new solution with one empty TwinCAT project from the installed project
+  template, like File > New > TwinCAT Project. It launches the XAE if none runs and works on 4024 and 4026 (#81).
+- `twincat_read_diag_history` (read-only, online over ADS) reads the Diagnosis History (CoE `0x10F3`) of an EtherCAT
+  slave, as the XAE's Diag History tab shows it: newest message first, type, text ID, time, parameters and the
+  message text from the ESI. It reads through the EtherCAT master while the runtime runs: no PLC code, no login, no
+  stop, nothing is acknowledged. The summary names the oldest error read, the first fault of a TwinSAFE terminal.
+  Only some terminals have `0x10F3` (mostly TwinSAFE and complex terminals); for a slave whose ESI lacks it the tool
+  refuses before any ADS read (#100).
+
+### Changed
+- `twincat_open_project` sets `TwinCAT RT (x64)` when the XAE opens a project saved for a 64-bit target
+  (`Target64Bit="true"`) with `TwinCAT RT (x86)`. That happens on the first open without a `.suo`, and a save
+  then drops `Target64Bit` from the `.tsproj`. The result says so; if the platform does not change, the warning
+  stays (#83).
+- `tests/Fixtures/create_fixture.py` uses only the MCP server, no longer pywin32. It runs with the `mcp` 1.x and
+  2.x client, uses the current `twincat_link_variables` parameters and finds the PLC project node on 4024 and
+  4026 (#80).
+
+### Fixed
+- The `twincat_plc_rename` note for `updateReferences=false` names 4024.22 as well: the XAE renames the callers
+  there too (#82).
+- `twincat_plc_static_analysis` without a SARIF export (below 3.1.4026.20) runs Check all objects first and refuses
+  on compile errors. On 4024 the analysis does not compile by itself, so an empty Error List read as "clean" and
+  `twincat_release_check` turned green for a project with compile errors (#90).
+- `twincat_solution_create` creates a new `destDir` itself; the 4024 XAE does not. When the XAE fails, the
+  half-created solution is closed without saving and what the attempt wrote is removed, so the call can be
+  repeated (#91).
+- `twincat_plc_project_create` finds the 4024 templates (`<install dir>\Components\Plc\PlcTemplates` and
+  `…\PlcTemplate`); the install dir is also read from the registry's `TwinCAT3\3.1` subkey. A failed create removes
+  the project folder it left behind, and for a `.plcproj` path as template it names the template names to use
+  instead (#92).
+
 ## [4.5.1] - 2026-12-03
 
 Fixes findings of a test against TwinCAT 3.1.4024.22 (#79, #83–#88).
@@ -1086,7 +1125,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.5.1...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.6.0...HEAD
+[4.6.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.0
 [4.5.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.1
 [4.5.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.0
 [4.4.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.4.0

@@ -97,6 +97,8 @@ internal sealed partial class FakeTwinCatSession
     /// <summary>SARIF text RunStaticAnalysis writes to the given path; null = the XAE wrote no SARIF.</summary>
     public string? StaticAnalysisSarif { get; set; }
     public string? StaticAnalysisSarifNote { get; set; }
+    /// <summary>The XAE has no ExportToSarif at all (4024, 4026 below .20), as opposed to an export that failed.</summary>
+    public bool StaticAnalysisExportNotOffered { get; set; }
     public Exception? RunStaticAnalysisThrows { get; set; }
 
     public StaticAnalysisRun RunStaticAnalysis(bool checkAll, string? settingsFile, string sarifPath)
@@ -104,7 +106,7 @@ internal sealed partial class FakeTwinCatSession
         CallLog.Add($"RunStaticAnalysis(checkAll={checkAll}, settings={settingsFile ?? "<none>"}, sarif={sarifPath})");
         if (RunStaticAnalysisThrows is not null) throw RunStaticAnalysisThrows;
         if (StaticAnalysisSarif is not null) File.WriteAllText(sarifPath, StaticAnalysisSarif);
-        return new StaticAnalysisRun(StaticAnalysisSarif is not null, StaticAnalysisSarifNote, "PLC project");
+        return new StaticAnalysisRun(StaticAnalysisSarif is not null, StaticAnalysisSarifNote, "PLC project", StaticAnalysisExportNotOffered);
     }
 
     // ---- build-recovery ----

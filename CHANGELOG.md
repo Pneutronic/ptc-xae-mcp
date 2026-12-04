@@ -10,11 +10,11 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
-## [4.5.2] - 2026-12-04
+## [4.6.0] - 2026-12-04
 
-Fixes #80–#83: a new tool for an empty solution, the 64-bit platform on the first open, the fixture script. Fixes
-#90–#92 from a test of this version against TwinCAT 3.1.4024.22. Adds a tool for the diagnosis history of EtherCAT
-slaves (#100).
+Tested against TwinCAT 3.1.4024.22 as well as 4026. Fixes #80–#83: a new tool for an empty solution, the 64-bit
+platform on the first open, the fixture script. Fixes #90–#92 from the test against 4024.22. Adds a tool for the
+diagnosis history of EtherCAT slaves (#100).
 
 ### Added
 - `twincat_solution_create` creates a new solution with one empty TwinCAT project from the installed project
@@ -1125,8 +1125,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.5.2...HEAD
-[4.5.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.2
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.6.0...HEAD
+[4.6.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.0
 [4.5.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.1
 [4.5.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.0
 [4.4.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.4.0

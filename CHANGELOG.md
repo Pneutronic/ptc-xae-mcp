@@ -10,6 +10,10 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.6.1] - 2026-12-04
+
+Fixes #103 and #104 from the live test of the dependency updates (#74, #75).
+
 ### Fixed
 - `twincat_xae_dialogs` and `twincat_xae_dialog_answer` see an ownerless message box of the XAE, such as its
   assertion box ("Assertionsfehler: … Ignorieren=Fortsetzen"). Such a box on top was taken for the XAE main window
@@ -1138,7 +1142,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.6.0...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.6.1...HEAD
+[4.6.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.1
 [4.6.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.0
 [4.5.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.1
 [4.5.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.5.0

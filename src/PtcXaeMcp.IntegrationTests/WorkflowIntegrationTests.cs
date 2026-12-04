@@ -68,7 +68,10 @@ public class WorkflowIntegrationTests : IAsyncLifetime
 
     private static Dictionary<string, DateTime> ProjectFiles(string dir) =>
         Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
-            .Where(f => !f.Contains(@"\_CompileInfo\", StringComparison.OrdinalIgnoreCase) && !f.Contains(@"\.git\", StringComparison.OrdinalIgnoreCase))
+            // .vs holds the XAE's per-user state; its file index (FileContentIndex\*.vsidx) is written at any time.
+            .Where(f => !f.Contains(@"\_CompileInfo\", StringComparison.OrdinalIgnoreCase)
+                && !f.Contains(@"\.git\", StringComparison.OrdinalIgnoreCase)
+                && !f.Contains(@"\.vs\", StringComparison.OrdinalIgnoreCase))
             .ToDictionary(f => f, File.GetLastWriteTimeUtc, StringComparer.OrdinalIgnoreCase);
 
     [Trait("Description", "release_check am Fixture: acht Ampeln, nichts davon grün, was nur ein Compile zeigen kann (check_all_objects unbekannt), Projektdateien unverändert.")]

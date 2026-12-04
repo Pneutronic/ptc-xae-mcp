@@ -247,4 +247,36 @@ public class XaeDialogScopeTests
         var d = Win(XaePid, "#32770", "Sicherheitscode eingeben", XaeMain, first, second, Button("OK"));
         Assert.Equal(second.Hwnd, Win32DialogAutomation.SecurityCodeInput(d)!.Hwnd);
     }
+
+    // #103: an ownerless message box on top (the XAE's assertion box, raised from a timer) comes first in Z-order;
+    // Process.MainWindowHandle took it for the main window, and the dialog list skipped it as such.
+    [Fact]
+    public void ChooseMainWindow_SkipsAnOwnerlessMessageBoxAndHiddenOrOwnedWindows()
+    {
+        var assertion = ((IntPtr)0x1F089E, IntPtr.Zero, "#32770", true);
+        var hidden = ((IntPtr)0x10, IntPtr.Zero, "HwndWrapper[DefaultDomain;;x]", false);
+        var owned = ((IntPtr)0x11, (IntPtr)0x2048E, "HwndWrapper[DefaultDomain;;y]", true);
+        var main = ((IntPtr)0x2048E, IntPtr.Zero, "HwndWrapper[DefaultDomain;;z]", true);
+
+        Assert.Equal((IntPtr)0x2048E, XaeWindowScope.ChooseMainWindow([assertion, hidden, owned, main]));
+        Assert.Equal(IntPtr.Zero, XaeWindowScope.ChooseMainWindow([assertion, owned]));
+        Assert.True(XaeDialogs.IsMessageBoxClass("#32770"));
+        Assert.False(XaeDialogs.IsMessageBoxClass("HwndWrapper[DefaultDomain;;z]"));
+    }
+
+    // #103: the assertion box as the dialog list sees it once it is no longer skipped: listed, blocking, unknown,
+    // with its three buttons.
+    [Fact]
+    public void View_ListsAnOwnerlessAssertionBoxAsBlocking()
+    {
+        var box = new PromptWindow((IntPtr)0x1F089E, XaePid, IntPtr.Zero, "#32770",
+            "Assertionsfehler: Abbrechen=Beenden, Wiederholen=Debuggen, Ignorieren=Fortsetzen",
+            ["bei _3S.CoDeSys.ObjectManager.UndoManager.EndCompoundAction()"],
+            [new PromptButton("A&bbrechen", (IntPtr)0x21), new PromptButton("Wieder&holen", (IntPtr)0x22), new PromptButton("&Ignorieren", (IntPtr)0x23)]);
+
+        var view = Assert.Single(XaeDialogInspector.View([box], _ => true));
+        Assert.Equal("0x1F089E", view.Id);
+        Assert.True(view.Blocking);
+        Assert.Contains(view.Buttons, b => b.Caption == "Ignorieren" && b.Enabled);
+    }
 }

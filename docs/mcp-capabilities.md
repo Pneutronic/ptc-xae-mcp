@@ -2484,7 +2484,7 @@ Compare live values of any symbols with a baseline, or capture them. Read-only o
 
 ### `twincat_plc_static_analysis`
 
-Run PLC Static Analysis (TE1200) on the open PLC project and return findings. Covers rules, naming conventions and metrics; each finding: level, rule, file, line, message. Read from the SARIF export (TwinCAT >= 3.1.4026.20, written to %LOCALAPPDATA%\ptc-xae-mcp\static-analysis, outside the project), else from the Error List's SA entries (the result says why). Without a TE1200 license only the free rule subset runs. Compiles like a build, saves nothing. Counts and top rules cover every finding; listed findings are filtered by minLevel and paged with limit/offset (last line: total, has_more, next_offset).
+Run PLC Static Analysis (TE1200) on the open PLC project and return findings. Covers rules, naming conventions and metrics; each finding: level, rule, file, line, message. Read from the SARIF export (TwinCAT >= 3.1.4026.20, written to %LOCALAPPDATA%\ptc-xae-mcp\static-analysis, outside the project), else from the Error List's SA entries (the result says why); an XAE without ExportToSarif first runs Check all objects and refuses on compile errors. Without a TE1200 license only the free rule subset runs. Compiles like a build, saves nothing. Counts and top rules cover every finding; listed findings are filtered by minLevel and paged with limit/offset (last line: total, has_more, next_offset).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

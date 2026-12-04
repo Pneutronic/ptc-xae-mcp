@@ -54,21 +54,77 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
             session.CloseSolution(saveFirst: false);
         }
 
-        string opened = session.CreateSolution(destDir, name, template);
-        session.SaveAll();
+        // The 4024 XAE does not create destDir itself (AddFromTemplate: DirectoryNotFoundException, live 2026-12-04);
+        // 4026 does. Creating it here is the same on both. destDir was new or empty, so all it holds after a failure is ours.
+        bool destDirIsOurs = !Directory.Exists(destDir);
+        try { Directory.CreateDirectory(destDir); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return $"[Error] destDir '{destDir}' could not be created: {ex.Message}";
+        }
 
         string sln = Path.Combine(destDir, name + ".sln");
         string tsproj = Path.Combine(destDir, name, name + ".tsproj");
+        string opened;
+        try
+        {
+            opened = session.CreateSolution(destDir, name, template);
+            session.SaveAll();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return $"[Error] The solution could not be created: {ex.Message}. {UndoHalfCreatedSolution(destDir, destDirIsOurs)}";
+        }
+
         var missing = new[] { sln, tsproj }.Where(f => !File.Exists(f)).ToList();
         if (missing.Count > 0)
             return $"[Error] The new solution did not land: {string.Join(" and ", missing)} does not exist after the XAE returned " +
-                   $"(open solution: '{opened}').";
+                   $"(open solution: '{opened}'). {UndoHalfCreatedSolution(destDir, destDirIsOurs)}";
         string? active = session.ActiveSolutionPath();
         if (!SolutionPathMatch.Equal(active, sln))
             return $"[Error] The solution was created as '{sln}', but the open solution is '{active ?? "<none>"}'. Open it with twincat_open_project.";
         return $"Created solution {sln} with the empty TwinCAT project {tsproj} (template {template}). " +
                $"read-back: both files exist, the open solution is {active}.\n" +
                $"{McpErrors.NextPrefix}twincat_plc_project_create adds a PLC project; twincat_set_target sets the target and platform.";
+    }
+
+    // A failed create left an unnamed solution open on 4024: get_active_project then took 20 s and a build opened
+    // "Save As" (live 2026-12-04). Close it without saving and remove what the attempt wrote into the (formerly empty)
+    // destDir, so the same call can simply be repeated.
+    private string UndoHalfCreatedSolution(string destDir, bool destDirIsOurs)
+    {
+        var done = new List<string>();
+        try
+        {
+            if (session.HasOpenSolution())
+            {
+                session.CloseSolution(saveFirst: false);
+                done.Add("the half-created solution was closed without saving");
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            done.Add($"closing the half-created solution failed ({ex.Message}) — close it with twincat_close_project(saveFirst=false)");
+        }
+        try
+        {
+            if (destDirIsOurs && Directory.Exists(destDir))
+            {
+                Directory.Delete(destDir, recursive: true);
+                done.Add($"'{destDir}' was removed again");
+            }
+            else if (Directory.Exists(destDir) && Directory.EnumerateFileSystemEntries(destDir).Any())
+            {
+                foreach (string dir in Directory.EnumerateDirectories(destDir)) Directory.Delete(dir, recursive: true);
+                foreach (string file in Directory.EnumerateFiles(destDir)) File.Delete(file);
+                done.Add($"'{destDir}' was emptied again");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            done.Add($"'{destDir}' could not be removed ({ex.Message})");
+        }
+        return done.Count == 0 ? "Nothing was left behind." : char.ToUpperInvariant(done[0][0]) + string.Join("; ", done)[1..] + ".";
     }
 
     public async Task<string> OpenProjectAsync(

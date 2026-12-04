@@ -10,9 +10,10 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
-## [4.5.2] - 2026-12-03
+## [4.5.2] - 2026-12-04
 
-Fixes #80–#83: a new tool for an empty solution, the 64-bit platform on the first open, the fixture script.
+Fixes #80–#83: a new tool for an empty solution, the 64-bit platform on the first open, the fixture script. Fixes
+#90–#92 from a test of this version against TwinCAT 3.1.4024.22.
 
 ### Added
 - `twincat_solution_create` creates a new solution with one empty TwinCAT project from the installed project
@@ -30,6 +31,16 @@ Fixes #80–#83: a new tool for an empty solution, the 64-bit platform on the fi
 ### Fixed
 - The `twincat_plc_rename` note for `updateReferences=false` names 4024.22 as well: the XAE renames the callers
   there too (#82).
+- `twincat_plc_static_analysis` without a SARIF export (below 3.1.4026.20) runs Check all objects first and refuses
+  on compile errors. On 4024 the analysis does not compile by itself, so an empty Error List read as "clean" and
+  `twincat_release_check` turned green for a project with compile errors (#90).
+- `twincat_solution_create` creates a new `destDir` itself; the 4024 XAE does not. When the XAE fails, the
+  half-created solution is closed without saving and what the attempt wrote is removed, so the call can be
+  repeated (#91).
+- `twincat_plc_project_create` finds the 4024 templates (`<install dir>\Components\Plc\PlcTemplates` and
+  `…\PlcTemplate`); the install dir is also read from the registry's `TwinCAT3\3.1` subkey. A failed create removes
+  the project folder it left behind, and for a `.plcproj` path as template it names the template names to use
+  instead (#92).
 
 ## [4.5.1] - 2026-12-03
 

@@ -126,6 +126,51 @@ public sealed class SolutionCreateTests : IDisposable
         (await Create(fake, Path.Combine(_dir, "out"))).Should().StartWith("[Error] The new solution did not land");
     }
 
+    // 4024 test 2026-12-04: a new destDir made AddFromTemplate fail (DirectoryNotFoundException); the 4024 XAE does not
+    // create it. The tool creates it before the XAE is called.
+    [Fact]
+    public async Task Create_NewDestDir_IsCreatedBeforeTheXaeIsCalled()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = true };
+        string dest = Path.Combine(_dir, "brand-new");
+        Directory.Exists(dest).Should().BeFalse();
+
+        (await Create(fake, dest)).Should().StartWith("Created solution");
+        File.Exists(Path.Combine(dest, "NewSolution.sln")).Should().BeTrue();
+    }
+
+    // 4024 test 2026-12-04: after a failed create an unnamed solution stayed open (get_active_project took 20 s, a build
+    // opened "Save As"). The tool closes it without saving and removes the directory it made.
+    [Fact]
+    public async Task Create_XaeFails_ClosesTheHalfCreatedSolution_AndRemovesItsOwnDestDir()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = true, CreateSolutionThrows = new InvalidOperationException("AddFromTemplate failed: boom") };
+        string dest = Path.Combine(_dir, "fails");
+
+        string result = await Create(fake, dest);
+
+        result.Should().Be($"[Error] The solution could not be created: AddFromTemplate failed: boom. " +
+                           $"The half-created solution was closed without saving; '{dest}' was removed again.");
+        fake.CallLog.Should().Contain("CloseSolution(saveFirst=False)");
+        fake.CallLog.Should().NotContain("SaveAll()");
+        Directory.Exists(dest).Should().BeFalse();
+
+        fake.CreateSolutionThrows = null;
+        (await Create(fake, dest)).Should().StartWith("Created solution", "the same call can simply be repeated");
+    }
+
+    [Fact]
+    public async Task Create_XaeFails_InAnEmptyDirOfTheCaller_EmptiesItButKeepsIt()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = true, CreateSolutionThrows = new InvalidOperationException("boom") };
+        string dest = Path.Combine(_dir, "callers");
+        Directory.CreateDirectory(dest);
+
+        (await Create(fake, dest)).Should().EndWith($"'{dest}' was emptied again.");
+        Directory.Exists(dest).Should().BeTrue();
+        Directory.EnumerateFileSystemEntries(dest).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Create_BadHost_IsRefused()
     {

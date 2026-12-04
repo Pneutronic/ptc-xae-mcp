@@ -6,6 +6,10 @@ internal sealed partial class FakeTwinCatSession
     /// <summary>Children of TIPC.</summary>
     public List<string> PlcProjects { get; } = ["FakePlc"];
     public Exception? CreatePlcProjectChildThrows { get; set; }
+    /// <summary>With <see cref="CreatePlcProjectChildThrows"/>: the directory in which the failed call leaves &lt;name&gt;\&lt;name&gt;.plcproj.</summary>
+    public string? CreatePlcProjectChildLeavesFolderIn { get; set; }
+    /// <summary>With <see cref="CreatePlcProjectChildThrows"/>: the project lands under TIPC before the call throws.</summary>
+    public bool CreatePlcProjectChildCreatesAnyway { get; set; }
     public Exception? ExportPlcProjectThrows { get; set; }
     public Exception? SaveSolutionArchiveThrows { get; set; }
     public Exception? OpenSolutionArchiveThrows { get; set; }
@@ -22,7 +26,18 @@ internal sealed partial class FakeTwinCatSession
     public string CreatePlcProjectChild(string name, int subType, string source, bool vInfoNull)
     {
         CallLog.Add($"CreatePlcProjectChild({name},{subType},{source},vInfoNull={vInfoNull})");
-        if (CreatePlcProjectChildThrows is not null) throw CreatePlcProjectChildThrows;
+        if (CreatePlcProjectChildThrows is not null)
+        {
+            // Like the 4024 XAE ("Cannot insert project"): the template is copied before the insert fails.
+            if (CreatePlcProjectChildLeavesFolderIn is { } dir)
+            {
+                Directory.CreateDirectory(Path.Combine(dir, name));
+                File.WriteAllText(Path.Combine(dir, name, name + ".plcproj"), "<Project/>");
+            }
+            // Like the 4026 XAE (live 2026-12-04): "Project file … already exist" although the project was created.
+            if (CreatePlcProjectChildCreatesAnyway) PlcProjects.Add(name);
+            throw CreatePlcProjectChildThrows;
+        }
         string created = CreatedChildName ?? (name.Length > 0 ? name : Path.GetFileNameWithoutExtension(source));
         if (!NoOpMutations.Contains(nameof(CreatePlcProjectChild))) PlcProjects.Add(created);
         return created;
@@ -60,7 +75,20 @@ internal sealed partial class FakeTwinCatSession
     public string CreateSolution(string destDir, string name, string templatePath)
     {
         CallLog.Add($"CreateSolution({destDir},{name},{templatePath})");
-        if (CreateSolutionThrows is not null) throw CreateSolutionThrows;
+        // Like the 4024 XAE: Solution.Create opens an unnamed solution, then AddFromTemplate fails on a missing destDir.
+        if (!Directory.Exists(destDir))
+        {
+            SolutionOpen = true;
+            ActiveSlnPath = null;
+            throw new InvalidOperationException($"dte.Solution.AddFromTemplate(…, '{Path.Combine(destDir, name)}', '{name}') failed: DirectoryNotFoundException");
+        }
+        if (CreateSolutionThrows is not null)
+        {
+            SolutionOpen = true;
+            ActiveSlnPath = null;
+            File.WriteAllText(Path.Combine(destDir, name + ".partial"), "x");
+            throw CreateSolutionThrows;
+        }
         if (NoOpMutations.Contains(nameof(CreateSolution))) return string.Empty;
         string projectDir = Path.Combine(destDir, name);
         Directory.CreateDirectory(projectDir);

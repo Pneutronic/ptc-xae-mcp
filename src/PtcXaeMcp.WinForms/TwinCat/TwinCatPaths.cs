@@ -167,7 +167,10 @@ internal static class TwinCatPaths
         try
         {
             using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(RegistryKeyPath);
-            return key?.GetValue(RegistryValueName) as string;
+            if (key?.GetValue(RegistryValueName) is string root && !string.IsNullOrWhiteSpace(root)) return root;
+            // TwinCAT 3.1.4024 keeps InstallDir (C:\TwinCAT\3.1\) only in the version subkey (4024 test 2026-12-04).
+            using var version = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(RegistryKeyPath + @"\3.1");
+            return version?.GetValue(RegistryValueName) as string;
         }
         catch
         {

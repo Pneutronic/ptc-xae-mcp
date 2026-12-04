@@ -96,6 +96,37 @@ public sealed class StaleBufferGuardTests : IDisposable
         return fake;
     }
 
+    // ── #94: save_project after a rename that wrote the files itself ───────────
+
+    private string SaveWithUnchangedPou(List<PlcTextSection> xae)
+    {
+        var fake = Session(xae);
+        var mtime = File.GetLastWriteTimeUtc(_pou);
+        fake.FakeSaveProjectResult = new SaveProjectResult(false, _sln,
+            [new SavedDocument(_pou, SavedFlagAfter: true, MtimeBefore: mtime, MtimeAfter: mtime)],
+            "[Error] Save did NOT reach the disk for: MAIN.TcPOU [savedFlag=True, fileChanged=False].", []);
+        return new LifecycleCoordinator(fake).SaveProject();
+    }
+
+    [Fact]
+    public void SaveProject_UnchangedFileThatHoldsTheXaeState_IsSaved()
+    {
+        string result = SaveWithUnchangedPou(XaeSections());
+
+        Assert.StartsWith("Saved and verified on disk: 0 document(s) flushed, 1 already on disk (MAIN.TcPOU", result);
+        Assert.Contains("ok (already on disk)", result);
+        Assert.DoesNotContain("NOT FLUSHED", result);
+    }
+
+    [Fact]
+    public void SaveProject_UnchangedFileThatDiffersFromTheXae_StaysAnError()
+    {
+        string result = SaveWithUnchangedPou(XaeSections(mainBody: "x := 2;"));
+
+        Assert.StartsWith("[Error] Save did NOT reach the disk", result);
+        Assert.Contains("NOT FLUSHED", result);
+    }
+
     // ── file side ──────────────────────────────────────────────────────────────
 
     [Fact]

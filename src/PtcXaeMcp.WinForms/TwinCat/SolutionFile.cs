@@ -219,7 +219,7 @@ internal static partial class SolutionFile
 
     /// <summary>
     /// A .sln path is returned as is. A project file gets a generated solution under
-    /// %TEMP%\ptc-xae-mcp\solutions\&lt;hash&gt; (rewritten on every call, so it never goes stale).
+    /// %TEMP%\ptc-xae-mcp\solutions\&lt;hash&gt;, written when it is missing or stale (<see cref="NeedsRewrite"/>).
     /// </summary>
     public static string ResolveSolution(string path)
     {
@@ -247,10 +247,39 @@ internal static partial class SolutionFile
             }
             else if (!File.Exists(sln)) File.WriteAllText(sln, SolutionTextFor(wrapper));
         }
-        else File.WriteAllText(sln, SolutionTextFor(full));
+        else if (NeedsRewrite(sln, full)) File.WriteAllText(sln, SolutionTextFor(full));
 
         if (SolutionPathMatch.Normalize(dir) is { } key) GeneratedSources[key] = full;
         return sln;
+    }
+
+    /// <summary>
+    /// Whether the generated solution for <paramref name="projectPath"/> has to be (re)written: it is missing, it names
+    /// another project, or it lacks the platform the .tsproj is saved for. A solution the XAE rewrote itself (e.g. after
+    /// the x64 switch of #83) is kept: rewriting a solution the XAE still has open raised "the solution file was changed
+    /// outside the environment" on the next open (#95).
+    /// </summary>
+    internal static bool NeedsRewrite(string slnPath, string projectPath)
+    {
+        string text;
+        try
+        {
+            if (!File.Exists(slnPath)) return true;
+            text = File.ReadAllText(slnPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+        // The XAE may store the project path relative to the solution when it saves the file itself.
+        string slnDir = Path.GetDirectoryName(slnPath) ?? string.Empty;
+        bool namesProject = ProjectPaths(text).Any(p =>
+        {
+            try { return string.Equals(Path.GetFullPath(Path.Combine(slnDir, p)), projectPath, StringComparison.OrdinalIgnoreCase); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        });
+        if (!namesProject) return true;
+        if (projectPath.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase)
+            && PlatformFor(ReadTarget64Bit(projectPath)) is { } platform
+            && !text.Contains("|" + platform, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 
     private static string ProjectGuidFor(string projectPath)

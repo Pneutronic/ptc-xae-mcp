@@ -10,6 +10,25 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Fixed
+- `twincat_save_project` after `twincat_plc_rename`: a document the XAE reports saved whose file was not rewritten
+  counts as saved when its declaration and implementation equal the XAE's object ("already on disk"). A file that
+  differs, or cannot be compared, stays `[Error] Save did NOT reach the disk` (#94).
+- `twincat_open_project` on a `.tsproj` without `.sln` no longer rewrites the generated solution while the XAE may
+  hold its own version of it (e.g. after the x64 switch). That raised "the solution file was changed outside the
+  environment" on the next open. It is written when missing, when it names another project or when it lacks the
+  platform the `.tsproj` is saved for (#95).
+- `twincat_release_check` reads only the static-analysis report of the open solution: the report file name carries a
+  short hash of the solution path, so another copy of the project (same name, other folder) no longer counts (#96).
+  Reports of earlier versions are not found any more; run `twincat_plc_static_analysis` once.
+- The Safety notice that a `.splcproj` was created with a newer version (OK only) is no longer known-destructive, so
+  `twincat_xae_dialog_answer` can press OK. After an open, setting the x64 platform is tried a second time when the
+  first attempt did not land; if it still does not, the result names `twincat_set_target` (#97).
+- `twincat_get_status` lists a PLC added with `twincat_plc_project_add_existing`, `_create`, `_import` or
+  `twincat_plc_instance_from_tmc`: these refresh the status like `twincat_open_project` (#98).
+- The live test of `twincat_release_check` also ignores the XAE's `<solution>.~u` user file and the `.suo`, and names
+  the files that changed (#104).
+
 ## [4.6.1] - 2026-12-04
 
 Fixes #103 and #104 from the live test of the dependency updates (#74, #75).

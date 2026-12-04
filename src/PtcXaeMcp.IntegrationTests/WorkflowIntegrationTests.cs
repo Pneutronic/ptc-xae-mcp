@@ -68,10 +68,13 @@ public class WorkflowIntegrationTests : IAsyncLifetime
 
     private static Dictionary<string, DateTime> ProjectFiles(string dir) =>
         Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories)
-            // .vs holds the XAE's per-user state; its file index (FileContentIndex\*.vsidx) is written at any time.
+            // The XAE's per-user state is written at any time: .vs (its file index FileContentIndex\*.vsidx), the
+            // <solution>.~u user file next to the .sln (written during the release check, live 2026-12-04) and the .suo.
             .Where(f => !f.Contains(@"\_CompileInfo\", StringComparison.OrdinalIgnoreCase)
                 && !f.Contains(@"\.git\", StringComparison.OrdinalIgnoreCase)
-                && !f.Contains(@"\.vs\", StringComparison.OrdinalIgnoreCase))
+                && !f.Contains(@"\.vs\", StringComparison.OrdinalIgnoreCase)
+                && !f.EndsWith(".~u", StringComparison.OrdinalIgnoreCase)
+                && !f.EndsWith(".suo", StringComparison.OrdinalIgnoreCase))
             .ToDictionary(f => f, File.GetLastWriteTimeUtc, StringComparer.OrdinalIgnoreCase);
 
     [Trait("Description", "release_check am Fixture: acht Ampeln, nichts davon grün, was nur ein Compile zeigen kann (check_all_objects unbekannt), Projektdateien unverändert.")]
@@ -100,7 +103,10 @@ public class WorkflowIntegrationTests : IAsyncLifetime
         Assert.Equal("unknown", items["check_all_objects"]);
         Assert.NotEqual("green", json.GetProperty("overall").GetString());
         Assert.NotEqual("red", items["xae_dialogs"]);
-        Assert.Equal(before, ProjectFiles(fixtureDir));
+        var after = ProjectFiles(fixtureDir);
+        var changed = after.Where(f => !before.TryGetValue(f.Key, out var t) || t != f.Value).Select(f => $"{f.Key} ({f.Value:O})")
+            .Concat(before.Keys.Where(k => !after.ContainsKey(k)).Select(k => $"{k} (removed)")).ToList();
+        Assert.True(changed.Count == 0, "release_check changed project files: " + string.Join("; ", changed));
     }
 
     [Trait("Description", "deploy mit einem Symbol, das es nicht gibt: bricht nach dem Build ab (expect_symbols), aktiviert nichts, Schritt-Tabelle ohne activate, der requestKey bleibt frei (receipt_get: kein Beleg).")]

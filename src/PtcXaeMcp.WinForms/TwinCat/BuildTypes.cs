@@ -59,17 +59,63 @@ internal sealed record SavedDocument(
     string Path,
     bool SavedFlagAfter,
     DateTime? MtimeBefore,
-    DateTime? MtimeAfter)
+    DateTime? MtimeAfter,
+    bool ContentMatchesXae = false)
 {
     public bool FileChanged => MtimeAfter is not null && MtimeAfter != MtimeBefore;
     public bool Flushed => SavedFlagAfter && FileChanged;
+
+    /// <summary>
+    /// Not rewritten because the file already holds what the XAE holds — e.g. a rename wrote the POU and its callers
+    /// itself (#94). Needs the XAE's saved flag AND a content comparison of the file with the XAE object
+    /// (<see cref="ContentMatchesXae"/>); an unchanged timestamp alone proves nothing.
+    /// </summary>
+    public bool AlreadyOnDisk => SavedFlagAfter && !FileChanged && MtimeAfter is not null && ContentMatchesXae;
+
+    /// <summary>The flag is set but the file was not rewritten: a candidate for the content comparison.</summary>
+    public bool NeedsContentCheck => SavedFlagAfter && !FileChanged && MtimeAfter is not null && !ContentMatchesXae;
 }
 
 internal sealed record SaveProjectResult(
     bool Success,
     string? SolutionPath,
     IReadOnlyList<SavedDocument> Documents,
-    string Message);
+    string Message,
+    IReadOnlyList<string>? Failures = null);
+
+/// <summary>The text of a save_project result from the per-document evidence. Pure — unit-tested.</summary>
+internal static class SaveProjectReport
+{
+    /// <summary>Documents that neither reached the disk nor already held the XAE's state.</summary>
+    public static List<SavedDocument> NotSaved(IReadOnlyList<SavedDocument> results) =>
+        results.Where(r => !r.Flushed && !r.AlreadyOnDisk).ToList();
+
+    public static string Message(string? slnPath, IReadOnlyList<SavedDocument> results, IReadOnlyList<string> failures)
+    {
+        if (results.Count == 0)
+            return slnPath is null
+                ? "Saved. No dirty editor documents were open."
+                : $"Saved: {slnPath}. No dirty editor documents were open.";
+
+        var notSaved = NotSaved(results);
+        if (notSaved.Count == 0 && failures.Count == 0)
+        {
+            var already = results.Where(r => r.AlreadyOnDisk).ToList();
+            int flushed = results.Count - already.Count;
+            return $"Saved and verified on disk: {flushed} document(s) flushed" +
+                   (already.Count == 0 ? "" :
+                       $", {already.Count} already on disk ({string.Join(", ", already.Select(r => Path.GetFileName(r.Path)))}: " +
+                       "not rewritten, the file already holds what the XAE holds, compared by content)") +
+                   (slnPath is null ? "." : $" ({slnPath}).");
+        }
+
+        var detail = notSaved.Select(r =>
+            $"{Path.GetFileName(r.Path)} [savedFlag={r.SavedFlagAfter}, fileChanged={r.FileChanged}]");
+        return "[Error] Save did NOT reach the disk for: " + string.Join(", ", detail) +
+               (failures.Count > 0 ? " | save errors: " + string.Join("; ", failures) : "") +
+               ". The file on disk is still the old version — do not build or commit from it.";
+    }
+}
 
 // ---- build-recovery ----
 

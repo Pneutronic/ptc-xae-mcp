@@ -20,7 +20,9 @@ internal sealed partial class TwinCatMcpTools
                 (template is not null && Path.IsPathFullyQualified(template)
                     ? McpPathGuard.CheckRequiredFile(template, bridge.Dispatcher.Session, "template")
                     : null)
-                ?? new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).CreateProject(name, template)), cancellationToken);
+                ?? new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).CreateProject(name, template),
+                // A new PLC under TIPC: get_status lists the PLCs of the last environment refresh (#98).
+                afterSuccess: () => host.RequestEnvironmentRefresh("After PlcProjectCreate")), cancellationToken);
 
     [McpServerTool(Name = "twincat_plc_project_add_existing", ReadOnly = false, Destructive = true)]
     [Description("Add an existing PLC project (.plcproj or .tpzip) to the open solution. A .plcproj project is named after its own " +
@@ -33,7 +35,8 @@ internal sealed partial class TwinCatMcpTools
         => bridge.Activity.Trace("twincat_plc_project_add_existing", new { path, mode, name }, () =>
             bridge.Dispatcher.Run(() =>
                 McpPathGuard.CheckRequiredFile(path, bridge.Dispatcher.Session, "path")
-                ?? new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).AddExisting(path, mode, name)), cancellationToken);
+                ?? new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).AddExisting(path, mode, name),
+                afterSuccess: () => host.RequestEnvironmentRefresh("After PlcProjectAddExisting")), cancellationToken);
 
     [McpServerTool(Name = "twincat_plc_project_export", ReadOnly = false, Destructive = true)]
     [Description("Export one PLC project of the open solution as a .tpzip archive. The target directory must exist; an existing " +
@@ -57,7 +60,8 @@ internal sealed partial class TwinCatMcpTools
         => bridge.Activity.Trace("twincat_plc_project_import", new { tpzipPath, name }, () =>
             bridge.Dispatcher.Run(() =>
                 McpPathGuard.CheckRequiredFile(tpzipPath, bridge.Dispatcher.Session, "tpzipPath")
-                ?? new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).Import(tpzipPath, name)), cancellationToken);
+                ?? new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).Import(tpzipPath, name),
+                afterSuccess: () => host.RequestEnvironmentRefresh("After PlcProjectImport")), cancellationToken);
 
     [McpServerTool(Name = "twincat_solution_save_archive", ReadOnly = false, Destructive = true)]
     [Description("Save the whole open solution as a .tszip archive ('Save <solution> as Archive'). Saves all documents first. " +
@@ -96,5 +100,6 @@ internal sealed partial class TwinCatMcpTools
         => bridge.Activity.Trace("twincat_plc_instance_from_tmc", new { name, tmcPath }, () =>
             bridge.Dispatcher.Run(() =>
                 McpPathGuard.CheckRequiredFile(tmcPath, bridge.Dispatcher.Session, "tmcPath")
-                ?? new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).InstanceFromTmc(name, tmcPath)), cancellationToken);
+                ?? new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).InstanceFromTmc(name, tmcPath),
+                afterSuccess: () => host.RequestEnvironmentRefresh("After PlcInstanceFromTmc")), cancellationToken);
 }

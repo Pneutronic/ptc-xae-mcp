@@ -414,8 +414,7 @@ internal static class SolutionFileScan
             bootApp = Newest(Walk(directory, "*.app", includeBuildDirectories: true), bootApp);
         }
 
-        string name = Path.GetFileNameWithoutExtension(solutionPath);
-        string sarif = Path.Combine(StaticAnalysisCoordinator.DefaultDirectory, $"{name}.static-analysis.sarif.json");
+        string sarif = StaticAnalysisCoordinator.ReportPath(StaticAnalysisCoordinator.DefaultDirectory, solutionPath);
         string? sarifText = null;
         DateTime? sarifWrite = null;
         if (File.Exists(sarif))

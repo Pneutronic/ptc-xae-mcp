@@ -26,6 +26,51 @@ public sealed class Findings4024Tests : IDisposable
         return tsproj;
     }
 
+    // ---- #95: the generated solution is not rewritten while the XAE may hold its own version ------------------
+
+    [Fact]
+    public void ResolveSolution_KeepsASolutionTheXaeRewroteWithThePlatform()
+    {
+        string tsproj = WriteTsproj("S1", "Target64Bit=\"true\"");
+        string sln = SolutionFile.ResolveSolution(tsproj);
+        try
+        {
+            // The XAE saved the solution itself: relative project path, its own sections, the x64 platform.
+            string relative = Path.GetRelativePath(Path.GetDirectoryName(sln)!, tsproj);
+            string xaeText = "Microsoft Visual Studio Solution File, Format Version 12.00\r\n" +
+                             $"Project(\"{{B1E792BE-AA5F-4E3C-8C82-674BF9C0715B}}\") = \"Machine\", \"{relative}\", \"{{X}}\"\r\nEndProject\r\n" +
+                             "Global\r\n\tGlobalSection(SolutionConfigurationPlatforms) = preSolution\r\n" +
+                             "\t\tRelease|TwinCAT RT (x64) = Release|TwinCAT RT (x64)\r\n\tEndGlobalSection\r\nEndGlobal\r\n";
+            File.WriteAllText(sln, xaeText);
+            var written = File.GetLastWriteTimeUtc(sln);
+
+            Assert.False(SolutionFile.NeedsRewrite(sln, tsproj));
+            Assert.Equal(sln, SolutionFile.ResolveSolution(tsproj));
+            Assert.Equal(xaeText, File.ReadAllText(sln));
+            Assert.Equal(written, File.GetLastWriteTimeUtc(sln));
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(sln)!, recursive: true); }
+    }
+
+    [Fact]
+    public void NeedsRewrite_MissingOtherProjectOrWrongPlatform()
+    {
+        string tsproj = WriteTsproj("S2", "Target64Bit=\"true\"");
+        string sln = Path.Combine(_root, "gen", "Machine.sln");
+        Directory.CreateDirectory(Path.GetDirectoryName(sln)!);
+        Assert.True(SolutionFile.NeedsRewrite(sln, tsproj));
+
+        File.WriteAllText(sln, $"Project(\"{{B1E792BE-AA5F-4E3C-8C82-674BF9C0715B}}\") = \"Other\", \"{Path.Combine(_root, "Other.tsproj")}\", \"{{X}}\"\r\nEndProject\r\n");
+        Assert.True(SolutionFile.NeedsRewrite(sln, tsproj));
+
+        File.WriteAllText(sln, $"Project(\"{{B1E792BE-AA5F-4E3C-8C82-674BF9C0715B}}\") = \"Machine\", \"{tsproj}\", \"{{X}}\"\r\nEndProject\r\n" +
+                               "Global\r\n\t\tRelease|TwinCAT RT (x86) = Release|TwinCAT RT (x86)\r\nEndGlobal\r\n");
+        Assert.True(SolutionFile.NeedsRewrite(sln, tsproj));
+
+        File.WriteAllText(sln, SolutionFile.SolutionTextFor(tsproj));
+        Assert.False(SolutionFile.NeedsRewrite(sln, tsproj));
+    }
+
     // ---- #86: build products of a generated solution are next to the project ----------------------------------
 
     [Fact]
@@ -198,6 +243,23 @@ public sealed class Findings4024Tests : IDisposable
     public void Classifier_OtherActivationDialogWithOnlyOk_StaysDestructive() =>
         Assert.Equal(XaeDialogClass.KnownDestructive,
             XaeDialogClassifier.Classify("TcXaeShell", ["Activate configuration? Old configurations are overwritten!"], ["OK"]));
+
+    // #97: the Safety notice about a .splcproj from a newer version only reports that it stays unloaded. The wording is
+    // paraphrased from the report (German UI); both languages are matched by fragments.
+    [Theory]
+    [InlineData("Das TwinSAFE-Projekt 'Safety.splcproj' wurde mit einer neueren Version erstellt oder bearbeitet und wird nicht geladen.")]
+    [InlineData("The project 'Safety.splcproj' was created or edited with a newer version of TwinSAFE and is not loaded.")]
+    public void Classifier_SplcprojNewerVersionNotice_WithOnlyOk_IsNotDestructive(string text)
+    {
+        Assert.Equal(XaeDialogClass.Unknown, XaeDialogClassifier.Classify("TcXaeShell", [text], ["OK"]));
+        Assert.Equal(XaeDialogClass.KnownDestructive, XaeDialogClassifier.Classify("TcXaeShell", [text], ["OK", "Abbrechen"]));
+        Assert.Equal(XaeDialogClass.KnownDestructive, XaeDialogClassifier.Classify("TcXaeShell", [text]));
+    }
+
+    [Fact]
+    public void Classifier_OtherSafetyNoticeWithOnlyOk_StaysDestructive() =>
+        Assert.Equal(XaeDialogClass.KnownDestructive,
+            XaeDialogClassifier.Classify("TcXaeShell", ["The TwinSAFE project 'Safety.splcproj' will be downloaded to the target."], ["OK"]));
 
     // ---- #87: ENUM step labels ----------------------------------------------------------------------------------
 

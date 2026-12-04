@@ -16,6 +16,22 @@ internal sealed class StaticAnalysisCoordinator(ITwinCatSession session, string?
     internal static string DefaultDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ptc-xae-mcp", "static-analysis");
 
+    /// <summary>
+    /// The report file of one solution: its name plus a short hash of its full path, so that two copies of the same
+    /// project (same name, other folder) never read each other's report (#96). Pure — unit-tested.
+    /// </summary>
+    internal static string ReportPath(string directory, string? solutionPath)
+    {
+        if (string.IsNullOrWhiteSpace(solutionPath))
+            return Path.Combine(directory, "project.static-analysis.sarif.json");
+        string full;
+        try { full = Path.GetFullPath(solutionPath); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { full = solutionPath; }
+        byte[] hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(full.ToUpperInvariant()));
+        string key = Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
+        return Path.Combine(directory, $"{Path.GetFileNameWithoutExtension(solutionPath)}-{key}.static-analysis.sarif.json");
+    }
+
     public string Run(bool checkAll = true, string? settingsFile = null, string minLevel = "warning", int? limit = null, int offset = 0)
     {
         string level = (minLevel ?? "").Trim().ToLowerInvariant();
@@ -27,9 +43,8 @@ internal sealed class StaticAnalysisCoordinator(ITwinCatSession session, string?
 
         string? sln = session.ActiveSolutionPath();
         string? solutionDir = string.IsNullOrWhiteSpace(sln) ? null : Path.GetDirectoryName(sln);
-        string name = string.IsNullOrWhiteSpace(sln) ? "project" : Path.GetFileNameWithoutExtension(sln);
         string dir = reportDirectory ?? DefaultDirectory;
-        string sarifPath = Path.Combine(dir, $"{name}.static-analysis.sarif.json");
+        string sarifPath = ReportPath(dir, sln);
         try
         {
             Directory.CreateDirectory(dir);

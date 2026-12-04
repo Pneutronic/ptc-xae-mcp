@@ -311,31 +311,9 @@ internal sealed partial class TwinCatComSession
             results.Add(new SavedDocument(p.Path, savedNow, p.Before, FileMtimeOrNull(p.Path)));
         }
 
-        var notFlushed = results.Where(r => !r.Flushed).ToList();
-        bool ok = notFlushed.Count == 0 && failures.Count == 0;
-
-        string message;
-        if (results.Count == 0)
-        {
-            message = slnPath is null
-                ? "Saved. No dirty editor documents were open."
-                : $"Saved: {slnPath}. No dirty editor documents were open.";
-        }
-        else if (ok)
-        {
-            message = $"Saved and verified on disk: {results.Count} document(s) flushed" +
-                      (slnPath is null ? "." : $" ({slnPath}).");
-        }
-        else
-        {
-            var detail = notFlushed.Select(r =>
-                $"{Path.GetFileName(r.Path)} [savedFlag={r.SavedFlagAfter}, fileChanged={r.FileChanged}]");
-            message = "[Error] Save did NOT reach the disk for: " + string.Join(", ", detail) +
-                      (failures.Count > 0 ? " | save errors: " + string.Join("; ", failures) : "") +
-                      ". The file on disk is still the old version — do not build or commit from it.";
-        }
-
-        return new SaveProjectResult(ok, slnPath, results, message);
+        bool ok = SaveProjectReport.NotSaved(results).Count == 0 && failures.Count == 0;
+        string message = SaveProjectReport.Message(slnPath, results, failures);
+        return new SaveProjectResult(ok, slnPath, results, message, failures);
     }, SaveCloseTimeout);
 
     // Saves open documents via the object model first, then the command form for

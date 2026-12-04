@@ -54,6 +54,14 @@ internal static class XaeDialogClassifier
         "at least one project file missing",
     ];
 
+    // The same for notices recognised by fragments that all have to occur, one of each group (German or English
+    // wording). "<x>.splcproj was created or edited with a newer version … not loaded" names TwinSAFE but only reports
+    // that the Safety project stays unloaded (#97).
+    private static readonly string[][][] OkOnlyNoticeFragments =
+    [
+        [[".splcproj"], ["newer version", "neueren version", "neuere version", "neuerer version"]],
+    ];
+
     public static XaeDialogClass Classify(string title, IEnumerable<string> texts, IEnumerable<string>? buttons = null)
     {
         var all = texts.Prepend(title).Select(Normalize).Where(t => t.Length > 0).ToList();
@@ -75,7 +83,10 @@ internal static class XaeDialogClassifier
         if (buttons is null) return false;
         var captions = buttons.Select(Normalize).Where(c => c.Length > 0).ToList();
         if (captions.Count != 1 || captions[0] != "ok") return false;
-        return normalizedTexts.Any(t => OkOnlyNotices.Any(n => t.Contains(n, StringComparison.Ordinal)));
+        if (normalizedTexts.Any(t => OkOnlyNotices.Any(n => t.Contains(n, StringComparison.Ordinal)))) return true;
+        string joined = string.Join(' ', normalizedTexts);
+        return OkOnlyNoticeFragments.Any(groups =>
+            groups.All(group => group.Any(f => joined.Contains(f, StringComparison.Ordinal))));
     }
 
     public static bool IsDestructiveButton(string caption)

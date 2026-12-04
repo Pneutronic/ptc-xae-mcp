@@ -29,7 +29,7 @@ public sealed class PlatformRestoreTests : IDisposable
     private static ProjectTargetInfo Info(string platform, bool? target64Bit) => new(platform, null, [], [], target64Bit);
 
     private Task<string> Open(FakeTwinCatSession fake) =>
-        new LifecycleCoordinator(fake) { StaleGuard = new StaleBufferGuard() }.OpenProjectAsync(_sln, false, CancellationToken.None);
+        new LifecycleCoordinator(fake) { StaleGuard = new StaleBufferGuard(), PlatformRetryDelay = TimeSpan.Zero }.OpenProjectAsync(_sln, false, CancellationToken.None);
 
     [Theory]
     [InlineData("TwinCAT RT (x86)", true, "TwinCAT RT (x64)")]
@@ -69,8 +69,28 @@ public sealed class PlatformRestoreTests : IDisposable
         string result = await Open(fake);
 
         Assert.StartsWith("[Warn]", result);
-        Assert.Contains("did not land (reads back 'TwinCAT RT (x86)')", result);
+        Assert.Contains("did not land (reads back 'TwinCAT RT (x86)', tried twice)", result);
+        Assert.Contains("twincat_set_target", result);
         Assert.Contains("Target64Bit=\"true\"", result);
+        Assert.Equal(2, fake.CallLog.Count(c => c.StartsWith("SetActivePlatform", StringComparison.Ordinal)));
+    }
+
+    // #97: right after a notice the XAE showed while loading, the first attempt can miss; the second one lands.
+    [Fact]
+    public async Task Open_PlatformChangeLandsOnTheSecondAttempt()
+    {
+        var fake = new FakeTwinCatSession
+        {
+            IsConnected = true,
+            FakeProjectTarget = Info("TwinCAT RT (x86)", true),
+            SetActivePlatformMisses = 1,
+        };
+
+        string result = await Open(fake);
+
+        Assert.StartsWith("Opened ", result);
+        Assert.Contains("set to 'TwinCAT RT (x64)' (read back)", result);
+        Assert.Equal(2, fake.CallLog.Count(c => c.StartsWith("SetActivePlatform", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -86,7 +106,7 @@ public sealed class PlatformRestoreTests : IDisposable
         string result = await Open(fake);
 
         Assert.StartsWith("[Warn]", result);
-        Assert.Contains("did not land (reads back 'unknown')", result);
+        Assert.Contains("did not land (reads back 'unknown', tried twice)", result);
     }
 
     [Theory]

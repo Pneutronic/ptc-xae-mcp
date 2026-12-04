@@ -178,7 +178,14 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
         {
             string chosen = projectTarget.Platform!;
             string? now = TrySetPlatform(restore);
-            if (now is not null && string.Equals(now.Trim(), restore, StringComparison.OrdinalIgnoreCase))
+            if (!Landed(now, restore))
+            {
+                // Right after a notice the XAE showed while loading (a Safety project from a newer version, #97) it can
+                // still be busy; one more attempt after a short pause.
+                await Task.Delay(PlatformRetryDelay, ct);
+                now = TrySetPlatform(restore);
+            }
+            if (Landed(now, restore))
             {
                 projectTarget = projectTarget with { Platform = now };
                 platformNote = $"The XAE opened it with '{chosen}'; the .tsproj is saved for a 64-bit target " +
@@ -187,7 +194,8 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
             else
             {
                 platformNote = $"The XAE opened it with '{chosen}'; setting '{restore}' for the 64-bit project did not land " +
-                               $"(reads back '{now ?? "unknown"}').";
+                               $"(reads back '{now ?? "unknown"}', tried twice). Set it with twincat_set_target (platform " +
+                               $"'{restore}') or open the project again before building.";
             }
         }
         if (projectTarget.Platform is not null)
@@ -208,6 +216,12 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
         }
         return referenceWarn is null ? result : $"{referenceWarn}\n{result}";
     }
+
+    /// <summary>Pause before the second attempt to set the platform after an open; tests set it to zero.</summary>
+    internal TimeSpan PlatformRetryDelay { get; init; } = TimeSpan.FromSeconds(3);
+
+    private static bool Landed(string? now, string platform) =>
+        now is not null && string.Equals(now.Trim(), platform, StringComparison.OrdinalIgnoreCase);
 
     // Best effort: the platform note must never turn a successful open into a failure (an HMI-only solution has no
     // System Manager to ask).
@@ -379,15 +393,55 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
         if (error is not null) return error;
 
         string? referenceWarn = MissingReferencesWarn();
-        var r = session.SaveProjectVerified();
+        var r = ConfirmUnchangedByContent(session.SaveProjectVerified());
         if (r.Documents.Count == 0) return referenceWarn is null ? r.Message : $"{referenceWarn}\n{r.Message}";
 
         var sb = new System.Text.StringBuilder();
         if (referenceWarn is not null) sb.AppendLine(referenceWarn);
         sb.AppendLine(r.Message);
         foreach (var d in r.Documents)
-            sb.AppendLine(CultureInfo.InvariantCulture, $"  {(d.Flushed ? "ok " : "NOT FLUSHED")} {d.Path}");
+            sb.AppendLine(CultureInfo.InvariantCulture,
+                $"  {(d.Flushed ? "ok " : d.AlreadyOnDisk ? "ok (already on disk)" : "NOT FLUSHED")} {d.Path}");
         return sb.ToString().TrimEnd();
+    }
+
+    // #94: a document the XAE reports saved whose file was not rewritten — after twincat_plc_rename, which writes the
+    // POU and its callers itself. Such a file counts as saved only when its declaration and implementation equal what
+    // the XAE holds; an unreadable or differing file stays NOT FLUSHED.
+    private SaveProjectResult ConfirmUnchangedByContent(SaveProjectResult r)
+    {
+        if (!r.Documents.Any(d => d.NeedsContentCheck)) return r;
+        string? sln = session.ActiveSolutionPath();
+        if (string.IsNullOrEmpty(sln) || !File.Exists(sln)) return r;
+
+        IReadOnlyList<PlcProjectFile> projects;
+        try { projects = PlcSourceFiles.FindPlcProjects(sln); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException) { return r; }
+
+        var documents = r.Documents.Select(d => d.NeedsContentCheck && SameAsXae(d.Path, projects) ? d with { ContentMatchesXae = true } : d).ToList();
+        if (!documents.Any(d => d.ContentMatchesXae)) return r;
+        var failures = r.Failures ?? [];
+        bool ok = SaveProjectReport.NotSaved(documents).Count == 0 && failures.Count == 0;
+        return r with { Success = ok, Documents = documents, Message = SaveProjectReport.Message(r.SolutionPath, documents, failures) };
+    }
+
+    private bool SameAsXae(string file, IReadOnlyList<PlcProjectFile> projects)
+    {
+        var project = projects.FirstOrDefault(p => Path.GetDirectoryName(p.PlcprojPath) is { } dir &&
+            file.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        if (project is null) return false;
+        try
+        {
+            var onDisk = PlcSourceFiles.ParseSections(File.ReadAllText(file));
+            var inXae = session.ReadPlcObjectSections(project.PlcName,
+                Path.GetRelativePath(Path.GetDirectoryName(project.PlcprojPath)!, file));
+            return inXae.Any(s => s.Key is "decl" or "impl") && PlcSourceFiles.Differences(onDisk, inXae).Count == 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException
+                                       or InvalidOperationException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     public string CloseProject(bool saveFirst)

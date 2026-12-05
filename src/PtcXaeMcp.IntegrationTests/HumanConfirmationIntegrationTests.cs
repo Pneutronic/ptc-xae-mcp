@@ -84,8 +84,16 @@ public class HumanConfirmationIntegrationTests : IAsyncLifetime
         string doctor = await CallAsync(capable, "twincat_doctor");
 
         Assert.Contains("Human confirmation: ", withElicitation);
-        Assert.Contains("is asked in its own window", withElicitation);
-        Assert.Contains("does not support MCP elicitation", without);
+        if (await ModeAsync(capable) == "off")
+        {
+            // Nobody is asked, so neither line says how a client would be asked.
+            Assert.Contains("Human confirmation: off", without);
+        }
+        else
+        {
+            Assert.Contains("is asked in its own window", withElicitation);
+            Assert.Contains("does not support MCP elicitation", without);
+        }
         Assert.Contains("Human confirmation: ", doctor);
         Assert.Contains("Access policy: access ", await CallAsync(capable, "twincat_get_status"));
         Assert.Contains("human confirmation: ", await CallAsync(capable, "twincat_get_status"));

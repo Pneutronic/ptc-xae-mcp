@@ -10,7 +10,9 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
-Fixes from the retest of 4.6.2 against TwinCAT 3.1.4024.22.
+## [4.6.3] - 2026-12-06
+
+Fixes #94 and #109–#113 from the retest of 4.6.2 against TwinCAT 3.1.4024.22.
 
 ### Fixed
 - `twincat_save_project` after `twincat_plc_rename`: the editor of an action, method or other member reports its
@@ -1184,7 +1186,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.6.2...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.6.3...HEAD
+[4.6.3]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.3
 [4.6.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.2
 [4.6.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.1
 [4.6.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.0

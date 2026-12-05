@@ -22,6 +22,7 @@ Fixes from the retest of 4.6.2 against TwinCAT 3.1.4024.22.
 - `twincat_open_project` held by XAE dialogs (e.g. one Safety notice per TwinSAFE project of a newer version) says how
   to go on: answer the dialogs, then check with `twincat_get_active_project`. For a project saved for a 64-bit target
   it names `twincat_set_target` with `TwinCAT RT (x64)`, because the platform switch did not run (#110).
+- `twincat_get_status` names every PLC of the solution (`| PLC: A, B`), not only the first (#111).
 
 ## [4.6.2] - 2026-12-04
 

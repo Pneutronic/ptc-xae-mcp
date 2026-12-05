@@ -284,7 +284,7 @@ internal sealed partial class TwinCatComSession
                 string full = string.Empty;
                 try { full = (string)doc.FullName ?? string.Empty; } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
                 if (full.Length == 0) continue;
-                pending.Add((doc, full, FileMtimeOrNull(full)));
+                pending.Add((doc, full, FileMtimeOrNull(SavedDocument.FileOf(full))));
             }
         }
         catch (Exception comEx) when (ComCall.NotBusy(comEx)) { /* Documents unavailable — the command below still runs */ }
@@ -308,7 +308,7 @@ internal sealed partial class TwinCatComSession
         {
             bool savedNow = false;
             try { savedNow = (bool)p.Doc.Saved; } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
-            results.Add(new SavedDocument(p.Path, savedNow, p.Before, FileMtimeOrNull(p.Path)));
+            results.Add(new SavedDocument(p.Path, savedNow, p.Before, FileMtimeOrNull(SavedDocument.FileOf(p.Path))));
         }
 
         bool ok = SaveProjectReport.NotSaved(results).Count == 0 && failures.Count == 0;

@@ -111,7 +111,11 @@ internal sealed partial class FakeTwinCatSession
         Pous.RemoveAll(p => p.Path == treePath);
         PouBodiesByPath.Remove(treePath);
         MissingPlcPaths.Add(treePath);
+        if (DeletePlcObjectThrowsAfterDelete is not null) throw DeletePlcObjectThrowsAfterDelete;
     }
+
+    /// <summary>Thrown after the object was removed (#109: DeleteChild on 4024 fails although the POU is gone).</summary>
+    public Exception? DeletePlcObjectThrowsAfterDelete { get; set; }
 
     public Exception? DeletePlcFolderThrows { get; set; }
 

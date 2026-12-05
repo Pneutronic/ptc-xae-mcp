@@ -201,16 +201,27 @@ internal sealed class PouMembersCoordinator(ITwinCatSession session)
         error = SessionGuards.EnsureOfflineForWrite(session);
         if (error is not null) return error;
 
+        // #109: an editor of the object that stays open after the delete blocks every later save with
+        // "bufferAdapter is not a VsTextDocData" (TwinCAT 3.1.4024). Closing it first is best effort.
+        try { session.ClosePlcObject(treePath); }
+        catch (Exception ex) when (!ComCall.IsFinal(ex)) { }
+
+        // #109: DeleteChild can throw after it removed the object (4024: "Objektverweis nicht festgelegt"); the
+        // read-back below decides. An XAE blocked by a dialog is final: nothing is read back then.
+        string? deleteError = null;
         try { session.DeletePlcObject(treePath); }
-        catch (Exception ex) { return $"[Error] {ex.Message}"; }
+        catch (Exception ex) when (ComCall.IsFinal(ex)) { return $"[Error] {ex.Message}"; }
+        catch (Exception ex) { deleteError = ex.Message; }
 
         // B-13 (issue #152): the delete is proven by an independent, re-resolved lookup — the
         // path must be gone. A DeleteChild that returns without effect is not a success.
         var gone = PlcTreeReadBack.RequireMissing(session, treePath,
             $"Delete of '{treePath}'");
-        if (gone is not null) return gone;
+        if (gone is not null) return deleteError is null ? gone : $"[Error] {deleteError}";
 
-        return $"Deleted {PlcDeletePolicy.KindName(node.ItemType!.Value)} '{treePath}' (read-back: the path no longer resolves). " +
+        string note = deleteError is null ? "" :
+            $" The XAE reported an error during the delete ({deleteError}), but the object is gone.";
+        return $"Deleted {PlcDeletePolicy.KindName(node.ItemType!.Value)} '{treePath}' (read-back: the path no longer resolves).{note} " +
                "(If it was referenced elsewhere, run twincat_build_plc to check the project still builds.)";
     }
 

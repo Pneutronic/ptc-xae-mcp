@@ -164,7 +164,9 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
         if (MissingIntegrationFor(slnPath, hostOverride) is { } integrationError)
             return $"[Error] {integrationError}";
 
-        string result = await OpenCheckedAsync(slnPath, closeCurrentFirst, ct, hostOverride);
+        string result;
+        try { result = await OpenCheckedAsync(slnPath, closeCurrentFirst, ct, hostOverride); }
+        catch (XaeBlockedException ex) { return OpenBlockedMessage(slnPath, ex); }
         if (McpErrors.IsError(result)) return result;
         OpenedWithMissingReferences = references.Missing.Count > 0
             ? new FileReferenceMemo(slnPath, FileReferencePreflight.Describe(references.Missing))
@@ -215,6 +217,26 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
                 referenceWarn = (referenceWarn is null ? "" : referenceWarn + "\n") + string.Join("\n", hostReport.Warnings);
         }
         return referenceWarn is null ? result : $"{referenceWarn}\n{result}";
+    }
+
+    // #110: dialogs while loading (on 4024 one Safety notice per .splcproj of a newer version) can hold the open past
+    // the wait. The XAE goes on loading once they are answered, but nothing after the load ran: no platform switch for
+    // a 64-bit project, no stale baseline. Say what is left to do instead of a bare "blocked".
+    private static string OpenBlockedMessage(string slnPath, XaeBlockedException ex)
+    {
+        bool? target64Bit = null;
+        try { target64Bit = SolutionFile.TsprojOf(slnPath) is { } tsproj ? SolutionFile.ReadTarget64Bit(tsproj) : null; }
+        catch (Exception readEx) when (readEx is IOException or UnauthorizedAccessException or System.Xml.XmlException) { }
+
+        string dialog = ex.Dialog is null ? "" : $" '{ex.Dialog}'";
+        string platform = target64Bit == true
+            ? $" The platform was not checked: the project is saved for a 64-bit target (Target64Bit=\"true\"), and the XAE " +
+              $"may load it as '{SolutionFile.RtX86}'. Set '{SolutionFile.RtX64}' with twincat_set_target, or open the " +
+              "project again with closeCurrentFirst=true once no dialog is left."
+            : "";
+        return $"[Error] Opening {slnPath} is held by an XAE dialog{dialog} ({ex.Message}) " +
+               "The XAE goes on loading once it is answered: list it with twincat_xae_dialogs, answer it with " +
+               "twincat_xae_dialog_answer (several may follow), then check with twincat_get_active_project." + platform;
     }
 
     /// <summary>Pause before the second attempt to set the platform after an open; tests set it to zero.</summary>
@@ -425,8 +447,9 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
         return r with { Success = ok, Documents = documents, Message = SaveProjectReport.Message(r.SolutionPath, documents, failures) };
     }
 
-    private bool SameAsXae(string file, IReadOnlyList<PlcProjectFile> projects)
+    private bool SameAsXae(string documentPath, IReadOnlyList<PlcProjectFile> projects)
     {
+        string file = SavedDocument.FileOf(documentPath);
         var project = projects.FirstOrDefault(p => Path.GetDirectoryName(p.PlcprojPath) is { } dir &&
             file.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         if (project is null) return false;

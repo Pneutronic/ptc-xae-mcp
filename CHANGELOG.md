@@ -10,6 +10,19 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+Fixes from the retest of 4.6.2 against TwinCAT 3.1.4024.22.
+
+### Fixed
+- `twincat_save_project` after `twincat_plc_rename`: the editor of an action, method or other member reports its
+  document as `<file>;<member>`. The save now reads the timestamp of that file and compares its content, so such a
+  document no longer stays `[Error] Save did NOT reach the disk` when the file already holds the XAE's state (#94).
+- `twincat_plc_delete` closes an open editor of the object before the delete. A left-over editor blocked every later
+  save with "bufferAdapter is not a VsTextDocData". When the XAE throws during the delete but the object is gone, the
+  read-back decides: the result is a success and names the XAE's error (#109).
+- `twincat_open_project` held by XAE dialogs (e.g. one Safety notice per TwinSAFE project of a newer version) says how
+  to go on: answer the dialogs, then check with `twincat_get_active_project`. For a project saved for a 64-bit target
+  it names `twincat_set_target` with `TwinCAT RT (x64)`, because the platform switch did not run (#110).
+
 ## [4.6.2] - 2026-12-04
 
 Fixes #94–#98 from the test against TwinCAT 3.1.4024.22.

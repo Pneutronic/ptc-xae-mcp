@@ -45,6 +45,61 @@ public class ReadBackPlcTreeTests
     }
 
     [Fact]
+    public void Delete_ClosesTheEditorFirst()
+    {
+        var fake = OpenFake();
+        new PouMembersCoordinator(fake).DeletePlcObject("^POUs^FB_Foo");
+
+        fake.CallLog.Should().ContainInOrder("ClosePlcObject(^POUs^FB_Foo)", "DeletePlcObject(^POUs^FB_Foo)");
+    }
+
+    [Fact]
+    public void Delete_CloseFails_StillDeletes()
+    {
+        var fake = OpenFake();
+        fake.ClosePlcObjectThrows = new InvalidOperationException("no editor");
+
+        var summary = new PouMembersCoordinator(fake).DeletePlcObject("^POUs^FB_Foo");
+
+        summary.Should().StartWith("Deleted");
+    }
+
+    [Fact]
+    public void Delete_ThrowsButObjectGone_IsSuccessWithNote()
+    {
+        var fake = OpenFake();
+        fake.DeletePlcObjectThrowsAfterDelete = new InvalidOperationException("Objektverweis nicht festgelegt");
+
+        var summary = new PouMembersCoordinator(fake).DeletePlcObject("^POUs^FB_Foo");
+
+        summary.Should().StartWith("Deleted").And.Contain("no longer resolves")
+            .And.Contain("reported an error during the delete (Objektverweis nicht festgelegt), but the object is gone");
+    }
+
+    [Fact]
+    public void Delete_ThrowsAndObjectStillThere_IsTheDeleteError()
+    {
+        var fake = OpenFake();
+        fake.DeletePlcObjectThrows = new InvalidOperationException("Delete failed for '^POUs^FB_Foo'");
+
+        var summary = new PouMembersCoordinator(fake).DeletePlcObject("^POUs^FB_Foo");
+
+        summary.Should().Be("[Error] Delete failed for '^POUs^FB_Foo'");
+    }
+
+    [Fact]
+    public void Delete_Blocked_IsNotReadBack()
+    {
+        var fake = OpenFake();
+        fake.DeletePlcObjectThrows = new XaeBlockedException("XAE is blocked by dialog 'X'", "X", null);
+
+        var summary = new PouMembersCoordinator(fake).DeletePlcObject("^POUs^FB_Foo");
+
+        summary.Should().StartWith("[Error]").And.Contain("blocked");
+        fake.CallLog.Count(c => c == "ProbePlcNode(^POUs^FB_Foo)").Should().Be(1, "only the whitelist probe before the delete");
+    }
+
+    [Fact]
     public void Rename_Landed_ReportsBothPaths()
     {
         var fake = OpenFake();

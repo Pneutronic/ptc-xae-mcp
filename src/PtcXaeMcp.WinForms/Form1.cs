@@ -286,9 +286,7 @@ public partial class Form1 : Form
         try
         {
             TwinCatEnvironmentStatus env = _session.Probe();
-            string projectDisplay = string.IsNullOrWhiteSpace(env.PlcProjectName)
-                ? env.ProjectName
-                : $"{env.ProjectName} | PLC: {env.PlcProjectName}";
+            string projectDisplay = env.Display;
             string chipText = projectDisplay;
             string? hostLine = TryDescribeResolvedHost();
             if (hostLine is not null)

@@ -127,6 +127,34 @@ public sealed class StaleBufferGuardTests : IDisposable
         Assert.Contains("NOT FLUSHED", result);
     }
 
+    // #94 on 4024: the editor of an action reports "<file>;<POU>.<action>" as its document path.
+    [Fact]
+    public void SaveProject_MemberDocumentOfAnUnchangedFile_IsComparedByItsFile()
+    {
+        var fake = Session(XaeSections());
+        var mtime = File.GetLastWriteTimeUtc(_pou);
+        string doc = _pou + ";MAIN.Reset";
+        fake.FakeSaveProjectResult = new SaveProjectResult(false, _sln,
+            [new SavedDocument(doc, SavedFlagAfter: true, MtimeBefore: mtime, MtimeAfter: mtime)],
+            "[Error] Save did NOT reach the disk for: MAIN.TcPOU;MAIN.Reset [savedFlag=True, fileChanged=False].", []);
+
+        string result = new LifecycleCoordinator(fake).SaveProject();
+
+        Assert.StartsWith("Saved and verified on disk: 0 document(s) flushed, 1 already on disk", result);
+        Assert.Contains(@"ReadPlcObjectSections(MyPlc,POUs\MAIN.TcPOU)", fake.CallLog);
+    }
+
+    [Theory]
+    [InlineData(@"C:\p\POUs\P.TcPOU;P.A_Params", @"C:\p\POUs\P.TcPOU")]
+    [InlineData(@"C:\p\POUs\P.TcPOU", @"C:\p\POUs\P.TcPOU")]
+    [InlineData(@"C:\p;q\POUs\P.TcPOU", @"C:\p;q\POUs\P.TcPOU")]
+    [InlineData(@"C:\p\notes;draft.txt", @"C:\p\notes;draft.txt")]
+    [InlineData(@"C:\p\GVL.TcGVL;GVL.x", @"C:\p\GVL.TcGVL")]
+    public void FileOf_StripsTheMemberOfAPlcDocument(string documentPath, string expected)
+    {
+        Assert.Equal(expected, SavedDocument.FileOf(documentPath));
+    }
+
     // ── file side ──────────────────────────────────────────────────────────────
 
     [Fact]

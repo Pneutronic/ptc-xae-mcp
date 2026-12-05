@@ -74,6 +74,20 @@ internal sealed record SavedDocument(
 
     /// <summary>The flag is set but the file was not rewritten: a candidate for the content comparison.</summary>
     public bool NeedsContentCheck => SavedFlagAfter && !FileChanged && MtimeAfter is not null && !ContentMatchesXae;
+
+    /// <summary>
+    /// The source file of an XAE document. The editor of a member (an action, method, …) reports
+    /// <c>…\P.TcPOU;P.A_Name</c>: the file, then <c>;</c> and the member (#94, TwinCAT 3.1.4024). Any other path is
+    /// returned as given.
+    /// </summary>
+    public static string FileOf(string documentPath)
+    {
+        int nameStart = documentPath.LastIndexOfAny(['\\', '/']) + 1;
+        int semi = documentPath.IndexOf(';', nameStart);
+        if (semi <= nameStart) return documentPath;
+        string file = documentPath[..semi];
+        return System.IO.Path.GetExtension(file).StartsWith(".Tc", StringComparison.OrdinalIgnoreCase) ? file : documentPath;
+    }
 }
 
 internal sealed record SaveProjectResult(

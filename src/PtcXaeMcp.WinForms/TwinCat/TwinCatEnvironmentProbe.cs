@@ -6,7 +6,22 @@ internal sealed record TwinCatEnvironmentStatus(
     string ProjectName,
     string PlcProjectName,
     IReadOnlyList<string> PlcProjectNames,
-    IReadOnlyList<string> MasterNames);
+    IReadOnlyList<string> MasterNames)
+{
+    /// <summary>
+    /// "Project | PLC: A, B" for the status line: every PLC of the solution, not only the first (retest 4.6.2 on
+    /// 4024.22: a second PLC was missing). The "&lt;no PLC found&gt;" placeholder is not a PLC.
+    /// </summary>
+    public string Display
+    {
+        get
+        {
+            var plcs = PlcProjectNames.Where(n => !string.IsNullOrWhiteSpace(n) && !n.StartsWith('<')).ToList();
+            if (plcs.Count == 0 && !string.IsNullOrWhiteSpace(PlcProjectName)) plcs.Add(PlcProjectName);
+            return plcs.Count == 0 ? ProjectName : $"{ProjectName} | PLC: {string.Join(", ", plcs)}";
+        }
+    }
+}
 
 internal sealed record TwinCatProjectInfo(string ProjectName, object SystemManager);
 

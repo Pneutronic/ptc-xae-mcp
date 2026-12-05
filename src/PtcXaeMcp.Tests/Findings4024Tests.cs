@@ -249,6 +249,9 @@ public sealed class Findings4024Tests : IDisposable
     [Theory]
     [InlineData("Das TwinSAFE-Projekt 'Safety.splcproj' wurde mit einer neueren Version erstellt oder bearbeitet und wird nicht geladen.")]
     [InlineData("The project 'Safety.splcproj' was created or edited with a newer version of TwinSAFE and is not loaded.")]
+    // #112: a Safety project that cannot be loaded (alias device type unknown to the installed TwinSAFE/ESI files).
+    [InlineData("Fehler beim Erstellen oder Laden des Safety Projekts 'safeX'. AliasDeviceType (Type=Esi | SubType=6946929 [ModuleIdent] | Vendor=2) not supported. Parametername: type")]
+    [InlineData("Error while creating or loading the safety project 'safeX'. AliasDeviceType not supported.")]
     public void Classifier_SplcprojNewerVersionNotice_WithOnlyOk_IsNotDestructive(string text)
     {
         Assert.Equal(XaeDialogClass.Unknown, XaeDialogClassifier.Classify("TcXaeShell", [text], ["OK"]));

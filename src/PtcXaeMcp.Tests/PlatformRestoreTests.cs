@@ -109,6 +109,44 @@ public sealed class PlatformRestoreTests : IDisposable
         Assert.Contains("did not land (reads back 'unknown', tried twice)", result);
     }
 
+    // #110: Safety notices held the open past the wait; the result named neither the platform nor twincat_set_target.
+    [Fact]
+    public async Task Open_HeldByADialog_SaysHowToGoOnAndNamesSetTarget()
+    {
+        var fake = new FakeTwinCatSession
+        {
+            IsConnected = true,
+            OpenThrows = ComCall.Blocked("Microsoft Visual Studio", TimeSpan.FromSeconds(49.7),
+                new System.Runtime.InteropServices.COMException("busy", ComCall.RPC_E_SERVERCALL_RETRYLATER)),
+        };
+
+        string result = await Open(fake);
+
+        Assert.StartsWith($"[Error] Opening {_sln} is held by an XAE dialog 'Microsoft Visual Studio'", result);
+        Assert.Contains("twincat_xae_dialog_answer", result);
+        Assert.Contains("twincat_set_target", result);
+        Assert.Contains("TwinCAT RT (x64)", result);
+        Assert.DoesNotContain(fake.CallLog, c => c.StartsWith("SetActivePlatform", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Open_HeldByADialog_X86Project_NamesNoPlatform()
+    {
+        File.WriteAllText(Path.Combine(_root, "Proj", "Proj.tsproj"),
+            "<TcSmProject TcVersion=\"3.1.4024.22\"><Project Target64Bit=\"false\"/></TcSmProject>");
+        var fake = new FakeTwinCatSession
+        {
+            IsConnected = true,
+            OpenThrows = ComCall.Blocked("Microsoft Visual Studio", TimeSpan.FromSeconds(50),
+                new System.Runtime.InteropServices.COMException("busy", ComCall.RPC_E_SERVERCALL_RETRYLATER)),
+        };
+
+        string result = await Open(fake);
+
+        Assert.StartsWith("[Error] Opening ", result);
+        Assert.DoesNotContain("twincat_set_target", result);
+    }
+
     [Theory]
     [InlineData("TwinCAT RT (x64)", true)]
     [InlineData("TwinCAT RT (x86)", false)]

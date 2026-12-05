@@ -10,6 +10,27 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.6.3] - 2026-12-06
+
+Fixes #94 and #109–#113 from the retest of 4.6.2 against TwinCAT 3.1.4024.22.
+
+### Fixed
+- `twincat_save_project` after `twincat_plc_rename`: the editor of an action, method or other member reports its
+  document as `<file>;<member>`. The save now reads the timestamp of that file and compares its content, so such a
+  document no longer stays `[Error] Save did NOT reach the disk` when the file already holds the XAE's state (#94).
+- `twincat_plc_delete` closes an open editor of the object before the delete. A left-over editor blocked every later
+  save with "bufferAdapter is not a VsTextDocData". When the XAE throws during the delete but the object is gone, the
+  read-back decides: the result is a success and names the XAE's error (#109).
+- `twincat_open_project` held by XAE dialogs (e.g. one Safety notice per TwinSAFE project of a newer version) says how
+  to go on: answer the dialogs, then check with `twincat_get_active_project`. For a project saved for a 64-bit target
+  it names `twincat_set_target` with `TwinCAT RT (x64)`, because the platform switch did not run (#110).
+- `twincat_get_status` names every PLC of the solution (`| PLC: A, B`), not only the first (#111).
+- The Safety error "Fehler beim Erstellen oder Laden des Safety Projekts …" (OK only, e.g. an alias device type the
+  installed TwinSAFE or ESI files do not know) is no longer known-destructive, so `twincat_xae_dialog_answer` can
+  close it (#112).
+- `twincat_get_status` probes again when the last probe found no project while an XAE is running (at most every
+  15 s). A probe that ran into an XAE dialog no longer leaves "Project: Not available" until the next open (#113).
+
 ## [4.6.2] - 2026-12-04
 
 Fixes #94–#98 from the test against TwinCAT 3.1.4024.22.
@@ -1165,7 +1186,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.6.2...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.6.3...HEAD
+[4.6.3]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.3
 [4.6.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.2
 [4.6.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.1
 [4.6.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.0

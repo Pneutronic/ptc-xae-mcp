@@ -142,6 +142,15 @@ internal sealed class ServerHost : IDisposable
         // multi-xae-robustness (issue #57): with >1 TcXaeShell, report the
         // deterministic-bind verdict or the precise ambiguity block.
         int? xaeProcs = XaeProcessCount();
+
+        // A probe that ran into an XAE dialog (e.g. "project changed outside" right after twincat_plc_project_create,
+        // #113) leaves "Not available" until the next tool changes the project. Probe again, at most every
+        // ReprobeInterval, while an XAE is running.
+        if (xaeProcs > 0 && IsFailedProbe(EnvironmentSnapshot) && TakeReprobeSlot())
+        {
+            RequestEnvironmentRefresh("get_status after a probe without project");
+            Volatile.Read(ref _pendingRefresh)?.Task.Wait(RefreshWait);
+        }
         string xaeProcNote = xaeProcs is null ? " | ⚠ TcXaeShell process count unknown (probe failed)" : string.Empty;
         if (xaeProcs > 1)
         {
@@ -174,6 +183,20 @@ internal sealed class ServerHost : IDisposable
             : snapshot;
 
     private const string NotActive = "Not active";
+
+    private static bool IsFailedProbe(HostEnvironmentSnapshot s) => s.Xae == "Active" && s.Project == "Not available";
+
+    /// <summary>Shortest pause between two re-probes from get_status; tests set it to zero.</summary>
+    internal TimeSpan ReprobeInterval { get; set; } = TimeSpan.FromSeconds(15);
+    private long _lastReprobeTicks = long.MinValue;
+
+    private bool TakeReprobeSlot()
+    {
+        long now = Environment.TickCount64 * TimeSpan.TicksPerMillisecond;
+        long last = Interlocked.Read(ref _lastReprobeTicks);
+        if (last != long.MinValue && now - last < ReprobeInterval.Ticks) return false;
+        return Interlocked.CompareExchange(ref _lastReprobeTicks, now, last) == last;
+    }
 
     /// <summary>
     /// <c>twincat_apply_schema</c>: the full IO-schema pipeline. Takes the

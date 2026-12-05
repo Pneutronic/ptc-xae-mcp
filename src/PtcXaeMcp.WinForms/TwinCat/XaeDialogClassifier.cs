@@ -56,10 +56,14 @@ internal static class XaeDialogClassifier
 
     // The same for notices recognised by fragments that all have to occur, one of each group (German or English
     // wording). "<x>.splcproj was created or edited with a newer version … not loaded" names TwinSAFE but only reports
-    // that the Safety project stays unloaded (#97).
+    // that the Safety project stays unloaded (#97). "Fehler beim Erstellen oder Laden des Safety Projekts '<x>'. …
+    // not supported" reports that a Safety project could not be loaded, e.g. an alias device type the installed
+    // TwinSAFE or ESI files do not know (#112).
     private static readonly string[][][] OkOnlyNoticeFragments =
     [
         [[".splcproj"], ["newer version", "neueren version", "neuere version", "neuerer version"]],
+        [["safety projekt", "safety-projekt", "safety project"],
+         ["fehler beim erstellen oder laden", "error creating or loading", "error while creating or loading"]],
     ];
 
     public static XaeDialogClass Classify(string title, IEnumerable<string> texts, IEnumerable<string>? buttons = null)

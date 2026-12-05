@@ -143,6 +143,59 @@ public sealed class ServerHostTests : IDisposable
         Assert.StartsWith("XAE: Active | Project: Demo | ", _host.GetStatus());
     }
 
+    // #113: a probe that ran into an XAE dialog left "Not available" for good; get_status probes again.
+    [Fact]
+    public void GetStatus_AfterAFailedProbe_ProbesAgain()
+    {
+        _host.XaeProcessCount = () => 1;
+        _host.ReprobeInterval = TimeSpan.Zero;
+        _host.ReportEnvironment(new HostEnvironmentSnapshot("Active", "Not available"));
+        int probes = 0;
+        _host.EnvironmentRefreshRequested += _ =>
+        {
+            probes++;
+            _host.ReportEnvironment(new HostEnvironmentSnapshot("Active", "Sol | PLC: A, B"));
+        };
+
+        Assert.Contains("Project: Sol | PLC: A, B", _host.GetStatus());
+        Assert.Equal(1, probes);
+        _host.GetStatus();
+        Assert.Equal(1, probes);
+    }
+
+    [Fact]
+    public void GetStatus_FailedProbe_ProbesAgainAtMostOncePerInterval()
+    {
+        _host.XaeProcessCount = () => 1;
+        _host.ReprobeInterval = TimeSpan.FromMinutes(5);
+        _host.ReportEnvironment(new HostEnvironmentSnapshot("Active", "Not available"));
+        int probes = 0;
+        _host.EnvironmentRefreshRequested += _ =>
+        {
+            probes++;
+            _host.ReportEnvironment(new HostEnvironmentSnapshot("Active", "Not available"));
+        };
+
+        _host.GetStatus();
+        _host.GetStatus();
+
+        Assert.Equal(1, probes);
+    }
+
+    [Fact]
+    public void GetStatus_FailedProbe_WithoutXae_DoesNotProbe()
+    {
+        _host.XaeProcessCount = () => 0;
+        _host.ReprobeInterval = TimeSpan.Zero;
+        _host.ReportEnvironment(new HostEnvironmentSnapshot("Active", "Not available"));
+        int probes = 0;
+        _host.EnvironmentRefreshRequested += _ => probes++;
+
+        _host.GetStatus();
+
+        Assert.Equal(0, probes);
+    }
+
     [Fact]
     public void RequestEnvironmentRefresh_RaisesTheEventWithTheReason()
     {

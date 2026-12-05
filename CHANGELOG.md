@@ -23,6 +23,11 @@ Fixes from the retest of 4.6.2 against TwinCAT 3.1.4024.22.
   to go on: answer the dialogs, then check with `twincat_get_active_project`. For a project saved for a 64-bit target
   it names `twincat_set_target` with `TwinCAT RT (x64)`, because the platform switch did not run (#110).
 - `twincat_get_status` names every PLC of the solution (`| PLC: A, B`), not only the first (#111).
+- The Safety error "Fehler beim Erstellen oder Laden des Safety Projekts …" (OK only, e.g. an alias device type the
+  installed TwinSAFE or ESI files do not know) is no longer known-destructive, so `twincat_xae_dialog_answer` can
+  close it (#112).
+- `twincat_get_status` probes again when the last probe found no project while an XAE is running (at most every
+  15 s). A probe that ran into an XAE dialog no longer leaves "Project: Not available" until the next open (#113).
 
 ## [4.6.2] - 2026-12-04
 

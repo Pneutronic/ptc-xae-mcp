@@ -1,5 +1,6 @@
 using PtcXaeMcp.WinForms.TwinCat;
 using ModelContextProtocol.Server;
+using ModelContextProtocol.Protocol;
 using System.ComponentModel;
 using System.Text.Json;
 
@@ -96,13 +97,15 @@ internal sealed partial class TwinCatMcpTools
                  "XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could " +
                  "overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. " +
                  "With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only " +
-                 "objects a task's program reaches are compiled). Needs an open solution.")]
+                 "objects a task's program reaches are compiled). " +
+                 "The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.")]
     public string RebuildSolution(
+        RequestContext<CallToolRequestParams> context,
         [Description("Build despite PLC files changed on disk outside the XAE (builds the in-memory state; result starts with [Warn]). Default false refuses.")] bool ignoreStaleFiles = false,
         [Description("Names that must exist in the compiled PLC, checked case-insensitively in its .tmc, e.g. ['MAIN.fbAxis', 'GVL_Recipe.nCount', 'ST_Recipe']: symbol paths (also members), data types, or a program/GVL name. Functions and FB types without an instance never appear. Omit to skip.")] string[]? expectSymbols = null,
         CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_rebuild_solution", new { ignoreStaleFiles, expectSymbols }, () =>
-            bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).RebuildSolution(ignoreStaleFiles, expectSymbols)), cancellationToken);
+            Mcp.ProgressHeartbeat.Run(context, "Rebuild running", () => bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).RebuildSolution(ignoreStaleFiles, expectSymbols))), cancellationToken);
 
     [McpServerTool(Name = "twincat_rebuild_plc", ReadOnly = false, Destructive = false)]
     [Description("Rebuild one PLC project (Clean, then Build). " +
@@ -112,14 +115,16 @@ internal sealed partial class TwinCatMcpTools
                  "XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could " +
                  "overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. " +
                  "With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only " +
-                 "objects a task's program reaches are compiled). Needs an open solution.")]
+                 "objects a task's program reaches are compiled). " +
+                 "The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.")]
     public string RebuildPlc(
+        RequestContext<CallToolRequestParams> context,
         [Description("PLC project name (e.g. 'PLC'). Empty = auto-detect.")] string? plcProjectName = null,
         [Description("Build despite PLC files changed on disk outside the XAE (builds the in-memory state; result starts with [Warn]). Default false refuses.")] bool ignoreStaleFiles = false,
         [Description("Names that must exist in the compiled PLC, checked case-insensitively in its .tmc, e.g. ['MAIN.fbAxis', 'GVL_Recipe.nCount', 'ST_Recipe']: symbol paths (also members), data types, or a program/GVL name. Functions and FB types without an instance never appear. Omit to skip.")] string[]? expectSymbols = null,
         CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_rebuild_plc", new { plcProjectName, ignoreStaleFiles, expectSymbols }, () =>
-            bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).RebuildPlc(plcProjectName, ignoreStaleFiles, expectSymbols)), cancellationToken);
+            Mcp.ProgressHeartbeat.Run(context, "Rebuild running", () => bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).RebuildPlc(plcProjectName, ignoreStaleFiles, expectSymbols))), cancellationToken);
 
     [McpServerTool(Name = "twincat_force_close_xae", ReadOnly = false, Destructive = true)]
     [Description("Force-close a stale or crashed XAE (TcXaeShell); its unsaved work is lost. " +

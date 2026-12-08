@@ -40,6 +40,17 @@ internal sealed partial class FakeTwinCatSession
         return $"Removed EtherCAT node '{treePath}' and saved the project.";
     }
 
+    public List<(string TreePath, string NewName)> RenamedIoNodes { get; } = new();
+    public Exception? RenameIoNodeThrows { get; set; }
+
+    public string RenameIoNode(string treePath, string newName)
+    {
+        CallLog.Add($"RenameIoNode({treePath}, {newName})");
+        if (RenameIoNodeThrows is not null) throw RenameIoNodeThrows;
+        RenamedIoNodes.Add((treePath, newName));
+        return $"Renamed '{treePath}' to '{newName}' and saved the project.";
+    }
+
     public string SetEtherCatPreviousPort(string treePath, string port)
     {
         CallLog.Add($"SetEtherCatPreviousPort({treePath}, {port})");

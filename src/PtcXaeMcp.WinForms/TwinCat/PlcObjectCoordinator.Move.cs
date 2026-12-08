@@ -36,7 +36,7 @@ internal sealed partial class PlcObjectCoordinator
     }
 
     /// <summary>The revision of the carrier and of each of its members (by path), and its folders.</summary>
-    private sealed record MoveSnapshot(IReadOnlyDictionary<string, string> Revisions, IReadOnlySet<string> Folders);
+    private sealed record MoveSnapshot(IReadOnlyDictionary<string, string> Revisions, IReadOnlySet<string> Folders, int Properties = 0);
 
     public string Move(string path, string kind, string targetFolderPath)
     {
@@ -235,16 +235,18 @@ internal sealed partial class PlcObjectCoordinator
             [carrierPath] = ReadContent(carrierPath, carrierKind, carrierEntry).Revision,
         };
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int properties = 0;
         if (carrierKind is PlcKind.Pou or PlcKind.Interface)
         {
             foreach (var m in session.ListPouElements(carrierPath))
             {
                 if (m.Kind == PlcKind.Folder) { folders.Add(m.Path); continue; }
+                if (m.ItemType is PlcItemType.Property or PlcItemType.InterfaceProperty) properties++;
                 var body = session.ReadPouMember(m.Path);
                 revisions[m.Path] = PlcRevision.Of(body.Declaration, body.Implementation);
             }
         }
-        return new MoveSnapshot(revisions, folders);
+        return new MoveSnapshot(revisions, folders, properties);
     }
 
     // Null when every element of before is in after (at map(path)) with the same revision and nothing else is.
@@ -344,7 +346,7 @@ internal sealed partial class PlcObjectCoordinator
         if (failure is not null) return Restore(plan, before, restoreFile, exportFile, failure);
 
         int members = before.Revisions.Count - 1;
-        return $"Moved {plan.Kind} '{plan.Path}' to '{plan.NewPath}' (object GUID kept, {members} member{(members == 1 ? "" : "s")}, " +
+        return $"Moved {plan.Kind} '{plan.Path}' to '{plan.NewPath}' (object and member GUIDs kept, {members} member{(members == 1 ? "" : "s")}, " +
                $"verified by read-back).{notes}\nExport of the original: {exportFile}";
     }
 
@@ -384,9 +386,35 @@ internal sealed partial class PlcObjectCoordinator
         string? idDiff = PlcOpenStructure.CompareIds(idsBefore, idsAfter!);
         if (idDiff is not null) return $"the object GUIDs changed: {idDiff}";
 
+        // #115: the PLCopen export leaves empty folders out, so the import drops them. Recreate them (parents first).
         if (lostFolders.Count > 0)
-            notes = $"\n[Warn] Folder{(lostFolders.Count == 1 ? "" : "s")} {string.Join(", ", lostFolders.Select(f => $"'{f}'"))} did not come " +
-                    "back with the import (an empty folder may be missing from the PLCopen export); recreate with twincat_plc_create (kind=FOLDER).";
+        {
+            var recreated = new List<string>();
+            var failed = new List<string>();
+            foreach (string f in lostFolders.OrderBy(f => f.Count(c => c == '^')))
+            {
+                int caret = f.LastIndexOf('^');
+                string result;
+                try
+                {
+                    result = CreateChildElement(f[..caret], f[(caret + 1)..], PlcItemType.Folder, "FOLDER", FolderParents,
+                        "a folder, the PLC project node, a POU or an INTERFACE", iecName: false, declaration: null);
+                }
+                catch (Exception ex) { result = McpErrors.EnsureError(MoveMessage(ex)); }
+                (result.StartsWith("[Error]", StringComparison.Ordinal) ? failed : recreated).Add(f);
+            }
+            if (recreated.Count > 0)
+                notes += $"\nRecreated the empty folder{(recreated.Count == 1 ? "" : "s")} {string.Join(", ", recreated.Select(f => $"'{f}'"))} " +
+                         "that the PLCopen export leaves out.";
+            if (failed.Count > 0)
+                notes += $"\n[Warn] Folder{(failed.Count == 1 ? "" : "s")} {string.Join(", ", failed.Select(f => $"'{f}'"))} did not come " +
+                         "back with the import and could not be recreated; recreate with twincat_plc_create (kind=FOLDER).";
+        }
+        // The PLCopen exchange has no accessor Ids: the import gives every Get/Set of the re-imported object a new one.
+        if (before.Properties > 0)
+            notes += $"\n[Warn] The Get/Set accessors of {before.Properties} {(before.Properties == 1 ? "PROPERTY" : "PROPERTIES")} of " +
+                     $"'{plan.NewCarrierPath}' got new Ids with the re-import (the PLCopen exchange carries no accessor Ids). Object and " +
+                     "member GUIDs and all code were verified unchanged; expect Id changes of <Get>/<Set> in version control.";
         return null;
     }
 

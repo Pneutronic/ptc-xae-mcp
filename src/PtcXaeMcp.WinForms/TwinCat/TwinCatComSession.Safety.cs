@@ -291,7 +291,7 @@ internal sealed partial class TwinCatComSession
     private string? SafetyProjectPath() =>
         ComBusyRetry.Run(() => ResolveSafetyProjectPathOrNull(GetActiveTcDte()), OpenTimeout);
 
-    private const string NoSafetyProject = "No TwinCAT Safety project (.splcproj) found in the open solution.";
+    private const string NoSafetyProject = "No TwinCAT Safety project (.splcproj) found in the open solution or nested in its .tsproj (<Safety><Project File=...>).";
 
     public string SafetyList()
     {
@@ -355,7 +355,7 @@ internal sealed partial class TwinCatComSession
         dynamic dte = GetActiveTcDte();
         string? splcprojPath = ResolveSafetyProjectPathOrNull(dte);
         if (splcprojPath is null)
-            return "No TwinCAT Safety project (.splcproj) found in the open solution.";
+            return "No TwinCAT Safety project (.splcproj) found in the open solution or nested in its .tsproj (<Safety><Project File=...>).";
 
         string dir = Path.GetDirectoryName(splcprojPath)!;
         string xml = File.ReadAllText(splcprojPath, System.Text.Encoding.UTF8);
@@ -498,6 +498,17 @@ internal sealed partial class TwinCatComSession
                 try { fullName = (string)project.FullName; } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { continue; }
                 if (fullName.EndsWith(".splcproj", StringComparison.OrdinalIgnoreCase))
                     return fullName;
+            }
+            // #120: a Safety project nested in the .tsproj (<Safety><Project File="X.xti"/>) is not a solution project.
+            for (int i = 1; i <= count; i++)
+            {
+                dynamic? project; try { project = projects.Item(i); } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { continue; }
+                if (project is null) continue;
+                string fullName;
+                try { fullName = (string)project.FullName; } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { continue; }
+                if (fullName.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase)
+                    && SafetyProjectLocator.Find(fullName) is { } nested)
+                    return nested;
             }
         }
         catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }

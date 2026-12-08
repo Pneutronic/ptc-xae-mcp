@@ -96,6 +96,20 @@ internal sealed partial class TwinCatComSession
                 }
             }
 
+            if (AdsPrimitiveArray.TryParse(plcType, out int primCount, out string primElem))
+            {
+                try
+                {
+                    return new(true, symbolPath, plcType,
+                        AdsPrimitiveArray.Decode(ReadRaw(client, symbolPath, primCount * AdsPrimitiveArray.ElementSize(primElem)), primElem, primCount),
+                        resolvedNetId, adsPort, "OK");
+                }
+                catch (Exception ex) when (ComCall.NotBusy(ex)) {
+                    return new(false, symbolPath, plcType, null, resolvedNetId, adsPort,
+                        $"[Error] Failed to read {plcType}: {ex.Message}");
+                }
+            }
+
             if (plcType == "STRING")
             {
                 try
@@ -133,7 +147,7 @@ internal sealed partial class TwinCatComSession
             if (dotNetType is null)
                 return new(false, symbolPath, plcType, null, resolvedNetId, adsPort,
                     $"[Error] Unsupported PLC type '{plcType}'. " +
-                    $"Supported: BOOL BIT BYTE WORD DWORD SINT INT DINT LINT USINT UINT UDINT ULINT REAL LREAL STRING ARRAY[..] OF STRING ENUM.");
+                    $"Supported: BOOL BIT BYTE WORD DWORD SINT INT DINT LINT USINT UINT UDINT ULINT REAL LREAL STRING ARRAY[..] OF <primitive or STRING> ENUM.");
 
             uint handle = (uint)client.CreateVariableHandle(symbolPath);
             try
@@ -338,6 +352,38 @@ internal sealed partial class TwinCatComSession
                 }
             }
 
+            if (AdsPrimitiveArray.TryParse(plcType, out int primCount, out string primElem))
+            {
+                try
+                {
+                    byte[] written = AdsPrimitiveArray.Encode(value, primElem, primCount);
+                    int total = written.Length;
+                    WriteRaw(client, symbolPath, written);
+                    byte[] back = ReadRaw(client, symbolPath, total);
+                    string? mismatch = AdsPrimitiveArray.Mismatch(written, back, primElem);
+                    if (mismatch is null)
+                    {
+                        // #121: a value the PLC assigns every cycle reads back as written until the next cycle.
+                        Thread.Sleep(WriteSettleDelay);
+                        back = ReadRaw(client, symbolPath, total);
+                        mismatch = AdsPrimitiveArray.Mismatch(written, back, primElem);
+                        if (mismatch is not null) mismatch = "after one PLC cycle " + mismatch;
+                    }
+                    object[] shown = AdsPrimitiveArray.Decode(back, primElem, primCount);
+                    if (mismatch is not null)
+                        return new(false, symbolPath, plcType, shown, resolvedNetId, adsPort,
+                            $"[Error] The array write did not land: {mismatch}" + overwrittenHint);
+                    return new(true, symbolPath, plcType, shown, resolvedNetId, adsPort, okMessage);
+                }
+                catch (InvalidOperationException ex) when (ComCall.NotBusy(ex)) {
+                    return new(false, symbolPath, plcType, null, resolvedNetId, adsPort, $"[Error] {ex.Message}");
+                }
+                catch (Exception ex) when (ComCall.NotBusy(ex)) {
+                    return new(false, symbolPath, plcType, null, resolvedNetId, adsPort,
+                        $"[Error] Failed to write {plcType}: {ex.Message}");
+                }
+            }
+
             if (plcType == "STRING")
             {
                 try
@@ -377,6 +423,13 @@ internal sealed partial class TwinCatComSession
                     client.WriteAny(enumHandle, enumConverted);
                     object enumBack = client.ReadAny(enumHandle, enumDotNetType);
                     string? enumMismatch = AdsReadBack.PrimitiveMismatch(enumConverted, enumBack);
+                    if (enumMismatch is null)
+                    {
+                        Thread.Sleep(WriteSettleDelay);
+                        enumBack = client.ReadAny(enumHandle, enumDotNetType);
+                        enumMismatch = AdsReadBack.PrimitiveMismatch(enumConverted, enumBack);
+                        if (enumMismatch is not null) enumMismatch = "after one PLC cycle " + enumMismatch;
+                    }
                     if (enumMismatch is not null)
                         return new(false, symbolPath, plcType, ToEnumJsonValue(enumBack, enumType), resolvedNetId, adsPort,
                             $"[Error] The write did not land: {enumMismatch}" + overwrittenHint);
@@ -408,6 +461,14 @@ internal sealed partial class TwinCatComSession
                 // D-3 (issue #152): WriteAny returning is not proof - read the symbol back.
                 object back = client.ReadAny(handle, dotNetType);
                 string? mismatch = AdsReadBack.PrimitiveMismatch(converted, back);
+                if (mismatch is null)
+                {
+                    // #121: the read-back above runs before the next PLC cycle; read again after a settle delay.
+                    Thread.Sleep(WriteSettleDelay);
+                    back = client.ReadAny(handle, dotNetType);
+                    mismatch = AdsReadBack.PrimitiveMismatch(converted, back);
+                    if (mismatch is not null) mismatch = "after one PLC cycle " + mismatch;
+                }
                 if (mismatch is not null)
                     return new(false, symbolPath, plcType, ConvertToJson(back, plcType), resolvedNetId, adsPort,
                         $"[Error] The write did not land: {mismatch}" + overwrittenHint);
@@ -482,6 +543,11 @@ internal sealed partial class TwinCatComSession
                 return new(read.Symbol, "STRING", DecodePlcString(raw, 0, length + 1), true, "OK");
             }
             string plcType = NormalizeTypeName(read.PlcType);
+            if (AdsPrimitiveArray.TryParse(plcType, out int primCount, out string primElem))
+            {
+                byte[] rawArr = (byte[])client.ReadAny(handle, typeof(byte[]), new[] { primCount * AdsPrimitiveArray.ElementSize(primElem) });
+                return new(read.Symbol, plcType, AdsPrimitiveArray.Decode(rawArr, primElem, primCount), true, "OK");
+            }
             Type? dotNetType = MapPlcType(plcType);
             if (dotNetType is null)
                 return new(read.Symbol, plcType, null, false, $"[Error] Unsupported PLC type '{plcType}'.");
@@ -515,6 +581,20 @@ internal sealed partial class TwinCatComSession
             catch (Exception ex) when (ComCall.NotBusy(ex))
             {
                 return new(symbolPath, plcType, null, false, $"[Error] Failed to read STRING array: {ex.Message}");
+            }
+        }
+
+        if (AdsPrimitiveArray.TryParse(plcType, out int primCount, out string primElem))
+        {
+            try
+            {
+                return new(symbolPath, plcType,
+                    AdsPrimitiveArray.Decode(ReadRaw(client, symbolPath, primCount * AdsPrimitiveArray.ElementSize(primElem)), primElem, primCount),
+                    true, "OK");
+            }
+            catch (Exception ex) when (ComCall.NotBusy(ex))
+            {
+                return new(symbolPath, plcType, null, false, $"[Error] Failed to read {plcType}: {ex.Message}");
             }
         }
 
@@ -867,6 +947,20 @@ internal sealed partial class TwinCatComSession
         }
     }
 
+    // #121: pause between the immediate read-back and the second one, so a value the PLC program reassigns in its next
+    // cycle is caught (a PLC task cycle is typically 1-20 ms).
+    internal static readonly TimeSpan WriteSettleDelay = TimeSpan.FromMilliseconds(250);
+
+    private static void WriteRaw(AdsClient client, string symbolPath, byte[] raw)
+    {
+        uint handle = (uint)client.CreateVariableHandle(symbolPath);
+        try { client.WriteAny(handle, raw); }
+        finally
+        {
+            try { client.DeleteVariableHandle(handle); } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
+        }
+    }
+
     private const string InputOverwrittenHint =
         " (the ADS write returned without error; the symbol is input-mapped (AT %I*), so a linked input on active I/O " +
         "is overwritten every I/O cycle - write it in simulation, unlinked, or with the device disabled)";
@@ -947,8 +1041,8 @@ internal sealed partial class TwinCatComSession
         "BOOL" or "BIT" => typeof(bool),
         "BYTE" or "USINT" => typeof(byte),
         "WORD" or "UINT" => typeof(ushort),
-        "DWORD" or "UDINT" => typeof(uint),
-        "LWORD" or "ULINT" => typeof(ulong),
+        "DWORD" or "UDINT" or "TIME" or "TOD" or "TIME_OF_DAY" or "DATE" or "DT" or "DATE_AND_TIME" => typeof(uint),
+        "LWORD" or "ULINT" or "LTIME" => typeof(ulong),
         "SINT" => typeof(sbyte),
         "INT" => typeof(short),
         "DINT" => typeof(int),

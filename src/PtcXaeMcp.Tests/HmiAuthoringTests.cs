@@ -257,6 +257,30 @@ public sealed class HmiAuthoringTests : IDisposable
         Assert.Contains(caseOnly.Findings, x => x.Message.Contains("case-sensitive", StringComparison.Ordinal));
     }
 
+    // #122: a mapped PLC symbol is addressed with its domain; without a mapping the live view shows E_SCHEMA_UNKNOWN_DEFINITION.
+    [Fact]
+    public void Check_DomainPrefixedSymbol_IsCheckedAgainstTheMappings()
+    {
+        var files = SampleFiles();
+        files["Contents/D.content"] = "<div id=\"D\" data-tchmi-type=\"T\" data-tchmi-x=\"%s%ADS.PLC1.MAIN.bStart%/s%\" " +
+                                      "data-tchmi-y=\"%s%ADS.Config%/s%\" data-tchmi-z=\"%s%TcHmiSrv.Config.X.Y%/s%\"></div>";
+        var snap = Snap(files);
+        var index = HmiComponents.Build(snap);
+
+        var unmapped = HmiBindingCheck.Check(snap, index, Sources("PLC1.MAIN.nSpeed"));
+        var f = Assert.Single(unmapped.Findings, x => x.Reference == "ADS.PLC1.MAIN.bStart");
+        Assert.Equal("warning", f.Severity);
+        Assert.Contains("not among the mapped symbols", f.Message, StringComparison.Ordinal);
+        Assert.Contains(unmapped.Findings, x => x is { Reference: "ADS.Config", Severity: "info" });
+        Assert.Contains(unmapped.Findings, x => x is { Reference: "TcHmiSrv.Config.X.Y", Severity: "info" });
+
+        var mapped = HmiBindingCheck.Check(snap, index, Sources("PLC1.MAIN.nSpeed", "ADS.PLC1.MAIN.bStart"));
+        Assert.DoesNotContain(mapped.Findings, x => x.Reference == "ADS.PLC1.MAIN.bStart");
+
+        var caseOnly = HmiBindingCheck.Check(snap, index, Sources("ADS.PLC1.MAIN.BSTART"));
+        Assert.Contains(caseOnly.Findings, x => x.Reference == "ADS.PLC1.MAIN.bStart" && x.Message.Contains("case-sensitive", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Check_UnknownServer_DomainSymbolsAndFrameworkFunctions_AreNotErrors()
     {

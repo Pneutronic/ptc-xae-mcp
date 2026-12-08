@@ -9,7 +9,8 @@ internal sealed record EtherCatScanBox(int Position, string Name, long? VendorId
 internal sealed record EtherCatScanData(
     string MasterTreePath,
     IReadOnlyList<EtherCatScanBox> Configured,
-    IReadOnlyList<EtherCatScanBox> Scanned);
+    IReadOnlyList<EtherCatScanBox> Scanned,
+    string? LeftoverNote = null);
 
 internal sealed record EtherCatScanDifference(
     int Position, string Kind, EtherCatScanBox? Configured, EtherCatScanBox? Scanned);
@@ -86,13 +87,13 @@ internal static class EtherCatScanComparer
 internal static class EtherCatScanChain
 {
     /// <summary>
-    /// End caps and other passive boxes have no identity and are never found by a scan, so they are left out on
-    /// both sides.
+    /// End caps and the E-bus coupler of a CX (EK1200-5xxx) have no fixed address in the project but the scan
+    /// reports the coupler with one, so a passive box is recognised by its name on both sides (#118).
     /// </summary>
     internal static List<EtherCatScanBox> From(IEnumerable<EtherCatProjectedSlave> slaves)
     {
         var result = new List<EtherCatScanBox>();
-        foreach (var s in slaves.Where(x => !x.Passive))
+        foreach (var s in slaves.Where(x => !x.Passive && !EtherCatProjection.LooksPassive(x.Name)))
             result.Add(new EtherCatScanBox(result.Count + 1, s.Name, s.VendorId, s.ProductCode, s.RevisionNo));
         return result;
     }
@@ -137,4 +138,29 @@ internal static class EtherCatScanXml
                 new XElement("ScanBoxes", "true"))).ToString(SaveOptions.DisableFormatting);
 
     internal static string TemporaryDeviceName() => "PtcScanTmp_" + Guid.NewGuid().ToString("N")[..8];
+}
+
+/// <summary>Removes what the XAE wrote to disk for the temporary scan device (<c>_Config/IO/PtcScanTmp_*</c>).</summary>
+internal static class EtherCatScanLeftovers
+{
+    /// <summary>Null when nothing was left or it was removed; otherwise the text that names what stays.</summary>
+    internal static string? Delete(string? projectDir, string tempName)
+    {
+        if (string.IsNullOrEmpty(projectDir) || !tempName.StartsWith("PtcScanTmp_", StringComparison.Ordinal)) return null;
+        string io = Path.Combine(projectDir, "_Config", "IO");
+        if (!Directory.Exists(io)) return null;
+        var stuck = new List<string>();
+        foreach (string entry in Directory.EnumerateFileSystemEntries(io, tempName + "*"))
+        {
+            try
+            {
+                if (Directory.Exists(entry)) Directory.Delete(entry, true); else File.Delete(entry);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                stuck.Add($"{entry} ({ex.Message})");
+            }
+        }
+        return stuck.Count == 0 ? null : "Left on disk, delete by hand: " + string.Join("; ", stuck) + ".";
+    }
 }

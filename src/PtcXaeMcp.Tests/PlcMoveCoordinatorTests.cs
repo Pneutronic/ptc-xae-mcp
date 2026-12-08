@@ -212,8 +212,10 @@ public sealed class PlcMoveCoordinatorTests : IDisposable
 
         string result = Coord(t).Move(Fb, "pou", Target);
 
-        result.Should().StartWith($"Moved POU '{Fb}' to '{Target}^FB_X' (object GUID kept, 4 members, verified by read-back).");
-        result.Should().NotContain("[Warn]");
+        result.Should().StartWith($"Moved POU '{Fb}' to '{Target}^FB_X' (object and member GUIDs kept, 4 members, verified by read-back).");
+        // #115: the fixture POU has one PROPERTY: its Get/Set Ids are new after a re-import, and the result says so.
+        result.Should().Contain("[Warn] The Get/Set accessors of 1 PROPERTY").And.Contain("carries no accessor Ids");
+        result.Should().NotContain("did not come back");
         var log = t.Fake.CallLog;
         int logout = log.FindIndex(c => c.StartsWith("LogoutPlc", StringComparison.Ordinal));
         int export = log.IndexOf($"PlcOpenExportFrom({Root}, POUs.FB_X)");
@@ -244,7 +246,7 @@ public sealed class PlcMoveCoordinatorTests : IDisposable
 
         string result = Coord(t).Move(Reset, "MEMBER", methods);
 
-        result.Should().StartWith($"Moved MEMBER '{Reset}' to '{methods}^Reset' (object GUID kept, 4 members, verified by read-back).");
+        result.Should().StartWith($"Moved MEMBER '{Reset}' to '{methods}^Reset' (object and member GUIDs kept, 4 members, verified by read-back).");
         t.Fake.CallLog.Should().Contain($"DeletePlcObject({Fb})", "a member cannot be exported alone: its POU is moved as a whole");
         string imported = t.Fake.PlcOpenImportedXml.Should().ContainSingle().Subject;
         imported.Should().Contain("<Folder Name=\"POUs\"><Object Name=\"FB_X\"", "the POU stays in its own folder");
@@ -252,7 +254,7 @@ public sealed class PlcMoveCoordinatorTests : IDisposable
     }
 
     [Fact]
-    public void Move_LostEmptyFolder_IsAWarning()
+    public void Move_LostEmptyFolder_IsRecreated()
     {
         var t = new Tree();
         t.Node(Fb + "^Empty", PlcItemType.Folder);
@@ -267,7 +269,29 @@ public sealed class PlcMoveCoordinatorTests : IDisposable
 
         string result = Coord(t).Move(Fb, "POU", Target);
 
-        result.Should().StartWith("Moved POU").And.Contain($"[Warn] Folder '{Target}^FB_X^Empty' did not come back");
+        result.Should().StartWith("Moved POU").And.Contain($"Recreated the empty folder '{Target}^FB_X^Empty'");
+        result.Should().NotContain("did not come back");
+        t.Fake.CallLog.Should().Contain(c => c.StartsWith($"CreatePlcChild(parent={Target}^FB_X, name=Empty", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Move_LostEmptyFolder_ThatCannotBeRecreated_IsAWarning()
+    {
+        var t = new Tree();
+        t.Node(Fb + "^Empty", PlcItemType.Folder);
+        t.Publish();
+        t.Fake.MissingPlcPaths.Add(Target + "^FB_X");
+        t.Fake.OnPlcOpenImportInto = _ =>
+        {
+            t.Nodes.Remove(Fb + "^Empty");
+            t.Fake.MissingPlcPaths.Add(Fb + "^Empty");
+            t.MoveNodes(Fb, Target + "^FB_X");
+            t.Fake.CreatePlcChildThrows = new InvalidOperationException("boom");
+        };
+
+        string result = Coord(t).Move(Fb, "POU", Target);
+
+        result.Should().StartWith("Moved POU").And.Contain($"[Warn] Folder '{Target}^FB_X^Empty' did not come back").And.Contain("could not be recreated");
     }
 
     // ---- failures ----------------------------------------------------------------

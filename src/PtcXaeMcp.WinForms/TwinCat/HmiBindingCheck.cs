@@ -160,7 +160,25 @@ internal static class HmiBindingCheck
         int dot = name.IndexOf('.');
         if (dot > 0 && sources.ServerDomains.Contains(name[..dot]))
         {
-            add(b.Line, "info", "s", name, $"symbol of the server domain '{name[..dot]}' — not checked");
+            // #122: a mapped PLC symbol is listed with its domain ('ADS.PLC1.GVL_HMI.bStart'), so a domain-prefixed name is
+            // looked up too. Only a name that is not mapped and looks like a symbol path (domain + at least two more segments,
+            // not the TcHmiSrv system domain) is reported: 'ADS.Config' style domain symbols are not mapped and stay unchecked.
+            string domain = name[..dot];
+            if (sources.ServerSymbols is { } mapped
+                && !mapped.Contains(name)
+                && !domain.Equals("TcHmiSrv", StringComparison.Ordinal)
+                && name.Count(c => c == '.') >= 2)
+            {
+                string? caseHit = mapped.FirstOrDefault(s => s.Equals(name, StringComparison.OrdinalIgnoreCase));
+                add(b.Line, "warning", "s", name, caseHit is not null
+                    ? $"server symbol '{name}' is mapped as '{caseHit}' — symbol names are case-sensitive"
+                    : $"server symbol '{name}' is not among the mapped symbols (twincat_hmi_map_symbol; without a mapping the live view shows " +
+                      "E_SCHEMA_UNKNOWN_DEFINITION). The list is cached: a mapping made after the project was loaded is not seen" +
+                      Near(name, mapped));
+                return;
+            }
+            if (sources.ServerSymbols is not null && sources.ServerSymbols.Contains(name)) return;
+            add(b.Line, "info", "s", name, $"symbol of the server domain '{domain}' — not checked");
             return;
         }
         if (sources.ServerSymbols is null)

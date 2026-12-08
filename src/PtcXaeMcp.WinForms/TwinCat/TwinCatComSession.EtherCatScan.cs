@@ -73,14 +73,35 @@ internal sealed partial class TwinCatComSession
             cleanupError = RemoveTemporaryScanDevice(sysMan, tiid, tempName, tempPath);
         }
 
+        string? leftover = EtherCatScanLeftovers.Delete(ActiveTsprojDirOrNull(dte), tempName);
+
         if (cleanupError is not null)
             throw new InvalidOperationException(failure is null
                 ? cleanupError
                 : $"{failure.Message} In addition: {cleanupError}", failure);
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
 
-        return new EtherCatScanData(masterTreePath, configured, scanned!);
+        return new EtherCatScanData(masterTreePath, configured, scanned!, leftover);
     }, OpenTimeout);
+
+    // The folder of the open .tsproj (where _Config/IO lives), or null when it cannot be read.
+    private static string? ActiveTsprojDirOrNull(dynamic dte)
+    {
+        try
+        {
+            dynamic projects = dte.Solution.Projects;
+            int count = (int)projects.Count;
+            for (int i = 1; i <= count; i++)
+            {
+                dynamic? project; try { project = projects.Item(i); } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { continue; }
+                if (project is null) continue;
+                string fullName; try { fullName = (string)project.FullName; } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { continue; }
+                if (fullName.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase)) return Path.GetDirectoryName(fullName);
+            }
+        }
+        catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
+        return null;
+    }
 
     // Deletes the temporary device and checks it is gone. Null when it is gone; otherwise the text that names it.
     private static string? RemoveTemporaryScanDevice(object sysMan, dynamic tiid, string name, string path)

@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-249 tools, generated from the source attributes — one section per
+250 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -19,7 +19,7 @@
 - [Diagnostics](#diagnostics) (9)
 - [Doctor](#doctor) (1)
 - [EditorNavigation](#editornavigation) (2)
-- [EtherCat](#ethercat) (7)
+- [EtherCat](#ethercat) (8)
 - [EventClasses](#eventclasses) (4)
 - [EventLogger](#eventlogger) (2)
 - [Fieldbus](#fieldbus) (3)
@@ -496,6 +496,15 @@ Delete an EtherCAT box/terminal by tree path and save the project. Needs an open
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `treePath` | `string` |  | Tree path of the box, e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)^Term 4 (EL2004)'. From twincat_get_fieldbus_topology. |
+
+### `twincat_rename_io_node`
+
+Rename an I/O tree node below TIID and save the project. Works on an EtherCAT device, box or terminal. Verifies by fresh lookups that the new path resolves and the old one is gone, and refuses a name a sibling already has. Links and mappings are kept (the XAE stores them by object); the result says so. Needs an open solution. The root 'TIID' and top-level nodes without a parent are rejected. Only the name changes, never the node's configuration.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `treePath` | `string` |  | Tree path of the node, e.g. 'TIID^Device 1 (EtherCAT)^Box 70 (CPX-FB37)'. From twincat_get_fieldbus_topology. |
+| `newName` | `string` |  | The new name of the node, e.g. 'A3.2 (CPX-FB37)'. Not the whole path; must not contain '^'. |
 
 ### `twincat_reload_device_descriptions`
 

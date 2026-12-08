@@ -49,6 +49,7 @@ public partial class McpServerTests
         Assert.Contains("twincat_hmi_remove_internal_symbol", names);
         Assert.Contains("twincat_hmi_map_offline_symbol", names);
         Assert.Contains("twincat_remove_ethercat_box", names);
+        Assert.Contains("twincat_rename_io_node", names);
         Assert.Contains("twincat_set_previous_port", names);
         Assert.Contains("twincat_get_iolink_config", names);
         Assert.Contains("twincat_import_iodd", names);

@@ -91,6 +91,24 @@ internal sealed class EtherCatEditCoordinator(ITwinCatSession session)
         catch (InvalidOperationException ex) { return $"[Error] {ex.Message}"; }
     }
 
+    public string RenameNode(string treePath, string newName)
+    {
+        string? pathErr = ValidateMutablePath(treePath, nameof(treePath));
+        if (pathErr is not null) return pathErr;
+        if (string.IsNullOrWhiteSpace(newName)) return "[Error] newName is required.";
+        string name = newName.Trim();
+        if (name.Contains('^')) return "[Error] newName must not contain '^' (the tree path separator).";
+        if (name.Any(char.IsControl)) return "[Error] newName must not contain control characters.";
+        if (treePath.Trim().EndsWith("^" + name, StringComparison.Ordinal))
+            return $"[Error] '{treePath}' already has the name '{name}'.";
+
+        string? guard = SessionGuards.RequireOpenSolution(session);
+        if (guard is not null) return guard;
+
+        try { return session.RenameIoNode(treePath.Trim(), name); }
+        catch (InvalidOperationException ex) { return $"[Error] {ex.Message}"; }
+    }
+
     public string SetPreviousPort(string treePath, string port)
     {
         string? pathErr = ValidateMutablePath(treePath, nameof(treePath));

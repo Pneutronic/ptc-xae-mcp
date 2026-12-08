@@ -199,6 +199,11 @@ internal interface ITwinCatSession : IDisposable
     string AddEtherCatBox(string parentPath, EtherCatBoxSpec box, string? beforeSibling);
     /// <summary>Delete an EtherCAT box node by tree path and save.</summary>
     string RemoveEtherCatBox(string treePath);
+    /// <summary>
+    /// Renames the I/O tree node at <paramref name="treePath"/> (a device, box or terminal below TIID) to <paramref name="newName"/>,
+    /// verifies the new path resolves and the old one is gone, and saves. Returns the new path and what stays valid.
+    /// </summary>
+    string RenameIoNode(string treePath, string newName);
     /// <summary>Set/override a box's upstream PreviousPort (A/B/C/D) and save.</summary>
     string SetEtherCatPreviousPort(string treePath, string port);
 

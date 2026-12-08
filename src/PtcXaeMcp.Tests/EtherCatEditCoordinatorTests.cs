@@ -259,6 +259,53 @@ public class EtherCatEditCoordinatorTests
         Assert.Contains("Delete failed", result);
     }
 
+    // ---- RenameNode --------------------------------------------------------
+
+    private const string Box70 = "TIID^Device 1 (EtherCAT)^Box 70 (CPX-FB37)";
+
+    [Theory]
+    [InlineData("", "A3.2", "treePath is required")]
+    [InlineData("TIID", "A3.2", "not the root")]
+    [InlineData(Box70, "", "newName is required")]
+    [InlineData(Box70, "A^B", "'^'")]
+    [InlineData(Box70, "A	B", "control")]
+    [InlineData(Box70, "Box 70 (CPX-FB37)", "already has the name")]
+    public void RenameNode_BadArguments_AreRefusedBeforeTheXae(string path, string name, string reason)
+    {
+        var fake = Live();
+        var result = new EtherCatEditCoordinator(fake).RenameNode(path, name);
+        Assert.StartsWith("[Error]", result);
+        Assert.Contains(reason, result);
+        Assert.Empty(fake.RenamedIoNodes);
+    }
+
+    [Fact]
+    public void RenameNode_NotConnected_ReturnsError()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = false };
+        Assert.StartsWith("[Error]", new EtherCatEditCoordinator(fake).RenameNode(Box70, "A3.2 (CPX-FB37)"));
+        Assert.Empty(fake.RenamedIoNodes);
+    }
+
+    [Fact]
+    public void RenameNode_HappyPath_PassesTheTrimmedName()
+    {
+        var fake = Live();
+        var result = new EtherCatEditCoordinator(fake).RenameNode(Box70, "  A3.2 (CPX-FB37) ");
+        Assert.False(result.StartsWith("[Error]", StringComparison.Ordinal), result);
+        Assert.Equal((Box70, "A3.2 (CPX-FB37)"), Assert.Single(fake.RenamedIoNodes));
+    }
+
+    [Fact]
+    public void RenameNode_SessionThrows_ReturnsError()
+    {
+        var fake = Live();
+        fake.RenameIoNodeThrows = new InvalidOperationException("already exists");
+        var result = new EtherCatEditCoordinator(fake).RenameNode(Box70, "Other");
+        Assert.StartsWith("[Error]", result);
+        Assert.Contains("already exists", result);
+    }
+
     // ---- SetPreviousPort ---------------------------------------------------
 
     [Theory]

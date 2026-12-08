@@ -111,6 +111,40 @@ internal sealed partial class TwinCatComSession
         return $"Removed EtherCAT node '{treePath}' and saved the project (read-back: the path no longer resolves).";
     }, OpenTimeout);
 
+    public string RenameIoNode(string treePath, string newName) => ComBusyRetry.Run(() =>
+    {
+        if (string.IsNullOrWhiteSpace(treePath)) throw new InvalidOperationException("treePath is required.");
+        if (string.IsNullOrWhiteSpace(newName)) throw new InvalidOperationException("newName is required.");
+
+        dynamic dte = GetActiveTcDte();
+        object sysMan = RequireSystemManager(dte);
+        dynamic? node = LookupTreeItemWithFallback(sysMan, treePath)
+            ?? throw new InvalidOperationException($"Tree path not found: {treePath}");
+
+        int caret = treePath.LastIndexOf('^');
+        if (caret <= 0)
+            throw new InvalidOperationException($"'{treePath}' has no parent — refusing to rename a top-level node.");
+        string parentPath = treePath[..caret];
+        string newPath = parentPath + "^" + newName;
+
+        if (AfterMutation(() => LookupTreeItemWithFallback(sysMan, newPath) is not null))
+            throw new InvalidOperationException($"'{newPath}' already exists: a sibling already has the name '{newName}'.");
+
+        // Setting the name twice is harmless, so a busy XAE is retried locally (a replay would look up the OLD path).
+        AfterMutation<object?>(() => { node.Name = newName; return null; });
+
+        // Read-back by fresh lookups: the new path resolves, the old one is gone.
+        bool newResolves = AfterMutation(() => LookupTreeItemWithFallback(sysMan, newPath) is not null);
+        bool oldGone = treePath == newPath || AfterMutation(() => LookupTreeItemWithFallback(sysMan, treePath) is null);
+        if (!newResolves || !oldGone)
+            throw new InvalidOperationException(
+                $"Rename of '{treePath}' to '{newName}' did not land: new path resolves = {newResolves}, old path gone = {oldGone}. Nothing was saved.");
+        SaveAllAfterMutation(dte);
+        return $"Renamed '{treePath}' to '{newPath}' and saved the project (read-back: the new path resolves, the old one is gone). " +
+               "Links and mappings of the node and below it are kept (the XAE stores them by object, not by name); " +
+               "paths that contain the old name, in your own notes or scripts, are no longer valid.";
+    }, OpenTimeout);
+
     public string SetEtherCatPreviousPort(string treePath, string port) => ComBusyRetry.Run(() =>
     {
         if (string.IsNullOrWhiteSpace(treePath))

@@ -10,6 +10,7 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+- New tool `twincat_rename_io_node`: renames an I/O tree node below TIID (EtherCAT device, box or terminal), verifies the new path resolves and the old one is gone, and saves (#116).
 - New read-only tool `twincat_read_coe_object`: reads a CoE object of an EtherCAT slave live over ADS, sub-index by sub-index, with sizes and types from the ESI (for example the TwinSAFE logic terminal state and diagnosis objects 0xF188 to 0xF193) (#117).
 - `twincat_ethercat_scan_compare` no longer reports the E-bus coupler of a CX (EK1200-5xxx) as an extra box, and removes the `_Config/IO/PtcScanTmp_*` folder the XAE leaves behind for the temporary scan device (#118).
 - `twincat_safety_*` find a Safety project that is nested in the .tsproj (`<Safety><Project File="X.xti"/>`), not only a top-level `.splcproj` of the solution (#120).

@@ -57,6 +57,7 @@ public class MutatingCallGuardTests
     [InlineData("twincat_write_init_symbol")]
     [InlineData("twincat_set_type_file_generation")]
     [InlineData("twincat_remove_ethercat_box")]
+    [InlineData("twincat_rename_io_node")]
     [InlineData("twincat_set_target")]
     [InlineData("twincat_force_close_xae")]
     [InlineData("twincat_hmi_server_control")]

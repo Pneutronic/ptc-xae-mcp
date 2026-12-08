@@ -10,6 +10,10 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+- `twincat_read_ads_variable`, `twincat_read_ads_variables_batch` and `twincat_write_ads_variable` handle one-dimensional arrays of primitive types (BOOL, BYTE..LWORD, SINT..LINT, REAL, LREAL, TIME, TOD, DATE, DT, LTIME) as JSON arrays (#119).
+- `twincat_write_ads_variable` reads the value back a second time after 250 ms and reports a value the PLC overwrites in its next cycle as not landed (#121).
+- The build, rebuild and check-all-objects tools send a progress notification every 15 s so a client with a fixed idle timeout keeps waiting; the first build of a new PLC project on TwinCAT 3.1.4024 can take over 5 minutes (#99).
+
 ## [4.6.3] - 2026-12-06
 
 Fixes #94 and #109–#113 from the retest of 4.6.2 against TwinCAT 3.1.4024.22.

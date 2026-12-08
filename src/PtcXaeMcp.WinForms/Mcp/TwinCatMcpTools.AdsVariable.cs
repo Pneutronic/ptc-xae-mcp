@@ -59,14 +59,15 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_write_ads_variable", ReadOnly = false, Destructive = true)]
     [Description("Write a value to a live PLC symbol via ADS on a running PLC or UMR. " +
-                 "Takes effect in the running process immediately and is read back. Input-mapped symbols (AT %I*) are written " +
+                 "Takes effect in the running process immediately and is read back twice: at once and again after 250 ms, so a value the PLC program reassigns every cycle is reported as not landed instead of as written. Input-mapped symbols (AT %I*) are written " +
                  "too: the value holds in simulation, when the input is unlinked or its device/terminal is disabled; a linked " +
                  "input on active I/O is overwritten by the next I/O cycle (the result then carries a note). " +
                  "Returns JSON { success, symbol, plcType, writtenValue, amsNetId, adsPort, note? } or [Error].")]
     public string WriteAdsVariable(
         [Description("Fully-qualified PLC symbol path, e.g. 'MAIN.bEnable'.")] string symbolPath,
         [Description("Value as text, e.g. 'true', '42', '3.14', 'Hello'. BOOL accepts only true/false/1/0; " +
-                     "an ENUM takes a member name ('E_STATE_RUNNING') or a number.")] string value,
+                     "an ENUM takes a member name ('E_STATE_RUNNING') or a number; a one-dimensional ARRAY of a primitive type takes a JSON array with every element, e.g. '[true,false,true]'. " +
+                     "There is no force tool: forcing is done in the XAE by a person.")] string value,
         [Description("AMS NetId of the target. Omit for the local runtime.")] string? amsNetId = null,
         [Description("ADS port of the PLC runtime. Default 851.")] int? adsPort = null,
         CancellationToken cancellationToken = default)

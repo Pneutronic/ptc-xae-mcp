@@ -224,7 +224,8 @@ internal sealed partial class TwinCatMcpTools
                  "it with twincat_plc_create kind=FOLDER). Works by PLCopen export, delete and re-import (for a MEMBER: of its whole " +
                  "POU/INTERFACE); the XAE is not brought to the front. Refused before the logout, nothing changed: wrong kind, missing, " +
                  "non-folder or current target, name already in the target, member target outside its POU, Get/Set accessor. Logs the XAE " +
-                 "out first (refused if that fails). Verified afterwards (new path resolves, old one gone, text and GUIDs unchanged); a " +
+                 "out first (refused if that fails). Verified afterwards (new path resolves, old one gone, text and object/member GUIDs unchanged); empty folders " +
+                 "of the re-imported POU are recreated; the Get/Set accessors of PROPERTYs get new Ids with the import (the result says so); a " +
                  "failure after the delete re-imports the original and says what happened. Exports are kept under " +
                  "%LOCALAPPDATA%\\ptc-xae-mcp\\move. Not saved — call twincat_save_project afterwards.")]
     public string PlcMove(

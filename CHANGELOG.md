@@ -10,6 +10,7 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+- `twincat_plc_check_all_objects` goes ahead when the XAE rejects the Error List clear (seen right after `twincat_open_project` on 3.1.4024) and the list can still be read: the entries from before are left out of the result and the result says so (#93).
 - `twincat_hmi_check_bindings` checks domain-prefixed server symbols (`ADS.PLC1.MAIN.bStart`) against the mapped symbols; an unmapped one is a warning (the live view would show E_SCHEMA_UNKNOWN_DEFINITION). Before, every reference that started with a server domain was skipped (#122).
 - `twincat_plc_move` recreates the empty folders of a re-imported POU (the PLCopen export leaves them out) and says that the Get/Set accessors of its PROPERTYs get new Ids with the import; the result no longer claims that all GUIDs are unchanged (#115).
 - New tool `twincat_rename_io_node`: renames an I/O tree node below TIID (EtherCAT device, box or terminal), verifies the new path resolves and the old one is gone, and saves (#116).

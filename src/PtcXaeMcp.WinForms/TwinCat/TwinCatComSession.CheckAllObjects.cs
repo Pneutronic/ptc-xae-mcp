@@ -30,11 +30,21 @@ internal sealed partial class TwinCatComSession
 
         // Some rows survive the clear (live: an HMI server warning that comes straight back). They are not this
         // check's; they are noted here and left out of the result. A compiler error never survives a clear.
+        // #93: right after opening a project on 4024 the clear command can be rejected ("Unexpected HRESULT"). The check
+        // then goes ahead when the list can still be read: whatever it holds is noted and left out of the result.
         ErrorListClearResult cleared = ClearErrorList();
-        if (!cleared.Success && cleared.RemainingCount < 0)
-            throw new InvalidOperationException(
-                $"the Error List could not be cleared first, so its entries would not be this check's: {cleared.Message}");
-        List<ErrorListEntry> leftOver = ComBusyRetry.Run(() => ReadErrorListEntries((DTE2)dteObj), ErrorReadTimeout);
+        List<ErrorListEntry> leftOver;
+        string? clearNote = null;
+        try { leftOver = ComBusyRetry.Run(() => ReadErrorListEntries((DTE2)dteObj), ErrorReadTimeout); }
+        catch (Exception ex) when (ComCall.NotBusy(ex))
+        {
+            throw new InvalidOperationException(cleared.Success
+                ? $"the Error List cannot be read: {ex.Message}"
+                : $"the Error List could not be cleared first ({cleared.Message}) and cannot be read either ({ex.Message}), so its entries would not be this check's.");
+        }
+        if (!cleared.Success)
+            clearNote = $" [Note] The Error List could not be cleared first ({cleared.Message}); its {leftOver.Count} entr{(leftOver.Count == 1 ? "y" : "ies")} " +
+                        "from before the check are not part of this result.";
 
         Dictionary<string, OutputPaneDelta.PaneMark> priorPanes =
             ComBusyRetry.Run<Dictionary<string, OutputPaneDelta.PaneMark>>(() => MeasureOutputPanes(dteObj), OpenTimeout);
@@ -96,7 +106,7 @@ internal sealed partial class TwinCatComSession
             string? summary = BuildTruth.ExtractCompilerSummary(output);
             string? failure = CheckAllObjectsVerdict.FailureReason(errors, summary, finished, CheckAllObjectsTimeout, reported);
             string log = CollectBuildLog(dteObj, panes, output);
-            return new BuildResult(failure is null, failure is null ? 0 : 1, errors, log, summary, Artifact: null, failure, note);
+            return new BuildResult(failure is null, failure is null ? 0 : 1, errors, log, summary, Artifact: null, failure, note + clearNote);
         }, ErrorReadTimeout);
     }
 

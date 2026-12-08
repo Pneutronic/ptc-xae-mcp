@@ -10,6 +10,7 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+- `twincat_hmi_check_bindings` checks domain-prefixed server symbols (`ADS.PLC1.MAIN.bStart`) against the mapped symbols; an unmapped one is a warning (the live view would show E_SCHEMA_UNKNOWN_DEFINITION). Before, every reference that started with a server domain was skipped (#122).
 - `twincat_plc_move` recreates the empty folders of a re-imported POU (the PLCopen export leaves them out) and says that the Get/Set accessors of its PROPERTYs get new Ids with the import; the result no longer claims that all GUIDs are unchanged (#115).
 - New tool `twincat_rename_io_node`: renames an I/O tree node below TIID (EtherCAT device, box or terminal), verifies the new path resolves and the old one is gone, and saves (#116).
 - New read-only tool `twincat_read_coe_object`: reads a CoE object of an EtherCAT slave live over ADS, sub-index by sub-index, with sizes and types from the ESI (for example the TwinSAFE logic terminal state and diagnosis objects 0xF188 to 0xF193) (#117).

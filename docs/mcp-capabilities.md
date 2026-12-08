@@ -719,7 +719,7 @@ List the pages, user controls, functions and languages of an HMI project. Read f
 
 ### `twincat_hmi_check_bindings`
 
-Check that every binding and reference in HMI pages resolves. Saved files: %s% server symbols against the mapped symbols, %i% internal symbols, %pp% user-control parameters, %ctrl% control ids, %f%/trigger functions, %l% texts in every language, user-control hosts (target exists, required parameters), region targets, duplicate ids. Findings with file, line, severity (error/warning/info) and a 'did you mean'.
+Check that every binding and reference in HMI pages resolves. Saved files: %s% server symbols (also with the domain, 'ADS.PLC1.MAIN.x') against the mapped symbols (a cached list: a mapping made after the project was loaded is not seen), %i% internal symbols, %pp% user-control parameters, %ctrl% control ids, %f%/trigger functions, %l% texts in every language, user-control hosts (target exists, required parameters), region targets, duplicate ids. Findings with file, line, severity (error/warning/info) and a 'did you mean'.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

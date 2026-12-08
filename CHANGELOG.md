@@ -10,16 +10,25 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.7.0] - 2026-12-08
+
+Fixes #93, #99, #115, #116, #117, #118, #119, #120, #121 and #122.
+
+### Added
+- New tool `twincat_read_coe_object`: reads a CoE object of an EtherCAT slave live over ADS, sub-index by sub-index, with sizes and types from the ESI (for example the TwinSAFE logic terminal state and diagnosis objects 0xF188 to 0xF193). Read-only (#117).
+- New tool `twincat_rename_io_node`: renames an I/O tree node below TIID (EtherCAT device, box or terminal), verifies the new path resolves and the old one is gone, and saves (#116).
+- `twincat_read_ads_variable`, `twincat_read_ads_variables_batch` and `twincat_write_ads_variable` handle one-dimensional arrays of primitive types (BOOL, BYTE..LWORD, SINT..LINT, REAL, LREAL, TIME, TOD, DATE, DT, LTIME) as JSON arrays (#119).
+
+### Changed
+- `twincat_write_ads_variable` reads the value back a second time after 250 ms and reports a value the PLC overwrites in its next cycle as not landed (#121).
+- `twincat_plc_move` recreates the empty folders of a re-imported POU (the PLCopen export leaves them out) and says that the Get/Set accessors of its PROPERTYs get new Ids with the import; the result no longer claims that all GUIDs are unchanged (#115).
+- The build, rebuild and check-all-objects tools send a progress notification every 15 s so a client with a fixed idle timeout keeps waiting; the first build of a new PLC project on TwinCAT 3.1.4024 can take over 5 minutes (#99).
+
+### Fixed
 - `twincat_plc_check_all_objects` goes ahead when the XAE rejects the Error List clear (seen right after `twincat_open_project` on 3.1.4024) and the list can still be read: the entries from before are left out of the result and the result says so (#93).
 - `twincat_hmi_check_bindings` checks domain-prefixed server symbols (`ADS.PLC1.MAIN.bStart`) against the mapped symbols; an unmapped one is a warning (the live view would show E_SCHEMA_UNKNOWN_DEFINITION). Before, every reference that started with a server domain was skipped (#122).
-- `twincat_plc_move` recreates the empty folders of a re-imported POU (the PLCopen export leaves them out) and says that the Get/Set accessors of its PROPERTYs get new Ids with the import; the result no longer claims that all GUIDs are unchanged (#115).
-- New tool `twincat_rename_io_node`: renames an I/O tree node below TIID (EtherCAT device, box or terminal), verifies the new path resolves and the old one is gone, and saves (#116).
-- New read-only tool `twincat_read_coe_object`: reads a CoE object of an EtherCAT slave live over ADS, sub-index by sub-index, with sizes and types from the ESI (for example the TwinSAFE logic terminal state and diagnosis objects 0xF188 to 0xF193) (#117).
 - `twincat_ethercat_scan_compare` no longer reports the E-bus coupler of a CX (EK1200-5xxx) as an extra box, and removes the `_Config/IO/PtcScanTmp_*` folder the XAE leaves behind for the temporary scan device (#118).
 - `twincat_safety_*` find a Safety project that is nested in the .tsproj (`<Safety><Project File="X.xti"/>`), not only a top-level `.splcproj` of the solution (#120).
-- `twincat_read_ads_variable`, `twincat_read_ads_variables_batch` and `twincat_write_ads_variable` handle one-dimensional arrays of primitive types (BOOL, BYTE..LWORD, SINT..LINT, REAL, LREAL, TIME, TOD, DATE, DT, LTIME) as JSON arrays (#119).
-- `twincat_write_ads_variable` reads the value back a second time after 250 ms and reports a value the PLC overwrites in its next cycle as not landed (#121).
-- The build, rebuild and check-all-objects tools send a progress notification every 15 s so a client with a fixed idle timeout keeps waiting; the first build of a new PLC project on TwinCAT 3.1.4024 can take over 5 minutes (#99).
 
 ## [4.6.3] - 2026-12-06
 
@@ -1197,7 +1206,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.6.3...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.7.0...HEAD
+[4.7.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.7.0
 [4.6.3]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.3
 [4.6.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.2
 [4.6.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.1

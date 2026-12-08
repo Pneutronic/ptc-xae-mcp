@@ -49,8 +49,9 @@ internal sealed class EtherCatScanCoordinator(ITwinCatSession session)
                 configured = d.Configured,
                 scanned = d.Scanned,
             }),
-            note = "The project is unchanged: the scan ran on a temporary device that was removed again, and nothing was saved. " +
-                   "Passive boxes (end caps) are not part of the comparison.",
+            note = "The project is unchanged: the scan ran on a temporary device that was removed again (and its folder under _Config/IO), and nothing was saved. " +
+                   "Passive boxes (end caps, the E-bus coupler EK1200-5xxx of a CX) are not part of the comparison." +
+                   (data.LeftoverNote is null ? "" : " " + data.LeftoverNote),
         }, JsonOpts);
     }
 }

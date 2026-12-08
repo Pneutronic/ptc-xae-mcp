@@ -10,6 +10,7 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+- New read-only tool `twincat_read_coe_object`: reads a CoE object of an EtherCAT slave live over ADS, sub-index by sub-index, with sizes and types from the ESI (for example the TwinSAFE logic terminal state and diagnosis objects 0xF188 to 0xF193) (#117).
 - `twincat_ethercat_scan_compare` no longer reports the E-bus coupler of a CX (EK1200-5xxx) as an extra box, and removes the `_Config/IO/PtcScanTmp_*` folder the XAE leaves behind for the temporary scan device (#118).
 - `twincat_safety_*` find a Safety project that is nested in the .tsproj (`<Safety><Project File="X.xti"/>`), not only a top-level `.splcproj` of the solution (#120).
 - `twincat_read_ads_variable`, `twincat_read_ads_variables_batch` and `twincat_write_ads_variable` handle one-dimensional arrays of primitive types (BOOL, BYTE..LWORD, SINT..LINT, REAL, LREAL, TIME, TOD, DATE, DT, LTIME) as JSON arrays (#119).

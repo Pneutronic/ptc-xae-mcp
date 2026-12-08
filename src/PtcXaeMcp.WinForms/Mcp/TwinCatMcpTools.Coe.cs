@@ -108,6 +108,35 @@ internal sealed partial class TwinCatMcpTools
                 new DiagHistoryCoordinator(bridge.Dispatcher.Session)
                     .Read(treePath, limit, timeoutMs)), cancellationToken);
 
+    [McpServerTool(Name = "twincat_read_coe_object", ReadOnly = true)]
+    [Description("Read a CoE object of an EtherCAT slave live over ADS; never writes. " +
+                 "Sub-index by sub-index. " +
+                 "For objects no other tool covers, e.g. the TwinSAFE logic terminal's FB, connection and group state and " +
+                 "diagnosis objects (0xF188/0xF18C, 0xF190/0xF191, 0xF192/0xF193), or any other mailbox object. Needs the " +
+                 "configuration active on the target and the slave at least in PREOP. Sizes and data types come from the " +
+                 "slave's ESI (twincat_read_coe_dictionary shows them offline); without an ESI entry the sub-index is read " +
+                 "with a large buffer and only the hex is given. Result: summary line, one line per sub-index, JSON " +
+                 "{ treePath, slaveType, netId, port, index, esiNote, values[{ subIndex, name, dataType, bitSize, hex, " +
+                 "value (decoded little endian for known types), adsError, adsErrorName }] }. hex is authoritative; enum " +
+                 "values are not translated to names. An ADS error of one sub-index goes into its entry; a slave that does not " +
+                 "answer at all is an [Error] with NetId and port.")]
+    public string ReadCoeObject(
+        [Description("Tree path of the EtherCAT box, e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)^Term 5 (EL6910)'. " +
+                     "From twincat_get_fieldbus_topology.")]
+        string treePath,
+        [Description("CoE index: hex ('0xF188', 'F188') or decimal, 0-65535.")]
+        string index,
+        [Description("Sub-indexes to read, 0-255, at most 64. Omit to read every sub-index the ESI declares for the object " +
+                     "(without an ESI entry: sub-index 0, then 1 to the count it reports).")]
+        int[]? subIndexes = null,
+        [Description("ADS timeout per read in ms (default 5000, 100-30000); a timed-out read is retried once.")]
+        int? timeoutMs = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_read_coe_object", new { treePath, index, subIndexes, timeoutMs }, () =>
+            bridge.Dispatcher.Run(() =>
+                new CoeObjectCoordinator(bridge.Dispatcher.Session)
+                    .Read(treePath, index, subIndexes, timeoutMs)), cancellationToken);
+
     [McpServerTool(Name = "twincat_read_soe_parameter", ReadOnly = true)]
     [Description("Read SoE parameters (IDNs) live from a SoE drive over ADS; never writes. " +
                  "For drives such as Beckhoff AX5000 or Rexroth IndraDrive. Needs the configuration active on the target " +

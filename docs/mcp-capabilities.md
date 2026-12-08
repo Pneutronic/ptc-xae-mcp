@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-248 tools, generated from the source attributes — one section per
+249 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -14,7 +14,7 @@
 - [AdsVariable](#adsvariable) (4)
 - [Build](#build) (14)
 - [ClientInfo](#clientinfo) (1)
-- [Coe](#coe) (5)
+- [Coe](#coe) (6)
 - [CoreDump](#coredump) (3)
 - [Diagnostics](#diagnostics) (9)
 - [Doctor](#doctor) (1)
@@ -108,12 +108,12 @@ Dump an FB/struct instance's member layout and RPC methods via ADS. Read-only di
 
 ### `twincat_write_ads_variable`
 
-Write a value to a live PLC symbol via ADS on a running PLC or UMR. Takes effect in the running process immediately and is read back. Input-mapped symbols (AT %I*) are written too: the value holds in simulation, when the input is unlinked or its device/terminal is disabled; a linked input on active I/O is overwritten by the next I/O cycle (the result then carries a note). Returns JSON { success, symbol, plcType, writtenValue, amsNetId, adsPort, note? } or [Error].
+Write a value to a live PLC symbol via ADS on a running PLC or UMR. Takes effect in the running process immediately and is read back twice: at once and again after 250 ms, so a value the PLC program reassigns every cycle is reported as not landed instead of as written. Input-mapped symbols (AT %I*) are written too: the value holds in simulation, when the input is unlinked or its device/terminal is disabled; a linked input on active I/O is overwritten by the next I/O cycle (the result then carries a note). Returns JSON { success, symbol, plcType, writtenValue, amsNetId, adsPort, note? } or [Error].
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `symbolPath` | `string` |  | Fully-qualified PLC symbol path, e.g. 'MAIN.bEnable'. |
-| `value` | `string` |  | Value as text, e.g. 'true', '42', '3.14', 'Hello'. BOOL accepts only true/false/1/0; an ENUM takes a member name ('E_STATE_RUNNING') or a number. |
+| `value` | `string` |  | Value as text, e.g. 'true', '42', '3.14', 'Hello'. BOOL accepts only true/false/1/0; an ENUM takes a member name ('E_STATE_RUNNING') or a number; a one-dimensional ARRAY of a primitive type takes a JSON array with every element, e.g. '[true,false,true]'. There is no force tool: forcing is done in the XAE by a person. |
 | `amsNetId` | `string?` | `null` | AMS NetId of the target. Omit for the local runtime. |
 | `adsPort` | `int?` | `null` | ADS port of the PLC runtime. Default 851. |
 
@@ -137,7 +137,7 @@ _No parameters._
 
 ### `twincat_build_plc`
 
-Compile only the PLC project, faster than a full solution build. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). Needs an open solution.
+Compile only the PLC project, faster than a full solution build. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -157,7 +157,7 @@ Run 'Check all objects': compile every PLC object, also ones no task reaches. tw
 
 ### `twincat_build_solution`
 
-Build the whole solution: PLC code and IO mapping. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). Needs an open solution.
+Build the whole solution: PLC code and IO mapping. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -281,6 +281,17 @@ Read the diagnosis history (CoE 0x10F3) of an EtherCAT slave live over ADS. List
 |---|---|---|---|
 | `treePath` | `string` |  | Tree path of the EtherCAT box, e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)^Term 5 (EL1918)'. From twincat_get_fieldbus_topology. |
 | `limit` | `int?` | `null` | Newest messages to read, 1-255. Omit or 0 for the whole ring buffer. |
+| `timeoutMs` | `int?` | `null` | ADS timeout per read in ms (default 5000, 100-30000); a timed-out read is retried once. |
+
+### `twincat_read_coe_object`
+
+Read a CoE object of an EtherCAT slave live over ADS; never writes. Sub-index by sub-index. For objects no other tool covers, e.g. the TwinSAFE logic terminal's FB, connection and group state and diagnosis objects (0xF188/0xF18C, 0xF190/0xF191, 0xF192/0xF193), or any other mailbox object. Needs the configuration active on the target and the slave at least in PREOP. Sizes and data types come from the slave's ESI (twincat_read_coe_dictionary shows them offline); without an ESI entry the sub-index is read with a large buffer and only the hex is given. Result: summary line, one line per sub-index, JSON { treePath, slaveType, netId, port, index, esiNote, values[{ subIndex, name, dataType, bitSize, hex, value (decoded little endian for known types), adsError, adsErrorName }] }. hex is authoritative; enum values are not translated to names. An ADS error of one sub-index goes into its entry; a slave that does not answer at all is an [Error] with NetId and port.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `treePath` | `string` |  | Tree path of the EtherCAT box, e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)^Term 5 (EL6910)'. From twincat_get_fieldbus_topology. |
+| `index` | `string` |  | CoE index: hex ('0xF188', 'F188') or decimal, 0-65535. |
+| `subIndexes` | `int[]?` | `null` | Sub-indexes to read, 0-255, at most 64. Omit to read every sub-index the ESI declares for the object (without an ESI entry: sub-index 0, then 1 to the count it reports). |
 | `timeoutMs` | `int?` | `null` | ADS timeout per read in ms (default 5000, 100-30000); a timed-out read is retried once. |
 
 ### `twincat_read_soe_parameter`
@@ -1998,7 +2009,7 @@ _No parameters._
 
 ### `twincat_rebuild_solution`
 
-Rebuild the whole solution (Clean, then Build), like 'Rebuild All'. Compile only: no activation or runtime restart (use twincat_activate_config). Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). Needs an open solution.
+Rebuild the whole solution (Clean, then Build), like 'Rebuild All'. Compile only: no activation or runtime restart (use twincat_activate_config). Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -2007,7 +2018,7 @@ Rebuild the whole solution (Clean, then Build), like 'Rebuild All'. Compile only
 
 ### `twincat_rebuild_plc`
 
-Rebuild one PLC project (Clean, then Build). Compile only: no activation or runtime restart. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). Needs an open solution.
+Rebuild one PLC project (Clean, then Build). Compile only: no activation or runtime restart. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

@@ -52,6 +52,17 @@ internal sealed partial class FakeTwinCatSession
         return FakeDiagHistoryResult;
     }
 
+    public CoeObjectReadResult FakeCoeObjectResult { get; set; } =
+        new("", "EL6910", "10.0.0.1.2.1", 1002, "0xF188", null, []);
+    public Exception? ReadCoeObjectThrows { get; set; }
+
+    public CoeObjectReadResult ReadCoeObject(string treePath, int index, IReadOnlyList<int>? subIndexes, int timeoutMs)
+    {
+        CallLog.Add($"ReadCoeObject({treePath},{index:X4},{(subIndexes is null ? "-" : string.Join("|", subIndexes))},{timeoutMs})");
+        if (ReadCoeObjectThrows is not null) throw ReadCoeObjectThrows;
+        return FakeCoeObjectResult;
+    }
+
     public CoeStartupList ReadCoeStartup(string treePath)
     {
         CallLog.Add($"ReadCoeStartup({treePath})");

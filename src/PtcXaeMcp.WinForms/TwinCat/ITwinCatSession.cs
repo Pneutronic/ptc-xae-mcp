@@ -178,6 +178,12 @@ internal interface ITwinCatSession : IDisposable
     /// slave does not answer, has no 0x10F3 (by its ESI or by the slave) or the node is no EtherCAT box. Read-only.
     /// </summary>
     DiagHistoryResult ReadDiagHistory(string treePath, int? limit, int timeoutMs);
+    /// <summary>
+    /// Reads CoE object <paramref name="index"/> of the EtherCAT slave at <paramref name="treePath"/> live over ADS, the given
+    /// <paramref name="subIndexes"/> or (null) every sub-index the slave's ESI declares; sizes and types from the ESI. Throws when the
+    /// slave does not answer or the node is no EtherCAT box; an ADS error of one sub-index is part of the result. Read-only.
+    /// </summary>
+    CoeObjectReadResult ReadCoeObject(string treePath, int index, IReadOnlyList<int>? subIndexes, int timeoutMs);
 
     // ---- ethercat-topology-edit ----
     /// <summary>

@@ -121,7 +121,7 @@ internal static class ToolCatalog
             "twincat_configure_ethercat_slave", "twincat_set_previous_port", "twincat_ethercat_read_identities", "twincat_ethercat_scan_compare",
             "twincat_list_ethercat_box_catalog", "twincat_get_fieldbus_topology", "twincat_get_device_xml",
             "twincat_reload_device_descriptions", "twincat_set_device_disabled", "twincat_read_coe_dictionary",
-            "twincat_read_coe_startup", "twincat_read_ethercat_startup", "twincat_read_soe_parameter", "twincat_read_diag_history",
+            "twincat_read_coe_startup", "twincat_read_ethercat_startup", "twincat_read_soe_parameter", "twincat_read_diag_history", "twincat_read_coe_object",
             "twincat_link_variables", "twincat_unlink_variables", "twincat_get_mapping_info",
             "twincat_get_iolink_config", "twincat_import_iodd", "twincat_check_iodd_present", "twincat_apply_schema",
             "twincat_validate_schema", "twincat_task_list", "twincat_task_configure", "twincat_io_task_create",

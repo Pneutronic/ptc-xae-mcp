@@ -102,7 +102,7 @@ public partial class McpServerTests : IAsyncLifetime
         "twincat_library_signatures",
         "twincat_ipc_read_inventory", "twincat_ethercat_read_identities", "twincat_list_library_repositories",
         "twincat_get_fieldbus_topology", "twincat_get_device_xml", "twincat_get_iolink_config",
-        "twincat_read_ethercat_startup", "twincat_read_soe_parameter", "twincat_read_diag_history",
+        "twincat_read_ethercat_startup", "twincat_read_soe_parameter", "twincat_read_diag_history", "twincat_read_coe_object",
         "twincat_check_iodd_present",
         "twincat_plcopen_export",
         "twincat_plc_list", "twincat_plc_read", "twincat_plc_list_entries", "twincat_plc_search",

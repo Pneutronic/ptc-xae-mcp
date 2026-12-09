@@ -111,8 +111,18 @@ internal static class BuildTruth
     /// Output window text; the latest matching line wins). Level 4 and 1 are taken as they are;
     /// without a matching line <see cref="ClassifyErrorLevel"/> decides.
     /// </summary>
-    public static string ClassifyErrorItem(int? level, string description, string? compilerOutput)
+    public static string ClassifyErrorItem(int? level, string description, string? compilerOutput) =>
+        ClassifyErrorItem(level, description, compilerOutput, category: null);
+
+    /// <summary>
+    /// Issue #125: <paramref name="category"/> is the severity the Error List window itself files the row under (read
+    /// from the window's severity-filter pass). When known it decides — ErrorLevel is 2 for errors and warnings alike
+    /// after a TwinSAFE Verify, and Safety messages have no compiler line. Without it the level and the compiler line
+    /// decide as before.
+    /// </summary>
+    public static string ClassifyErrorItem(int? level, string description, string? compilerOutput, string? category)
     {
+        if (category is "error" or "warning" or "message") return category;
         if (level is 4 or 1) return ClassifyErrorLevel(level, description);
         string? fromOutput = SeverityFromCompilerOutput(description, compilerOutput);
         return fromOutput ?? ClassifyErrorLevel(level, description);

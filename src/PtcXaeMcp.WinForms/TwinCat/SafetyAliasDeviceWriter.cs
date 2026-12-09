@@ -25,22 +25,8 @@ internal static class SafetyAliasRules
     /// <summary>Null when valid, else an "[Error] …" message. Nothing is touched on disk.</summary>
     public static string? Validate(string? signalName, int subType)
     {
-        if (string.IsNullOrWhiteSpace(signalName))
-            return "[Error] signalName is required.";
-
-        // The name becomes the .sds FILE name and the variable name in the TwinSAFE editor: it must be a
-        // plain IEC identifier — that also rules out '\', '/', ':', '..' and every other path element.
-        string trimmed = signalName.Trim();
-        if (!string.Equals(trimmed, signalName, StringComparison.Ordinal))
-            return $"[Error] signalName '{signalName}' has leading/trailing whitespace.";
-        if (IecIdentifier.Validate(trimmed, "signalName") is { } iecError)
-            return McpErrors.EnsureError(iecError);
-
-        string[] prefixes = SafetySdsParser.SignalPrefixes();
-        if (!SafetySdsParser.IsSignalName(trimmed))
-            return $"[Error] signalName '{signalName}' does not start with a configured safety-signal prefix " +
-                   $"({string.Join(", ", prefixes)}). The prefixes are a project naming convention, set with " +
-                   $"{SafetySdsParser.PrefixesEnvVar} (comma-separated).";
+        if (ValidateName(signalName, "signalName") is { } nameError)
+            return nameError;
 
         if (!SupportedSubTypes.Contains(subType))
             return $"[Error] subType {subType} is not supported. Use {SafetySdsAuthor.DigitalInputSubType} " +
@@ -48,6 +34,30 @@ internal static class SafetyAliasRules
                    $"{SafetySdsAuthor.DigitalOutputSubType} ({SafetySdsAuthor.DescribeSubType(SafetySdsAuthor.DigitalOutputSubType)}) " +
                    "— the Type 1 standard digital alias devices of the TwinSAFE editor (Standard IO.xml).";
 
+        return null;
+    }
+
+    /// <summary>
+    /// Rules for a name this server writes as an alias device (.sds file name): a plain IEC identifier — that also
+    /// rules out '\', '/', ':', '..' and every other path element — with a configured safety-signal prefix.
+    /// Null when valid, else an "[Error] …" message naming <paramref name="parameter"/>.
+    /// </summary>
+    public static string? ValidateName(string? name, string parameter)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return $"[Error] {parameter} is required.";
+
+        string trimmed = name.Trim();
+        if (!string.Equals(trimmed, name, StringComparison.Ordinal))
+            return $"[Error] {parameter} '{name}' has leading/trailing whitespace.";
+        if (IecIdentifier.Validate(trimmed, parameter) is { } iecError)
+            return McpErrors.EnsureError(iecError);
+
+        string[] prefixes = SafetySdsParser.SignalPrefixes();
+        if (!SafetySdsParser.IsSignalName(trimmed))
+            return $"[Error] {parameter} '{name}' does not start with a configured safety-signal prefix " +
+                   $"({string.Join(", ", prefixes)}). The prefixes are a project naming convention, set with " +
+                   $"{SafetySdsParser.PrefixesEnvVar} (comma-separated).";
         return null;
     }
 }

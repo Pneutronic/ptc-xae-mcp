@@ -150,7 +150,8 @@ internal static class ToolCatalog
         (Toolset.Safety,
         [
             "twincat_safety_list", "twincat_safety_read_program", "twincat_safety_read_io_map", "twincat_safety_recon",
-            "twincat_safety_add_alias_device", "twincat_safety_link_alias_device", "twincat_safety_probe_create_alias",
+            "twincat_safety_add_alias_device", "twincat_safety_rename_alias_device", "twincat_safety_link_alias_device",
+            "twincat_safety_probe_create_alias",
         ]),
         (Toolset.Ibn,
         [

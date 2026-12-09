@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-250 tools, generated from the source attributes — one section per
+251 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -52,7 +52,7 @@
 - [Receipts](#receipts) (1)
 - [Recovery](#recovery) (6)
 - [RuntimeControl](#runtimecontrol) (9)
-- [Safety](#safety) (5)
+- [Safety](#safety) (6)
 - [Sbom](#sbom) (3)
 - [Schema](#schema) (5)
 - [Scope](#scope) (18)
@@ -2150,6 +2150,15 @@ Create a digital alias device: a BOOL between safety logic and standard PLC. EXP
 | `signalName` | `string` |  | Signal name = .sds file name: an IEC identifier with a configured prefix (default bSI_, bSQ_, SI, SQ; PTC_XAE_MCP_SAFETY_PREFIXES overrides). |
 | `subType` | `int` | `2` | 2 = '1 Digital Output (Standard)': safety → standard PLC (e.g. bSI_ feedback). 1 = '1 Digital Input (Standard)': standard PLC → safety (e.g. bSQ_ request). Default 2. |
 | `group` | `string?` | `null` | Group (.sal name without extension). Required only when the project has more than one group. |
+
+### `twincat_safety_rename_alias_device`
+
+Rename a standard alias device of the TwinCAT Safety project. The XAE renames the .sds item like F2 in the Solution Explorer, so the TwinSAFE editor updates the .splcproj and its checksum; the SDSID and the .sds content stay, the safety logic binds the device by SDSID. Checks first (device exists and is standard, new name free, IEC identifier with a safety prefix), reads the files back after. Hardware alias devices are refused. Never downloads or activates the safety project.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `oldName` | `string` |  | Current name = .sds file name without extension, e.g. 'Standard In Var 1'. From twincat_safety_list. |
+| `newName` | `string` |  | New name: an IEC identifier with a configured prefix (default bSI_, bSQ_, SI, SQ; PTC_XAE_MCP_SAFETY_PREFIXES overrides). |
 
 ### `twincat_safety_link_alias_device`
 

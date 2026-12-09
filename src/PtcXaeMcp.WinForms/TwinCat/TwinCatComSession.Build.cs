@@ -644,12 +644,25 @@ internal sealed partial class TwinCatComSession
 
     private static List<BuildError> ToBuildErrors(List<ErrorListEntry> entries, string? compilerOutput) =>
         entries
-            .Select(e => new BuildError(BuildTruth.ClassifyErrorItem(e.Level, e.Description, compilerOutput), e.Description, e.File, e.Line))
+            .Select(e => new BuildError(BuildTruth.ClassifyErrorItem(e.Level, e.Description, compilerOutput, e.Category), e.Description, e.File, e.Line))
             .ToList();
 
-    // One Error List row as read from EnvDTE80.ErrorItem.
+    // One Error List row as read from EnvDTE80.ErrorItem. Category: "error" / "warning" / "message" as the Error List
+    // window itself files the row (from the severity-filter pass it was read in); null when the filters could not be used.
     private sealed record ErrorListEntry(
-        string Description, string? File, int? Line, int? Column, string? Project, int? Level);
+        string Description, string? File, int? Line, int? Column, string? Project, int? Level, string? Category = null);
+
+    // Issue #125: ErrorItem.ErrorLevel does not tell the window's severity — after a TwinSAFE Verify, errors and warnings
+    // all carry ErrorLevel 2 (live, 4026.22: the window showed 3 errors / 40 warnings, every item read level 2), and
+    // Safety messages have no compiler line in the Output window to decide by. ErrorItems returns only the rows the
+    // window's severity filters show, so the list is read once per severity with only that filter on; the pass gives
+    // the category, and every severity is read whatever the user's filters are. The filters are restored afterwards.
+    private static readonly (string Category, bool Errors, bool Warnings, bool Messages)[] SeverityPasses =
+    [
+        ("error", true, false, false),
+        ("warning", false, true, false),
+        ("message", false, false, true),
+    ];
 
     // Issue #178: the Error List is read through the TYPED EnvDTE80 interfaces. The previous
     // late-bound read (`dynamic errorItems … errorItems.Count`) returned nothing on TcXaeShell
@@ -663,6 +676,49 @@ internal sealed partial class TwinCatComSession
         ErrorList list = dte.ToolWindows.ErrorList;
         EnsureErrorListWindowShown(dte, list);
 
+        bool? showErrors = ReadOrDefault<bool?>(() => list.ShowErrors);
+        bool? showWarnings = ReadOrDefault<bool?>(() => list.ShowWarnings);
+        bool? showMessages = ReadOrDefault<bool?>(() => list.ShowMessages);
+        if (showErrors is null || showWarnings is null || showMessages is null)
+            return ReadVisibleErrorItems(list, category: null);
+
+        var result = new List<ErrorListEntry>();
+        bool filtersUsable = true;
+        try
+        {
+            foreach (var pass in SeverityPasses)
+            {
+                try
+                {
+                    list.ShowErrors = pass.Errors;
+                    list.ShowWarnings = pass.Warnings;
+                    list.ShowMessages = pass.Messages;
+                }
+                catch (Exception comEx) when (ComCall.NotBusy(comEx)) { filtersUsable = false; break; }
+                result.AddRange(ReadVisibleErrorItems(list, pass.Category));
+            }
+        }
+        finally
+        {
+            // Best effort, busy or not: a failed restore must not replace the read's own result or exception.
+            RestoreFilter(() => list.ShowErrors = showErrors.Value);
+            RestoreFilter(() => list.ShowWarnings = showWarnings.Value);
+            RestoreFilter(() => list.ShowMessages = showMessages.Value);
+        }
+        return filtersUsable ? result : ReadVisibleErrorItems(list, category: null);
+    }
+
+    // A busy XAE is waited out here (the user's filters must come back before an outer retry re-reads them as the
+    // "original" state); any other failure is dropped so it cannot replace the read's own result or exception.
+    private static void RestoreFilter(Action restore)
+    {
+        try { ComBusyRetry.Run(restore, ErrorReadTimeout); }
+        catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
+    }
+
+    // The rows the Error List window shows with its current filters.
+    private static List<ErrorListEntry> ReadVisibleErrorItems(ErrorList list, string? category)
+    {
         ErrorItems items = list.ErrorItems;
         int count = items.Count;
         var result = new List<ErrorListEntry>(count);
@@ -680,7 +736,8 @@ internal sealed partial class TwinCatComSession
                 ReadOrDefault<int?>(() => item.Line),
                 ReadOrDefault<int?>(() => item.Column),
                 ReadOrDefault(() => item.Project),
-                ReadOrDefault<int?>(() => (int)item.ErrorLevel)));
+                ReadOrDefault<int?>(() => (int)item.ErrorLevel),
+                category));
         }
         return result;
     }
@@ -848,7 +905,7 @@ internal sealed partial class TwinCatComSession
         int omittedMessages = 0;
         foreach (var e in entries)
         {
-            string tag = BuildTruth.ClassifyErrorItem(e.Level, e.Description, compilerOutput) switch
+            string tag = BuildTruth.ClassifyErrorItem(e.Level, e.Description, compilerOutput, e.Category) switch
             {
                 "error" => "ERROR",
                 "warning" => "WARN",

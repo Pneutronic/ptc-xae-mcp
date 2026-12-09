@@ -438,6 +438,71 @@ internal sealed partial class TwinCatComSession
         return SafetyAliasDeviceWriter.Describe(result) + $"  Reload: {reload}";
     }
 
+    // The rename is done by the XAE, like F2 in the Solution Explorer: Solution.FindProjectItem(<.sds>) gives the
+    // EnvDTE.ProjectItem of the TwinSAFE project (also when that project is nested in the .tsproj), and setting its
+    // Name makes the TwinSAFE editor rename the file, rewrite the .splcproj entry and its <Project Crc>. Renaming on
+    // disk alone leaves that checksum stale and the project in error (confirmed live, 4026.22). Each COM step has
+    // its own busy scope: a busy reject means the step did not run, so only that step is retried.
+    public string SafetyRenameAliasDevice(string oldName, string newName)
+    {
+        string splcprojPath = SafetyProjectPath()
+            ?? throw new InvalidOperationException(NoSafetyProject);
+        SafetyAliasRenamePlan plan = SafetyAliasDeviceRenamer.Plan(splcprojPath, oldName, newName);
+
+        object item = ComBusyRetry.Run(() => FindSafetyProjectItem(GetActiveTcDte(), plan.OldFullPath, splcprojPath), OpenTimeout)
+            ?? throw new InvalidOperationException(
+                $"'{plan.OldRelativePath}' is registered in the .splcproj but the XAE has no project item for it. " +
+                "Nothing was changed. Close and reopen the solution so the XAE loads the safety project as it is on disk.");
+
+        string newFileName = plan.NewName + ".sds";
+        try
+        {
+            ComBusyRetry.Run(() => { ((dynamic)item).Name = newFileName; }, OpenTimeout);
+        }
+        catch (Exception ex) when (ComCall.NotBusy(ex))
+        {
+            throw new InvalidOperationException(
+                $"The XAE refused to rename '{plan.OldName}' to '{plan.NewName}': {DescribeComError(ex)}", ex);
+        }
+
+        // The XAE writes the .splcproj itself on rename; save the safety project only if it still reports changes.
+        string? saveNote = AfterMutation<string?>(() =>
+        {
+            object? fresh = FindSafetyProjectItem(GetActiveTcDte(), plan.NewFullPath, splcprojPath);
+            if (fresh is null)
+                return "[WARN] the XAE has no project item under the new name after the rename.";
+            try
+            {
+                dynamic project = ((dynamic)fresh).ContainingProject;
+                if (!(bool)project.Saved) project.Save();
+                return null;
+            }
+            // The rename already happened: a failed save is reported, and the disk read-back below decides.
+            catch (Exception ex) when (ComCall.NotBusy(ex))
+            {
+                return $"[WARN] saving the safety project after the rename failed ({DescribeComError(ex)}); run twincat_save_project.";
+            }
+        });
+
+        SafetyAliasRenameResult result = SafetyAliasDeviceRenamer.ReadBack(plan);
+        string text = SafetyAliasDeviceRenamer.Describe(result);
+        return saveNote is null ? text : text + "  " + saveNote + "\n";
+    }
+
+    // Solution.FindProjectItem by full path, accepted only when the item belongs to the safety project (.splcproj).
+    private static object? FindSafetyProjectItem(dynamic dte, string fullPath, string splcprojPath)
+    {
+        object? item;
+        try { item = (object?)dte.Solution.FindProjectItem(fullPath); }
+        catch (Exception ex) when (ComCall.NotBusy(ex)) { return null; }
+        if (item is null) return null;
+        string owner = ComCall.ReadProp(() => (string?)((dynamic)item).ContainingProject.FullName ?? string.Empty, string.Empty) ?? string.Empty;
+        if (owner.Length == 0) return null;
+        return string.Equals(Path.GetFullPath(owner), Path.GetFullPath(splcprojPath), StringComparison.OrdinalIgnoreCase)
+            ? item
+            : null;
+    }
+
     public string SafetyLinkAliasDevice(string aliasDevicePath, string plcSymbolPath) =>
         ComBusyRetry.Run(() =>
     {

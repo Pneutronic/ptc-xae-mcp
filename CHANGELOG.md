@@ -10,6 +10,14 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Added
+- New tool `twincat_safety_rename_alias_device`: renames a standard alias device of the TwinCAT Safety project (for example the defaults `Standard In Var 1` …). The XAE renames the `.sds` item like F2 in the Solution Explorer, so the TwinSAFE editor updates the `.splcproj` entry and its project checksum; the SDSID and the `.sds` content stay. Checks the device and the new name first and reads the files back after; hardware alias devices are refused.
+
+### Fixed
+- The safety tools (`twincat_safety_list`, `twincat_safety_read_io_map`, `twincat_safety_read_program`, `twincat_safety_add_alias_device`) find a TwinSAFE project that the XAE 4026 writes inline into the `.tsproj` (`<Safety><Project PrjFilePath="…">`, no `.xti`). Before, they answered "No TwinCAT Safety project".
+- The safety tools decode the MSBuild escaping the XAE writes into `.splcproj` include paths (`%28`/`%29` for parentheses): an alias device such as `Box 1 (EL1918).sds` is read instead of being reported as a missing file, which also kept `twincat_safety_add_alias_device` from reloading. Paths the server writes are escaped the same way (#126).
+- `twincat_get_error_list` and the build, check-all-objects and release-check results take the severity the XAE Error List itself shows. After a TwinSAFE Verify every row carries the same `ErrorLevel`, so Safety errors were reported as warnings and a check with `minLevel='error'` saw none. The list is now read once per severity with only that filter on, and the user's filters are restored afterwards; rows hidden by the window's filters (for example all messages) are no longer left out (#125).
+
 ## [4.7.0] - 2026-12-08
 
 Fixes #93, #99, #115, #116, #117, #118, #119, #120, #121 and #122.

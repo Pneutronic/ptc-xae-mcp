@@ -58,6 +58,24 @@ internal sealed partial class TwinCatMcpTools
             bridge.Dispatcher.Run(() =>
                 new SafetyCoordinator(bridge.Dispatcher.Session).AddAliasDevice(signalName, subType, group)), cancellationToken);
 
+    [McpServerTool(Name = "twincat_safety_rename_alias_device", ReadOnly = false, Destructive = false)]
+    [Description("Rename a standard alias device of the TwinCAT Safety project. " +
+                 "The XAE renames the .sds item like F2 in the Solution Explorer, so the TwinSAFE editor updates the " +
+                 ".splcproj and its checksum; the SDSID and the .sds content stay, the safety logic binds the device by " +
+                 "SDSID. Checks first (device exists and is standard, new name free, IEC identifier with a safety prefix), " +
+                 "reads the files back after. Hardware alias devices are refused. Never downloads or activates the safety project.")]
+    public string SafetyRenameAliasDevice(
+        [Description("Current name = .sds file name without extension, e.g. 'Standard In Var 1'. From twincat_safety_list.")]
+        string oldName,
+        [Description("New name: an IEC identifier with a configured prefix (default bSI_, bSQ_, SI, SQ; " +
+                     "PTC_XAE_MCP_SAFETY_PREFIXES overrides).")]
+        string newName,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_safety_rename_alias_device",
+            new { oldName, newName }, () =>
+            bridge.Dispatcher.Run(() =>
+                new SafetyCoordinator(bridge.Dispatcher.Session).RenameAliasDevice(oldName, newName)), cancellationToken);
+
     [McpServerTool(Name = "twincat_safety_link_alias_device", ReadOnly = false, Destructive = true)]
     [Description("Link an alias device's EL1918 connection-image symbol to a standard-PLC symbol. " +
                  "Needs the safety project mapped/built so the connection symbol exists; otherwise a precondition error.")]

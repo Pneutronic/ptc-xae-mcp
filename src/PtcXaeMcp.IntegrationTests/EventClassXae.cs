@@ -104,31 +104,26 @@ internal static class EventClassXae
     private static bool IsBusy(COMException ex) =>
         ex.HResult is unchecked((int)0x80010001) or unchecked((int)0x8001010A);
 
-    /// <summary>Deletes the type <paramref name="name"/> from the type system of the open solution; returns what happened. Does not save.</summary>
+    /// <summary>
+    /// Deletes the type <paramref name="name"/> from the type system of the open solution; returns what happened. Does not
+    /// save. Enumerates like <see cref="GuidOf"/>: a plain cast to <see cref="IEnumerable"/> fails out of process when the
+    /// XAE refuses the IDispatch enumerator (E_NOINTERFACE, seen live on 4026.22), which left the pinned types behind.
+    /// </summary>
     public static string DeleteType(string name)
     {
         dynamic dte = XaeDte.TryGet() ?? throw new InvalidOperationException("No running XAE (TcXaeShell.DTE) in the ROT.");
-        return XaeDte.Retry(() =>
+        return WhileLoading(() => XaeDte.Retry(() =>
         {
-            dynamic projects = dte.Solution.Projects;
-            for (int i = 1; i <= (int)projects.Count; i++)
+            object typeSystem = TypeSystemOf(dte);
+            foreach (object? type in TypesOf(typeSystem))
             {
-                dynamic project = projects.Item(i);
-                object? sysMan = null;
-                try { sysMan = project.Object; } catch (COMException) { }
-                if (sysMan is null) continue;
-                object typeSystem;
-                try { typeSystem = ((dynamic)sysMan).GetTypeSystem(); } catch (COMException) { continue; }
-                foreach (object? type in (IEnumerable)typeSystem)
-                {
-                    if (type is null || !string.Equals((string)((dynamic)type).Name, name, StringComparison.OrdinalIgnoreCase)) continue;
-                    var guid = Regex.Match((string)((dynamic)type).ExportXml(false), "GUID=\"\\{([^\"]+)\\}\"");
-                    if (!guid.Success) return $"type '{name}' has no readable GUID";
-                    ((ITcTypeSystemVtable)typeSystem).DeleteType(Guid.Parse(guid.Groups[1].Value));
-                    return $"deleted type '{name}' {{{guid.Groups[1].Value}}}";
-                }
+                if (type is null || !string.Equals((string)((dynamic)type).Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+                var guid = Regex.Match((string)((dynamic)type).ExportXml(false), "GUID=\"\\{([^\"]+)\\}\"");
+                if (!guid.Success) return $"type '{name}' has no readable GUID";
+                ((ITcTypeSystemVtable)typeSystem).DeleteType(Guid.Parse(guid.Groups[1].Value));
+                return $"deleted type '{name}' {{{guid.Groups[1].Value}}}";
             }
             return $"type '{name}' not found";
-        });
+        }));
     }
 }

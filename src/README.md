@@ -12,7 +12,7 @@ Five projects share `ptc-xae-mcp.sln`:
 
 See [docs/adr/0001-test-architecture.md](../docs/adr/0001-test-architecture.md) for the reasoning behind the test-layer split.
 
-## Logs (observability, issue #147)
+## Logs
 
 Two log sinks live under `%LOCALAPPDATA%\ptc-xae-mcp\`:
 
@@ -47,7 +47,7 @@ dotnet test src\PtcXaeMcp.McpTests
 
 Tests skip gracefully via `SkipException` if port 5010 isn't reachable.
 
-**Integration (requires TwinCAT XAE 3.1.4026 on the machine):**
+**Integration (requires TwinCAT XAE 3.1.4026 on the machine; see [CONTRIBUTING.md](../CONTRIBUTING.md), Gate 2, for the full clean run):**
 
 The suite runs against the neutral fixture `tests/Fixtures/PtcXaeMcpFixture` (one PLC with MAIN,
 a step-chain FB, a GVL, STRUCT/ENUM/ALIAS DUTs, an interface, a PLC visualization with its manager, a disabled (adapter-free) EtherCAT master + EK1100

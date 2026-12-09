@@ -29,8 +29,9 @@ why.
 ### Gate 2 — live suite, required for COM paths
 
 CI cannot exercise the COM code (no TwinCAT on hosted runners). Before merging a
-change that touches the Scope / EventLogger / Automation-Interface paths, run
-the full live suite against a real, running TwinCAT XAE:
+change that touches the Automation-Interface paths (anything in `TwinCatComSession*`,
+Scope, EventLogger, HMI, Safety reload), run the full live suite against a real,
+running TwinCAT XAE:
 
 1. Stop a running `ptc-xae-mcp.exe` (it locks its own binaries).
 2. Delete `bin` and `obj` in every project and rebuild from clean, with the TwinCAT
@@ -43,16 +44,21 @@ the full live suite against a real, running TwinCAT XAE:
 4. Run the suite:
    ```
    $env:PTC_XAE_MCP_REQUIRE_LIVE = '1'
+   $env:PTC_XAE_MCP_RUNTIME_NETID = '<AMS NetId of a runtime for Stage XAR>'
    dotnet test src/PtcXaeMcp.IntegrationTests/PtcXaeMcp.IntegrationTests.csproj
    ```
+   Stage XAR activates the fixture on that runtime (a User Mode Runtime works; it needs a
+   license for the fixture, a 7-day trial is enough). Without `PTC_XAE_MCP_RUNTIME_NETID`
+   the XAR tests fail and say so; the suite never activates the local runtime implicitly.
 
 This opens a per-run `%TEMP%` copy of `tests/Fixtures/PtcXaeMcpFixture` (a neutral,
 checked-in fixture — see [src/README.md](src/README.md), which also lists the optional
 stage variables) in a real XAE. Fakes cannot catch the COM threading / DTE behaviour
 that matters here. State the **exact** pass/fail/skip count in the PR
-(e.g. "live 53/8/1") — not "looked OK".
+(e.g. "live 223 passed / 5 failed / 16 skipped") — not "looked OK" — and explain
+every failure.
 
-## Culture: `InvariantCulture` vs `CurrentCulture` (issue #157 item 6)
+## Culture: `InvariantCulture` vs `CurrentCulture`
 
 Every project promotes CA1304, CA1305 and CA1310 to build errors (see
 `Directory.Build.props`), so every `ToString`/`AppendLine`/`StartsWith`/

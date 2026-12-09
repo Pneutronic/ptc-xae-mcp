@@ -1,27 +1,38 @@
-# Pneutronic XAE MCP — Integration Guide
+# Pneutronic XAE MCP — Connecting an AI client
 
-> Der MCP-Server läuft lokal auf Port 5010 und muss auf derselben Maschine wie TwinCAT
-> gestartet sein, bevor ein AI-Client verbunden werden kann.
+The server runs on the machine where TwinCAT XAE is installed and listens on
+`http://localhost:5010/` only. Start it first; a client connects to the running
+server and does not launch it.
 
----
+## Start the server
 
-## 1. Claude Code (CLI, ohne IDE)
+- Installed: *Pneutronic XAE MCP* in the Start menu
+  (`C:\Program Files\Pneutronic\ptc-xae-mcp\ptc-xae-mcp.exe`).
+- Built from source: `src\PtcXaeMcp.WinForms\bin\Release\net10.0-windows\ptc-xae-mcp.exe`.
 
-Für Anwender, die keinen Editor benötigen — nur das Terminal.
+A plain start (double-click) is enough; the window stays open while the server runs.
+Check it with `http://localhost:5010/health` in a browser or with
+`curl http://localhost:5010/health` — the answer is JSON with the version, uptime,
+connected sessions, log paths and the access policy.
 
-### Voraussetzungen
-- Node.js 18+ installiert: https://nodejs.org
-- Anthropic-Account: https://console.anthropic.com
+To start it with Windows, put a shortcut to `ptc-xae-mcp.exe` into the startup folder
+(`Win+R` → `shell:startup`).
 
-### Installation
+*Menu → Connect a client…* in the window shows the configuration below for the
+running server (including the `Authorization` header when `PTC_XAE_MCP_TOKEN` is set)
+and tests the connection.
 
-```bash
-npm install -g @anthropic-ai/claude-code
+## Claude Code
+
+Install Claude Code as described on [claude.com/claude-code](https://claude.com/claude-code).
+Then either run, once:
+
+```powershell
+claude mcp add --transport http ptc-xae http://localhost:5010/
 ```
 
-### Konfiguration
-
-Lege im Verzeichnis, aus dem du Claude Code startest, eine `.mcp.json` an:
+or put a `.mcp.json` into the folder you start Claude Code from (for example the
+TwinCAT project folder):
 
 ```json
 {
@@ -33,176 +44,55 @@ Lege im Verzeichnis, aus dem du Claude Code startest, eine `.mcp.json` an:
 }
 ```
 
-Claude Code liest diese Datei automatisch, wenn es aus diesem Verzeichnis gestartet wird.
+Start `claude` in that folder and ask, for example, *"What is the TwinCAT status?"* —
+Claude calls `twincat_get_status`. `/mcp` in Claude Code lists the server and its tools;
+the server's prompts appear as `/mcp__ptc-xae__<name>`.
 
-### MCP-Server starten
+### Claude Code inside the TwinCAT XAE Shell
 
-Nach Installation über `ptc-xae-mcp-setup-1.0.exe` liegt die Anwendung standardmässig unter:
+The XAE Shell is a Visual Studio shell with an integrated terminal, so Claude Code can
+run next to the project in a terminal profile of its own:
 
-```batch
-cd "C:\Program Files\Pneutronic\ptc-xae-mcp"
-ptc-xae-mcp.exe --http-server
-```
+1. **Tools → Options → Environment → Terminal**, **Add** a profile:
 
-> Nur für Entwicklungs-Builds aus dem Repo (ohne Installer) gilt stattdessen:
-> `<repo>\src\PtcXaeMcp.WinForms\bin\Release\net10.0-windows\ptc-xae-mcp.exe`
+   | Field | Value |
+   |---|---|
+   | Name | `Claude` |
+   | Shell location | `C:\WINDOWS\system32\cmd.exe` |
+   | Arguments | `/k "cd /d <TwinCAT project folder> && claude"` |
 
-Das Fenster bleibt offen — MCP-Server läuft auf `http://localhost:5010/`.
+2. **OK**, then pick the profile in the terminal window's drop-down next to `+`.
 
-### Claude Code starten
+## GitHub Copilot (agent mode) in VS Code
 
-```bash
-cd <repo>
-claude
-```
-
-Verbindung prüfen:
-```
-> Prüfe den TwinCAT-Status
-```
-
-Claude ruft automatisch `twincat_get_status` auf und antwortet mit dem aktuellen Zustand.
-
-### Autostart (optional)
-
-MCP-Server beim Windows-Start automatisch starten:
-1. `Win+R` → `shell:startup`
-2. Verknüpfung auf `ptc-xae-mcp.exe --http-server` erstellen
-
-### Claude Code direkt in der TwinCAT XAE Shell (eigenes Terminal-Profil)
-
-Da die TwinCAT XAE Shell auf Visual Studio basiert, lässt sich Claude Code über ein
-eigenes Terminal-Profil mit einem Klick direkt aus der IDE heraus starten:
-
-1. In der XAE Shell: **Extras → Optionen → Umgebung → Terminal**
-2. Unter **Profile** auf **Hinzufügen** klicken
-3. Neues Profil konfigurieren:
-
-   | Feld | Wert |
-   |------|------|
-   | Name | `Pneutronic&Claude` |
-   | Shell-Speicherort | `C:\WINDOWS\system32\cmd.exe` |
-   | Argumente | `/k "cd /d <Pfad-zum-TwinCAT-Projekt> && claude"` |
-
-   — Pfad auf das jeweilige TwinCAT-Projektverzeichnis anpassen.
-4. **Anwenden** → **OK**
-5. MCP-Server starten (falls noch nicht gestartet, siehe oben)
-6. Im Terminalfenster der XAE Shell über das Dropdown neben `+` das Profil
-   **Pneutronic&Claude** auswählen — Claude Code startet automatisch im
-   richtigen Verzeichnis
-
-Damit stehen alle `twincat_*`-Tools direkt im selben Fenster wie das TwinCAT-Projekt
-zur Verfügung — ohne Wechsel zwischen IDE und externem Terminal.
-
----
-
-## 2. GitHub Copilot in Visual Studio / TwinCAT XAE Shell
-
-TwinCAT XAE basiert auf Visual Studio 2022. Ab VS 2022 17.13 unterstützt
-GitHub Copilot Chat lokale MCP-Server.
-
-### Voraussetzungen
-- GitHub Copilot Lizenz (Individual, Business oder Enterprise)
-- Visual Studio 2022 17.13 oder neuer
-- GitHub Copilot Extension in VS installiert
-
-### Konfiguration
-
-1. In Visual Studio: **Tools → Options → GitHub → Copilot → MCP Servers**
-2. **Add** klicken
-3. Eintragen:
-
-| Feld | Wert |
-|------|------|
-| Name | `ptc-xae` |
-| URL  | `http://localhost:5010/` |
-| Type | `HTTP` |
-
-4. **OK** → Visual Studio neu starten
-
-### Verwenden
-
-1. **View → GitHub Copilot Chat** öffnen (oder `Ctrl+\, Ctrl+C`)
-2. MCP-Server starten (siehe oben)
-3. Im Chat-Fenster mit `#` die verfügbaren Tools anzeigen:
-
-```
-#twincat_get_status
-```
-
-Oder direkt in natürlicher Sprache:
-
-```
-Baue das aktuelle PLC-Projekt und zeige mir die Fehler
-```
-
-Copilot ruft automatisch `twincat_build_plc` auf und gibt das Ergebnis aus.
-
-### In TwinCAT XAE Shell (ohne vollständiges VS)
-
-Die TwinCAT XAE Shell enthält die Copilot Extension nur, wenn sie manuell installiert
-wurde. Vorgehen:
-
-1. Visual Studio Installer öffnen
-2. TwinCAT XAE Shell → **Modify**
-3. Unter **Individual Components**: `GitHub Copilot` anhaken
-4. Installieren
-
-Danach identische Konfiguration wie oben.
-
----
-
-## 3. GitHub Copilot in VS Code
-
-### Konfiguration
-
-`Ctrl+Shift+P` → **Open User Settings (JSON)** → ergänzen:
-
-```json
-"mcp": {
-  "servers": {
-    "ptc-xae": {
-      "url": "http://localhost:5010/"
-    }
-  }
-}
-```
-
-Alternativ projektlokal in `.vscode/mcp.json`:
+Add the server to `.vscode/mcp.json` in the workspace (or to the user-level MCP
+configuration, see the VS Code documentation on MCP servers):
 
 ```json
 {
   "servers": {
     "ptc-xae": {
+      "type": "http",
       "url": "http://localhost:5010/"
     }
   }
 }
 ```
 
-### Verwenden
+Open Copilot Chat, switch to agent mode, and the `twincat_*` tools are available.
 
-Copilot Chat öffnen (`Ctrl+Alt+I`) → Agent Mode aktivieren (Dropdown oben im Chat) →
-Tools werden automatisch erkannt. Beispiel:
+## Other MCP clients
 
-```
-@workspace Aktiviere die TwinCAT-Konfiguration und logge dich in die PLC ein
-```
+Any client that speaks MCP over Streamable HTTP connects to `http://localhost:5010/`.
+Clients whose name contains Cursor, Visual Studio Code, VS Code, Copilot, Windsurf or
+Hermes get the smaller `core` tool profile by default; see the README, section
+*Which tools a client sees*, for the profiles and how to change them.
 
----
+## Notes
 
-## Gemeinsame Hinweise
-
-### MCP-Server prüfen
-
-Im Browser oder mit curl:
-```
-http://localhost:5010/
-```
-Antwort `{"status":"ok"}` = Server läuft.
-
-### Firewall
-
-Falls der MCP-Server von anderen Maschinen im Netzwerk erreichbar sein soll
-(nicht empfohlen), muss Port 5010 in der Windows-Firewall freigegeben werden.
-Standardmässig ist der Server nur auf `localhost` erreichbar.
+- The server is reachable from this machine only. It never listens on a network
+  interface, and opening a firewall port does not change that; see
+  [SECURITY.md](../SECURITY.md).
+- Which actions a client may run (read only, engineering, runtime) and which ones a
+  person has to confirm is set in the window's *Settings…*, not by the client; see the
+  README, section *Security model*.

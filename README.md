@@ -13,8 +13,9 @@ tools drive the same underlying TwinCAT session.
 
 Typical uses: read and write PLC source (POUs, GVLs, DUTs) and PLC visualizations,
 build a project and parse the compiler output, manage library references, drive online/login
-and download, read ADS variables and wait for or record live signals, inspect EtherCAT/fieldbus topology, and
-more — see [docs/mcp-capabilities.md](docs/mcp-capabilities.md) for the full,
+and download, read ADS variables and wait for or record live signals, inspect EtherCAT/fieldbus topology,
+read and edit TwinCAT HMI projects, record with TwinCAT Scope, read a TwinSAFE project and manage its
+standard alias devices, and more — see [docs/mcp-capabilities.md](docs/mcp-capabilities.md) for the full,
 generated list of tools with their parameters.
 
 ## Download
@@ -38,24 +39,14 @@ Polish, Turkish, Czech, Russian, Japanese, Korean) and follows the Windows displ
 language name in English, lower case) forces one, also for a silent install. The language of the wizard becomes the
 language of the app for its first start when the app has it (see [Language](#language)).
 
-**Staying current.** The app never updates itself and never downloads anything. Two ways to
-learn about a new release:
-
-- *Menu → Check for updates…* in the host window, or the opt-in *Check for a new release at
-  start* box in *Settings…* (off by default). Both send one `HEAD` request to
-  `github.com/Pneutronic/ptc-xae-mcp/releases/latest` and compare the version in the redirect;
-  the result is a line in the run log and a link to the release page. Details and the
-  administrator switch-off in [SECURITY.md](SECURITY.md#update-check-opt-in).
-- `winget` (Windows Package Manager), once the manifest is published to
-  [winget-pkgs](https://github.com/microsoft/winget-pkgs):
-
-  ```powershell
-  winget install Pneutronic.XaeMcp
-  winget upgrade Pneutronic.XaeMcp
-  ```
-
-  winget verifies the installer against the SHA-256 in the manifest, so the manual hash check
-  above is done for you. This is also the path for a managed rollout (Intune, `winget upgrade --all`).
+**Staying current.** Releases are published only on
+[GitHub Releases](https://github.com/Pneutronic/ptc-xae-mcp/releases); to update, run the newer
+installer over the installed version. The app never updates itself and never downloads anything.
+To learn about a new release, use *Menu → Check for updates…* in the host window, or switch on
+*Check for a new release at start* in *Settings…* (off by default). Both send one `HEAD` request to
+`github.com/Pneutronic/ptc-xae-mcp/releases/latest` and compare the version in the redirect; the
+result is a line in the run log and a link to the release page. Details and the administrator
+switch-off in [SECURITY.md](SECURITY.md#update-check-opt-in).
 
 > **Independent project.** Pneutronic XAE MCP is developed and maintained by
 > Pneutronic AG, an official Beckhoff Solution Provider. The software itself is
@@ -81,9 +72,11 @@ learn about a new release:
 
 - **Windows** (WinForms host; the COM Automation Interface and several P/Invoke
   paths are Windows-only).
-- **TwinCAT XAE 3.1.4026** (Beckhoff's engineering environment) installed on
+- **TwinCAT XAE 3.1.4026 or 3.1.4024** (Beckhoff's engineering environment) installed on
   the same machine. The Automation Interface this project drives is part of
-  the XAE install, not a separate download.
+  the XAE install, not a separate download. A project's `TcVersion` selects the XAE host:
+  4026 and later the 64-bit XAE (`TcXaeShell.DTE.17.0`), older versions the 32-bit one
+  (`TcXaeShell.DTE.15.0`).
 - **.NET 10 SDK** to build.
 - Optional, only if you use the corresponding tools:
   - **TE130x (Scope View)** for the Scope/measurement tools.
@@ -96,14 +89,14 @@ this project — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 | Component | Version |
 |---|---|
-| TwinCAT XAE (TcXaeShell) | 3.1.4026.22 |
+| TwinCAT XAE (TcXaeShell) | 3.1.4026.22; 3.1.4024.22 |
 | TwinCAT User Mode Runtime (TC1700) | 3.1.4026.25 |
 | MCP client | Claude Code with Claude models |
 
 Every release runs the unit suite on CI and the live integration suite against a
-real XAE on the versions above (see [CONTRIBUTING.md](CONTRIBUTING.md)). Other
-4026 builds and other MCP clients are expected to work but are not part of the
-release test.
+real XAE 3.1.4026.22 (see [CONTRIBUTING.md](CONTRIBUTING.md)); 3.1.4024.22 is tested on a
+separate machine when a change concerns it. Other 4024/4026 builds and other MCP clients are
+expected to work but are not part of the release test.
 
 ## Build
 
@@ -118,8 +111,9 @@ and how to run each test layer.
 
 ## Run
 
-Start the built `ptc-xae-mcp.exe` (from `src\PtcXaeMcp.WinForms\bin\<Debug|Release>\net10.0-windows\`,
-or the installer under [setup/](setup/)). It opens a small WinForms window and
+Start *Pneutronic XAE MCP* from the Start menu (installed under `C:\Program Files\Pneutronic\ptc-xae-mcp`),
+or a self-built `ptc-xae-mcp.exe` from `src\PtcXaeMcp.WinForms\bin\<Debug|Release>\net10.0-windows\`
+(the installer itself is built from [setup/](setup/)). It opens a small WinForms window and
 always starts the embedded MCP server on `http://localhost:5010` — a plain
 double-click is enough. `--http-server` is still accepted for existing launchers
 and makes a second instance exit quietly (exit code 2) instead of showing a dialog.
@@ -194,7 +188,8 @@ equivalent for another MCP client):
 
 Or run `claude mcp add --transport http ptc-xae http://localhost:5010/`; the window's
 *Menu → Connect a client…* shows both, including the header to add when
-`PTC_XAE_MCP_TOKEN` is set.
+`PTC_XAE_MCP_TOKEN` is set. Step by step for Claude Code (also inside the XAE Shell),
+GitHub Copilot in VS Code and other clients: [docs/integration.md](docs/integration.md).
 
 The exe must already be running (see "Run" above) — the client connects to
 the existing HTTP server rather than launching it. `GET http://localhost:5010/health`
@@ -278,9 +273,8 @@ default** (`failClosed=true`):
   linked for that point;
 - a point without `symbol` only builds the hardware and is counted as
   `notLinked`;
-- the schema no longer creates a GVL: `twincat.gvlName`,
-  `twincat.overwriteExistingGvl` and the tool parameter `overwriteExistingGvl`
-  were removed (see the changelog for the migration).
+- the schema creates no GVL: the `AT %I*` / `AT %Q*` variables are declared in
+  the PLC code beforehand.
 
 Pass `failClosed=false` for the lenient greenfield resolution of PLC and
 master.
@@ -356,7 +350,7 @@ Two rolling log sinks live under `%LOCALAPPDATA%\ptc-xae-mcp\`:
 | `host-<yyyyMMdd>.log` | Global exceptions, server start/stop, session connects, warnings from ASP.NET/Kestrel/the MCP SDK |
 | `activity-<yyyyMMdd-HHmmss-fff>.log` | Per-run JSON-lines trace of every MCP tool call |
 
-See [src/README.md](src/README.md#logs-observability-issue-147) for retention
+See [src/README.md](src/README.md#logs) for retention
 settings and environment variables. `/health` reports the exact current file
 paths.
 

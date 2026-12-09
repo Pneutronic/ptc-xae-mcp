@@ -110,6 +110,11 @@ internal interface ITwinCatSession : IDisposable
     /// </summary>
     string SafetyAddAliasDevice(string signalName, int subType, string? group);
     /// <summary>
+    /// Rename a standard alias device through the XAE (the .sds project item's Name), so the TwinSAFE editor renames
+    /// the file and updates the .splcproj with its checksum; checked before and read back from disk afterwards.
+    /// </summary>
+    string SafetyRenameAliasDevice(string oldName, string newName);
+    /// <summary>
     /// Link the alias device's connection-image symbol to a standard-PLC symbol
     /// via ITcSysManager.LinkVariables. Fails with a clear precondition error when
     /// the safety project has not been mapped/built yet.

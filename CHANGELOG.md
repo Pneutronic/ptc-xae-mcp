@@ -10,6 +10,12 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Added
+- New tool `twincat_safety_rename_alias_device`: renames a standard alias device of the TwinCAT Safety project (for example the defaults `Standard In Var 1` …). The XAE renames the `.sds` item like F2 in the Solution Explorer, so the TwinSAFE editor updates the `.splcproj` entry and its project checksum; the SDSID and the `.sds` content stay. Checks the device and the new name first and reads the files back after; hardware alias devices are refused.
+
+### Fixed
+- The safety tools (`twincat_safety_list`, `twincat_safety_read_io_map`, `twincat_safety_read_program`, `twincat_safety_add_alias_device`) find a TwinSAFE project that the XAE 4026 writes inline into the `.tsproj` (`<Safety><Project PrjFilePath="…">`, no `.xti`). Before, they answered "No TwinCAT Safety project".
+
 ## [4.7.0] - 2026-12-08
 
 Fixes #93, #99, #115, #116, #117, #118, #119, #120, #121 and #122.

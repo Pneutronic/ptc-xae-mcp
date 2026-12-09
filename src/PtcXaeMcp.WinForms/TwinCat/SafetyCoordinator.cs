@@ -39,6 +39,33 @@ internal sealed class SafetyCoordinator(ITwinCatSession session)
         }
     }
 
+    // oldName is matched against the existing devices (the TwinSAFE defaults are "Standard In Var 1" …, not IEC
+    // identifiers), so it only has to be non-blank; newName follows the same rules as a created device.
+    public string RenameAliasDevice(string? oldName, string? newName)
+    {
+        if (string.IsNullOrWhiteSpace(oldName))
+            return "[Error] oldName is required.";
+        if (SafetyAliasRules.ValidateName(newName, "newName") is { } invalid)
+            return invalid;
+        if (string.Equals(oldName, newName, StringComparison.Ordinal))
+            return $"[Error] newName equals oldName '{oldName}'; there is nothing to rename.";
+
+        var error = SessionGuards.RequireOpenSolution(session);
+        if (error is not null) return error;
+
+        try
+        {
+            string result = session.SafetyRenameAliasDevice(oldName, newName!);
+            return result.StartsWith(NoProjectPrefix, StringComparison.Ordinal)
+                ? McpErrors.EnsureError(result)
+                : result;
+        }
+        catch (Exception ex)
+        {
+            return McpErrors.EnsureError(ComCall.IsBusy(ex) ? ComCall.Describe(ex) : ex.Message);
+        }
+    }
+
     private string Read(Func<string> read)
     {
         var error = SessionGuards.RequireOpenSolution(session);

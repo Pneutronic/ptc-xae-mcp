@@ -55,6 +55,50 @@ public class SafetyCoordinatorTests
         Assert.Empty(fake.CallLog);
     }
 
+    // ── rename ───────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("", "bSQ_Request")]
+    [InlineData("   ", "bSQ_Request")]
+    [InlineData("Standard In Var 1", "")]
+    [InlineData("Standard In Var 1", "bSQ Request")]       // not an IEC identifier
+    [InlineData("Standard In Var 1", @"..\bSQ_Evil")]      // path element
+    [InlineData("Standard In Var 1", "xRequest")]          // no safety prefix
+    [InlineData("bSQ_Request", "bSQ_Request")]             // same name
+    public void RenameAliasDevice_Invalid_ReturnsError_WithoutTouchingTheSession(string oldName, string newName)
+    {
+        var fake = Open();
+        string result = new SafetyCoordinator(fake).RenameAliasDevice(oldName, newName);
+        Assert.StartsWith("[Error]", result);
+        Assert.Empty(fake.CallLog);
+    }
+
+    [Fact]
+    public void RenameAliasDevice_DefaultNameWithSpaces_IsAcceptedAsOldName()
+    {
+        var fake = Open();
+        string result = new SafetyCoordinator(fake).RenameAliasDevice("Standard In Var 1", "bSQ_Request");
+        Assert.Contains("SafetyRenameAliasDevice(old=Standard In Var 1,new=bSQ_Request)", fake.CallLog);
+        Assert.Equal("(fake rename)", result);
+    }
+
+    [Fact]
+    public void RenameAliasDevice_SessionThrows_IsError()
+    {
+        var fake = Open();
+        fake.SafetyRenameAliasDeviceThrows = new InvalidOperationException("Alias device 'x' not found in the safety project");
+        Assert.Equal("[Error] Alias device 'x' not found in the safety project",
+            new SafetyCoordinator(fake).RenameAliasDevice("x", "bSQ_Request"));
+    }
+
+    [Fact]
+    public void RenameAliasDevice_NoSolution_IsError()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = true, SolutionOpen = false };
+        Assert.StartsWith("[Error]", new SafetyCoordinator(fake).RenameAliasDevice("Run", "bSQ_Run"));
+        Assert.Empty(fake.CallLog);
+    }
+
     [Fact]
     public void ReadIoMap_SessionThrows_IsError()
     {

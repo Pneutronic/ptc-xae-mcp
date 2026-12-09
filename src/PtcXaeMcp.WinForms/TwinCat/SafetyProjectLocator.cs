@@ -3,8 +3,10 @@ using System.Xml.Linq;
 namespace PtcXaeMcp.WinForms.TwinCat;
 
 /// <summary>
-/// Finds the .splcproj of a Safety project that is nested in the TwinCAT project (<c>&lt;Safety&gt;&lt;Project File="X.xti"/&gt;</c>
-/// in the .tsproj), which is not a top-level project of the DTE solution. COM-free so it is unit-tested on disk layouts.
+/// Finds the .splcproj of a Safety project that is nested in the TwinCAT project, which is not a top-level
+/// project of the DTE solution. The .tsproj names it in one of two ways: <c>&lt;Safety&gt;&lt;Project File="X.xti"/&gt;</c>
+/// (the project kept in its own .xti) or <c>&lt;Safety&gt;&lt;Project PrjFilePath="X\X.splcproj" …&gt;</c> (written inline,
+/// as the XAE 4026 does for a newly added TwinSAFE project). COM-free so it is unit-tested on disk layouts.
 /// </summary>
 internal static class SafetyProjectLocator
 {
@@ -14,13 +16,25 @@ internal static class SafetyProjectLocator
         {
             string dir = Path.GetDirectoryName(tsprojPath)!;
             var doc = XDocument.Load(tsprojPath);
-            var entries = doc.Descendants().Where(e => e.Name.LocalName == "Safety")
+            var projects = doc.Descendants().Where(e => e.Name.LocalName == "Safety")
                 .SelectMany(s => s.Elements().Where(p => p.Name.LocalName == "Project"))
+                .ToList();
+            if (projects.Count == 0) return null;
+
+            // 0. Inline project: PrjFilePath names the .splcproj itself, relative to the .tsproj.
+            foreach (var p in projects)
+            {
+                string? prj = (string?)p.Attribute("PrjFilePath");
+                if (string.IsNullOrWhiteSpace(prj)) continue;
+                string candidate = Path.GetFullPath(Path.Combine(dir, prj.Replace('\\', Path.DirectorySeparatorChar)));
+                if (File.Exists(candidate)) return candidate;
+            }
+
+            var entries = projects
                 .Select(p => (string?)p.Attribute("File"))
                 .Where(f => !string.IsNullOrWhiteSpace(f))
                 .Select(f => f!.Replace('\\', Path.DirectorySeparatorChar))
                 .ToList();
-            if (entries.Count == 0) return null;
 
             foreach (string entry in entries)
             {

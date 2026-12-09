@@ -118,6 +118,27 @@ public class BuildTruthTests
         BuildTruth.ClassifyErrorItem(2, "not defined", output).Should().Be("warning");
     }
 
+    // Issue #125: after a TwinSAFE Verify every row carries ErrorLevel 2 and no compiler line; the severity the Error
+    // List window files the row under (its filter pass) decides.
+    [Theory]
+    [InlineData("error", "The port Restart of FBEstop1 must be connected.")]
+    [InlineData("warning", "Alias Device 'Standard Out Var 5' is not connected to the application.")]
+    [InlineData("message", "device 'EL1008' loaded")]
+    public void ClassifyErrorItem_TheWindowCategoryDecides_OverLevelAndOutput(string category, string description)
+    {
+        string output = $"x.TcPOU(1) : warning: C0001: {description}";
+        BuildTruth.ClassifyErrorItem(2, description, output, category).Should().Be(category);
+        BuildTruth.ClassifyErrorItem(4, description, null, category).Should().Be(category);
+    }
+
+    [Fact]
+    public void ClassifyErrorItem_WithoutCategory_KeepsTheOldRules()
+    {
+        BuildTruth.ClassifyErrorItem(2, "The port Restart of FBEstop1 must be connected.", null, null).Should().Be("warning");
+        BuildTruth.ClassifyErrorItem(2, "same text", "b.TcPOU(2) : error: C0002: same text", null).Should().Be("error");
+        BuildTruth.ClassifyErrorItem(2, "same text", null, "bogus").Should().Be("warning");
+    }
+
     [Fact]
     public void Coordinator_ShowsTheReasonForAFailedBuild()
     {

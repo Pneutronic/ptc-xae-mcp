@@ -2,8 +2,10 @@
 
 Pneutronic XAE MCP (`ptc-xae-mcp`) runs a local HTTP server (Kestrel, port 5010) that exposes the
 MCP protocol and a small set of tools that can read and write a TwinCAT XAE
-project and control a real PLC runtime. This document describes the
-security model as of the hardening in issue #156.
+project and control a real PLC runtime. This document describes its
+security model. What the connected clients may do (access level, NetId lists,
+variable-write lists, human confirmation) is set by the access policy described
+in the README, section *Security model*.
 
 ## Threat model
 
@@ -67,19 +69,30 @@ tell whether the rest of the API needs the token before trying it.
 ## File-path allow-list (`PathPolicy`)
 
 Several MCP tools accept an arbitrary file-system path as a parameter
-(reading a PLC source body from a file, writing an exported library or
+(reading PLC source from a file, writing an exported library, archive or
 scope recording, importing an IODD, starting a runtime executable). Every
 such parameter is checked by `Security/PathPolicy.cs`
 (`Security/McpPathGuard.cs` adapts it to each tool's "[Error] ..." string
 convention) **before** the coordinator or any COM/filesystem call runs:
 
-- `write_pou_body` / `write_pou_member` (`declarationFile`,
-  `implementationFile`)
-- `write_gvl` (`declarationFile`)
-- `plcopen_export` / `plcopen_import` (`filePath`)
-- `install_library` (`libraryPath`), `save_as_library` (`outputPath`)
-- `get_mapping_info` (`outputPath`), `save_scope_data` (`path`)
-- `import_iodd` (`sourcePath`)
+- PLC source and projects: `twincat_plc_write` (`declarationFile`,
+  `implementationFile`), `twincat_plcopen_export` / `twincat_plcopen_import`
+  (`filePath`), `twincat_plc_project_create` (`template`),
+  `twincat_plc_project_add_existing` (`path`), `twincat_plc_project_export` /
+  `twincat_plc_project_import` (`tpzipPath`), `twincat_plc_instance_from_tmc`
+  (`tmcPath`), `twincat_plc_static_analysis` (`settingsFile`),
+  `twincat_visu_apply` (`pageFile`)
+- Solutions: `twincat_solution_create` (`destDir`),
+  `twincat_solution_save_archive` / `twincat_solution_open_archive`
+  (`tszipPath`, `destDir`)
+- Libraries: `twincat_install_library` (`libraryPath`),
+  `twincat_save_as_library` and `twincat_library_signatures` (`outputPath`)
+- Files written or read by other tools: `twincat_get_mapping_info`
+  (`outputPath`), `twincat_save_scope_data` / `twincat_read_scope_file` /
+  `twincat_convert_scope_file` (`path`, `targetPath`), `twincat_import_iodd`
+  (`sourcePath`), `twincat_tcunit_results` (`junitPath`),
+  `twincat_motion_design_create` / `twincat_motion_design_read` (`targetPath`,
+  `path`), the HMI tools that take a `.tmc` file (`tmcFile`)
 
 A path is allowed only when it resolves (`Path.GetFullPath`) under one of:
 
@@ -101,23 +114,20 @@ A disallowed path is rejected with an `[Error] <param>: ...` string,
 matching every other tool's existing error convention, and never reaches
 the filesystem or a COM call.
 
-`umr_start`'s `exePath` gets a narrower check
+`twincat_umr_start`'s `exePath` gets a narrower check
 (`PathPolicy.IsAllowedRuntimeExe`): it must be an `.exe` under a local
 TwinCAT installation directory specifically — it can never point to an
 arbitrary executable, even one inside an otherwise-allowed root.
 
 ## Beckhoff DLLs are not redistributed by default
 
-Unrelated to network security but part of the same hardening pass
-(#156 item 4): the TcEventLogger ADS-proxy managed interop assembly and
-its native companion DLL are proprietary Beckhoff components. By default
-(`BundleBeckhoffDlls=false`, the new default) they are not copied into
-the build output/installer — they are resolved at runtime from the local
-TwinCAT installation by `Security`'s sibling,
-`TwinCat/BeckhoffAssemblyResolver.cs` (an `AssemblyLoadContext.Resolving`
-handler and a `NativeLibrary` DllImport resolver). See
-`THIRD-PARTY-NOTICES.md` for why, and the "Needs live verification"
-section below for what a live run must confirm.
+The TcEventLogger ADS-proxy managed interop assembly and its native
+companion DLL are proprietary Beckhoff components. By default
+(`BundleBeckhoffDlls=false`) they are not copied into the build output or
+the installer — they are resolved at runtime from the local TwinCAT
+installation by `TwinCat/BeckhoffAssemblyResolver.cs` (an
+`AssemblyLoadContext.Resolving` handler and a `NativeLibrary` DllImport
+resolver). See `THIRD-PARTY-NOTICES.md` for why.
 
 ## Update check (opt-in)
 
@@ -140,8 +150,8 @@ whether a newer release exists (`Updates/UpdateCheck.cs`):
 - **The result.** A line in the run log, a note in the header and the menu
   item renamed to *Update available: x.y.z…*, which opens the release page in
   the browser. Installing remains the manual, administrator-driven step
-  described in the README (download, check the `.sha256`, run the installer)
-  or `winget upgrade`.
+  described in the README (download from GitHub Releases, check the
+  `.sha256`, run the installer).
 - **Switching it off for everyone.** Administrators set the machine policy
   `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Pneutronic\ptc-xae-mcp\DisableUpdateCheck`
   (DWORD) to `1`: the box is then disabled and unchecked, the menu item is
@@ -154,40 +164,19 @@ whether a newer release exists (`Updates/UpdateCheck.cs`):
   code-signed; see the README), and a newer version is not a reason to
   interrupt a commissioning session: the app never restarts itself.
 
-## Needs live verification (not exercised in this sandbox)
+## Checking it yourself
 
-This hardening was implemented and unit-tested (`LocalhostGuardTests`,
-`PathPolicyTests`) in a sandbox without a running MCP server or live
-TwinCAT XAE. The maintainer must verify, against the real server:
+An administrator can confirm the network checks against a running server:
 
-1. **Host/Origin middleware** — start the server, then:
-   - `curl -H "Host: evil.example" http://localhost:5010/health` → expect
-     `403`.
-   - A normal MCP client request (Claude Code, or `curl` without a custom
-     Host header) still succeeds end to end (handshake + at least one
-     tool call) — the middleware must not have broken the happy path.
-   - A request with a non-loopback `Origin` header → expect `403`.
-2. **Bearer token** — set `PTC_XAE_MCP_TOKEN`, restart the server, and
-   confirm: a tool call without the header → `401`; `/health` without the
-   header → `200` with `"authRequired": true`; a tool call with the
-   correct `Authorization: Bearer <token>` → succeeds.
-3. **PathPolicy against real tool calls** — with a live solution open,
-   confirm a `write_pou_body` call with `declarationFile` pointing outside
-   every allowed root is refused with the new `[Error] declarationFile: ...`
-   message instead of reaching the coordinator, and that a legitimate
-   in-solution or `%TEMP%` path still works exactly as before.
-4. **Beckhoff DLL runtime loading** (`BeckhoffAssemblyResolver`) — build
-   with the new default (`BundleBeckhoffDlls` unset/false), do **not**
-   copy the DLLs manually, start the host, and exercise
-   `twincat_read_event_logger`/`twincat_confirm_event_logger` against a
-   running TC3 runtime. Confirm the managed interop assembly and the
-   native `TcEventLoggerAdsProxy.dll` both load from the TwinCAT
-   installation directory (not from the app base directory), and that the
-   existing `0x8007007E` diagnostic in `DescribeEventLoggerError` still
-   fires correctly if the resolver's search comes up empty (e.g. rename
-   the TwinCAT `TcEventloggerV2` folder temporarily to simulate a missing
-   install). Then confirm `-p:BundleBeckhoffDlls=true` still reproduces the
-   old bundle-everything behavior for anyone who needs it.
+- `curl -H "Host: evil.example" http://localhost:5010/health` answers `403`;
+  the same request without the custom `Host` header answers `200`.
+- A request with a non-loopback `Origin` header answers `403`.
+- With `PTC_XAE_MCP_TOKEN` set (and the server restarted), an MCP request
+  without `Authorization: Bearer <token>` answers `401`, `/health` still
+  answers `200` with `"authRequired": true`, and a request with the token works.
+- A tool path parameter outside every allowed root (for example
+  `twincat_plc_write` with a `declarationFile` on another drive) is refused
+  with `[Error] declarationFile: ...` and nothing is read or written.
 
 ## Reporting a vulnerability
 

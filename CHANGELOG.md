@@ -15,6 +15,7 @@ pull-request numbers refer to those.
 
 ### Fixed
 - The safety tools (`twincat_safety_list`, `twincat_safety_read_io_map`, `twincat_safety_read_program`, `twincat_safety_add_alias_device`) find a TwinSAFE project that the XAE 4026 writes inline into the `.tsproj` (`<Safety><Project PrjFilePath="…">`, no `.xti`). Before, they answered "No TwinCAT Safety project".
+- The safety tools decode the MSBuild escaping the XAE writes into `.splcproj` include paths (`%28`/`%29` for parentheses): an alias device such as `Box 1 (EL1918).sds` is read instead of being reported as a missing file, which also kept `twincat_safety_add_alias_device` from reloading. Paths the server writes are escaped the same way (#126).
 
 ## [4.7.0] - 2026-12-08
 

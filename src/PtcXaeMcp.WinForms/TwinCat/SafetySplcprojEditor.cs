@@ -50,7 +50,7 @@ internal static class SafetySplcprojEditor
         // Same namespace as the MSBuild root — CreateElement("None") without it would serialise as
         // <None xmlns=""> and MSBuild rejects that element.
         XmlElement noneEl = doc.CreateElement("None", root.NamespaceURI);
-        noneEl.SetAttribute("Include", relativeIncludePath);
+        noneEl.SetAttribute("Include", MsBuildEscaping.Escape(relativeIncludePath));   // issue #126
 
         // Append after the last registered .sds when there is one (keeps alias devices together and
         // reuses that line's indentation); otherwise into an ItemGroup that already holds <None>.
@@ -83,8 +83,9 @@ internal static class SafetySplcprojEditor
             if (n is XmlElement e && e.HasAttribute("Include")) yield return e;
     }
 
+    // Compares real paths: an attribute read from the file is MSBuild-unescaped first (issue #126).
     private static string NormalizeInclude(string path) =>
-        path.Trim().Replace('/', '\\');
+        MsBuildEscaping.Unescape(path.Trim()).Replace('/', '\\');
 
     // ── file I/O helpers ──────────────────────────────────────────────────────
 

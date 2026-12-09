@@ -43,7 +43,8 @@ internal static class SafetySplcprojParser
             {
                 foreach (XmlNode node in noneItems)
                 {
-                    string include = node.Attributes!["Include"]!.Value.Trim();
+                    // Issue #126: the XAE writes MSBuild escaping ('(' = %28); every path here is the real one.
+                    string include = MsBuildEscaping.Unescape(node.Attributes!["Include"]!.Value.Trim());
                     string ext = Path.GetExtension(include).ToLowerInvariant();
 
                     if (ext == ".sds")

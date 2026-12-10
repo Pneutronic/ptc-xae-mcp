@@ -174,6 +174,8 @@ public partial class McpServerTests
         Assert.Contains("twincat_safety_read_program", names);
         Assert.Contains("twincat_safety_add_alias_device", names);
         Assert.Contains("twincat_safety_rename_alias_device", names);
+        Assert.Contains("twincat_safety_run_commands", names);
+        Assert.Contains("twincat_safety_link_variables", names);
         Assert.Contains("twincat_safety_link_alias_device", names);
         Assert.Contains("twincat_safety_probe_create_alias", names);
     }

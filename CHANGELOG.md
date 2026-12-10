@@ -10,6 +10,11 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Added
+- New tool `twincat_safety_run_commands`: creates function blocks and assigns variables in a TwinSAFE group through the command line of the graphical group editor, so the editor itself builds the logic and writes the group file. A script is a list of statements ending with `;`: `<type> <instance> <network>` (for example `safeEstop FBEStop1 Network1`) and `<fb>-><port> = <variable>`. The script is checked against the saved group first (network, free instance name, port, port still free), runs as one editor transaction (all statements or none; a refused statement is named), is saved by the editor and read back from the file statement by statement. Connections between blocks and block parameters stay with the editor.
+- New tool `twincat_safety_link_variables`: links variables of a TwinSAFE group to alias-device inputs and outputs through the editor's own mapping dialog, one link per line (`<variable> <- <alias device> | <io>` for an input, `<variable> -> <alias device> | <io>` for an output). Checks first that the variable and the alias device exist and that the variable has nothing on that side yet; presses OK only when the dialog shows exactly the one IO as selected; a failed link drops all links of the call. The editor saves and every link is read back from the group file (variable, side, SDSID). Alias devices are not created.
+- Both tools save a group that does not validate yet (variables not linked or not used so far): the editor's question "There were validation errors, continue save?" is answered with Yes and the result carries a `[Warn]` line.
+
 ## [4.8.0] - 2026-12-09
 
 Fixes #125 and #126.

@@ -99,6 +99,86 @@ public class SafetyCoordinatorTests
         Assert.Empty(fake.CallLog);
     }
 
+    [Theory]
+    [InlineData("")]                                   // nothing
+    [InlineData("FBA->AndOut = FBB->AndIn1;")]         // block-to-block connection: drawn in the editor
+    [InlineData("safeAnd FBA Net1; nonsense here;")]   // one bad statement stops the whole script
+    public void RunCommands_InvalidScript_ReturnsError_WithoutTouchingTheSession(string commands)
+    {
+        var fake = Open();
+        string result = new SafetyCoordinator(fake).RunCommands(null, commands, save: true);
+        Assert.StartsWith("[Error]", result);
+        Assert.Contains("nothing was sent to the editor", result);
+        Assert.Empty(fake.CallLog);
+    }
+
+    [Fact]
+    public void RunCommands_ValidScript_ReachesTheSession_WithTrimmedGroup()
+    {
+        var fake = Open();
+        string result = new SafetyCoordinator(fake).RunCommands(" Group1 ", "safeAnd FBA Net1; FBA->AndIn1 = X;", save: false);
+        Assert.Contains("SafetyRunCommands(group=Group1,save=False,commands=safeAnd FBA Net1; FBA->AndIn1 = X;)", fake.CallLog);
+        Assert.Equal("(fake run commands)", result);
+    }
+
+    [Fact]
+    public void RunCommands_BlankGroup_IsError()
+    {
+        var fake = Open();
+        Assert.StartsWith("[Error] group must not be blank", new SafetyCoordinator(fake).RunCommands("  ", "safeAnd FBA Net1;", save: true));
+        Assert.Empty(fake.CallLog);
+    }
+
+    [Fact]
+    public void RunCommands_SessionThrows_IsError_AndNoSolutionToo()
+    {
+        var fake = Open();
+        fake.SafetyRunCommandsThrows = new InvalidOperationException("The TwinSAFE editor refused statement #2");
+        Assert.Equal("[Error] The TwinSAFE editor refused statement #2",
+            new SafetyCoordinator(fake).RunCommands(null, "safeAnd FBA Net1; FBA->AndIn9 = X;", save: true));
+
+        var closed = new FakeTwinCatSession { IsConnected = true, SolutionOpen = false };
+        Assert.StartsWith("[Error]", new SafetyCoordinator(closed).RunCommands(null, "safeAnd FBA Net1;", save: true));
+        Assert.Empty(closed.CallLog);
+    }
+
+    [Theory]
+    [InlineData("")]                           // nothing
+    [InlineData("SI_A Term 5")]                // no direction
+    [InlineData("SI_A <- Term 5\nnonsense")]   // one bad line stops the whole call
+    public void LinkVariables_InvalidLinks_ReturnError_WithoutTouchingTheSession(string links)
+    {
+        var fake = Open();
+        string result = new SafetyCoordinator(fake).LinkVariables(null, links, save: true);
+        Assert.StartsWith("[Error]", result);
+        Assert.Contains("nothing was changed", result);
+        Assert.Empty(fake.CallLog);
+    }
+
+    [Fact]
+    public void LinkVariables_ValidLinks_ReachTheSession_WithTrimmedGroup()
+    {
+        var fake = Open();
+        string result = new SafetyCoordinator(fake).LinkVariables(" Group1 ", "SI_A <- Term 5 | In1", save: false);
+        Assert.Contains("SafetyLinkVariables(group=Group1,save=False,links=SI_A <- Term 5 | In1)", fake.CallLog);
+        Assert.Equal("(fake link variables)", result);
+    }
+
+    [Fact]
+    public void LinkVariables_BlankGroup_SessionThrows_NoSolution_AreErrors()
+    {
+        var fake = Open();
+        Assert.StartsWith("[Error] group must not be blank", new SafetyCoordinator(fake).LinkVariables("  ", "SI_A <- Term 5", save: true));
+        Assert.Empty(fake.CallLog);
+
+        fake.SafetyLinkVariablesThrows = new InvalidOperationException("Link #1 failed");
+        Assert.Equal("[Error] Link #1 failed", new SafetyCoordinator(fake).LinkVariables(null, "SI_A <- Term 5", save: true));
+
+        var closed = new FakeTwinCatSession { IsConnected = true, SolutionOpen = false };
+        Assert.StartsWith("[Error]", new SafetyCoordinator(closed).LinkVariables(null, "SI_A <- Term 5", save: true));
+        Assert.Empty(closed.CallLog);
+    }
+
     [Fact]
     public void ReadIoMap_SessionThrows_IsError()
     {

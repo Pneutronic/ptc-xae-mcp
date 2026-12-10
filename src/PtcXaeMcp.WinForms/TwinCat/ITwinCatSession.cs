@@ -115,6 +115,18 @@ internal interface ITwinCatSession : IDisposable
     /// </summary>
     string SafetyRenameAliasDevice(string oldName, string newName);
     /// <summary>
+    /// Run a command script (create function blocks, assign variables to ports) through the command line of the
+    /// TwinSAFE group editor: checked against the group file first, sent as one editor transaction, saved by the
+    /// editor when <paramref name="save"/> is set and then read back from the file.
+    /// </summary>
+    string SafetyRunCommands(string? group, string commands, bool save);
+    /// <summary>
+    /// Link variables of a TwinSAFE group to alias-device IOs through the group editor's Variables table and mapping
+    /// dialog: checked against the group file and the alias devices first, one link after the other, saved by the
+    /// editor when <paramref name="save"/> is set and then read back from the file.
+    /// </summary>
+    string SafetyLinkVariables(string? group, string links, bool save);
+    /// <summary>
     /// Link the alias device's connection-image symbol to a standard-PLC symbol
     /// via ITcSysManager.LinkVariables. Fails with a clear precondition error when
     /// the safety project has not been mapped/built yet.

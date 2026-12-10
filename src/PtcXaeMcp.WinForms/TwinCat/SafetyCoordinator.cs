@@ -66,6 +66,56 @@ internal sealed class SafetyCoordinator(ITwinCatSession session)
         }
     }
 
+    // The script is parsed here first, so a text that is no script never reaches the XAE; the checks against the
+    // group file (networks, instance names, ports) follow in the session, which knows where the project is.
+    public string RunCommands(string? group, string? commands, bool save)
+    {
+        SafetyCommandParseResult parsed = SafetyCommandScript.Parse(commands);
+        if (parsed.Errors.Count > 0)
+            return "[Error] The command script is not valid; nothing was sent to the editor.\n  " + string.Join("\n  ", parsed.Errors);
+        if (group is not null && string.IsNullOrWhiteSpace(group))
+            return "[Error] group must not be blank (omit it when the project has a single group).";
+
+        var error = SessionGuards.RequireOpenSolution(session);
+        if (error is not null) return error;
+
+        try
+        {
+            string result = session.SafetyRunCommands(group?.Trim(), commands!, save);
+            return result.StartsWith(NoProjectPrefix, StringComparison.Ordinal)
+                ? McpErrors.EnsureError(result)
+                : result;
+        }
+        catch (Exception ex)
+        {
+            return McpErrors.EnsureError(ComCall.IsBusy(ex) ? ComCall.Describe(ex) : ex.Message);
+        }
+    }
+
+    public string LinkVariables(string? group, string? links, bool save)
+    {
+        SafetyVariableLinkParseResult parsed = SafetyVariableLinkPlanner.Parse(links);
+        if (parsed.Errors.Count > 0)
+            return "[Error] The links are not valid; nothing was changed.\n  " + string.Join("\n  ", parsed.Errors);
+        if (group is not null && string.IsNullOrWhiteSpace(group))
+            return "[Error] group must not be blank (omit it when the project has a single group).";
+
+        var error = SessionGuards.RequireOpenSolution(session);
+        if (error is not null) return error;
+
+        try
+        {
+            string result = session.SafetyLinkVariables(group?.Trim(), links!, save);
+            return result.StartsWith(NoProjectPrefix, StringComparison.Ordinal)
+                ? McpErrors.EnsureError(result)
+                : result;
+        }
+        catch (Exception ex)
+        {
+            return McpErrors.EnsureError(ComCall.IsBusy(ex) ? ComCall.Describe(ex) : ex.Message);
+        }
+    }
+
     private string Read(Func<string> read)
     {
         var error = SessionGuards.RequireOpenSolution(session);

@@ -73,6 +73,24 @@ internal sealed partial class FakeTwinCatSession
         return SafetyRenameAliasDeviceResult;
     }
 
+    public string SafetyRunCommandsResult { get; set; } = "(fake run commands)";
+    public Exception? SafetyRunCommandsThrows { get; set; }
+    public string SafetyRunCommands(string? group, string commands, bool save)
+    {
+        CallLog.Add($"SafetyRunCommands(group={group},save={save},commands={commands})");
+        if (SafetyRunCommandsThrows is not null) throw SafetyRunCommandsThrows;
+        return SafetyRunCommandsResult;
+    }
+
+    public string SafetyLinkVariablesResult { get; set; } = "(fake link variables)";
+    public Exception? SafetyLinkVariablesThrows { get; set; }
+    public string SafetyLinkVariables(string? group, string links, bool save)
+    {
+        CallLog.Add($"SafetyLinkVariables(group={group},save={save},links={links})");
+        if (SafetyLinkVariablesThrows is not null) throw SafetyLinkVariablesThrows;
+        return SafetyLinkVariablesResult;
+    }
+
     public string SafetyLinkAliasDeviceResult { get; set; } = "(fake link)";
     public Exception? SafetyLinkAliasDeviceThrows { get; set; }
     public string SafetyLinkAliasDevice(string aliasDevicePath, string plcSymbolPath)

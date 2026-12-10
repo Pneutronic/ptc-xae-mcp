@@ -10,6 +10,8 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.9.0] - 2026-12-10
+
 ### Added
 - New tool `twincat_safety_run_commands`: creates function blocks and assigns variables in a TwinSAFE group through the command line of the graphical group editor, so the editor itself builds the logic and writes the group file. A script is a list of statements ending with `;`: `<type> <instance> <network>` (for example `safeEstop FBEStop1 Network1`) and `<fb>-><port> = <variable>`. The script is checked against the saved group first (network, free instance name, port, port still free), runs as one editor transaction (all statements or none; a refused statement is named), is saved by the editor and read back from the file statement by statement. Connections between blocks and block parameters stay with the editor.
 - New tool `twincat_safety_link_variables`: links variables of a TwinSAFE group to alias-device inputs and outputs through the editor's own mapping dialog, one link per line (`<variable> <- <alias device> | <io>` for an input, `<variable> -> <alias device> | <io>` for an output). Checks first that the variable and the alias device exist and that the variable has nothing on that side yet; presses OK only when the dialog shows exactly the one IO as selected; a failed link drops all links of the call. The editor saves and every link is read back from the group file (variable, side, SDSID). Alias devices are not created.
@@ -1226,7 +1228,9 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.7.0...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.9.0...HEAD
+[4.9.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.9.0
+[4.8.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.8.0
 [4.7.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.7.0
 [4.6.3]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.3
 [4.6.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.6.2

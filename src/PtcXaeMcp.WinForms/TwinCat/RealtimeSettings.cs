@@ -73,7 +73,11 @@ internal sealed record PlcInstanceContext(string InstancePath, string TaskName, 
 /// Priority and CycleTime (in ns, 10 ms = 10000000). It is a copy of the task's values. The XAE 3.1.4026.22 updates the
 /// priority when the task changes, but not the cycle time; a PLC build refreshes the cycle time only when the TMC content
 /// changes (not an up-to-date build, a rebuild or a reopen). A ConsumeXml replaces the whole Contexts list: a partial Context
-/// strips it down to its Id, the complete list with one value changed takes exactly that value (seen live).
+/// strips it down to its Id, the complete list with one value changed takes exactly that value (seen live). The XAE reads the
+/// contexts from the task again when the instance is disabled (ConsumeXml <c>&lt;Disabled&gt;true</c>) and enabled again
+/// (<c>false</c>): the cycle time follows the task, links and the rest of the instance stay (live 3.1.4026.22, a fixture and a
+/// project with 623 links); the DTE property <c>Disabled</c> does not take the value, and <c>false</c> on an active instance
+/// changes nothing.
 /// </summary>
 internal static class PlcInstanceContextXml
 {
@@ -124,6 +128,22 @@ internal static class PlcInstanceContextXml
             changed = true;
         }
         return changed ? Wrap(copy) : null;
+    }
+
+    /// <summary>The ConsumeXml payload that sets only the Disabled flag of the instance node.</summary>
+    public static string DisabledPayload(bool disabled) =>
+        new XElement("TreeItem", new XElement("Disabled", disabled ? "true" : "false")).ToString(SaveOptions.DisableFormatting);
+
+    /// <summary>True when the instance's ProduceXml carries <c>&lt;Disabled&gt;true</c>; null when the flag cannot be read.</summary>
+    public static bool? IsDisabled(string? instanceXml)
+    {
+        if (string.IsNullOrWhiteSpace(instanceXml)) return null;
+        try
+        {
+            string? v = ((string?)XElement.Parse(instanceXml).Element("Disabled"))?.Trim();
+            return v is null ? null : string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (XmlException) { return null; }
     }
 
     /// <summary>The ConsumeXml payload that puts the Contexts list of <paramref name="instanceXml"/> back as it is.</summary>

@@ -178,24 +178,15 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
     }
 
     // Every PLC instance keeps a copy of the task's cycle time in its task context (Contexts/Context/CycleTime, ns, in the
-    // .tsproj/.xti). The XAE 3.1.4026.22 does not update it when the task changes (the priority it does), and a PLC build only
-    // when the TMC content changes. It is set here with the complete Contexts list (a partial one strips the context), read
-    // back element for element, and put back as it was when the read-back differs.
+    // .tsproj/.xti). The XAE 3.1.4026.22 does not update it when the task changes (the priority it does). The XAE reads it again
+    // when the instance is disabled and enabled again (PlcContextRefresher); only when the read-back still shows another value
+    // is it set with the complete Contexts list (a partial one strips the context), read back element for element, and put back
+    // as it was when that differs too.
     private void SyncPlcContexts(string taskName, string? taskObjectId, uint ticks, List<string> lines)
     {
         ulong wantedNs = (ulong)ticks * 100;
         List<string> instances;
-        try
-        {
-            instances = [];
-            foreach (var plc in session.ListAllTreeChildren("TIPC"))
-            {
-                string plcPath = $"TIPC^{plc.Name}";
-                instances.AddRange(session.ListAllTreeChildren(plcPath)
-                    .Where(c => c.ItemType == PlcInstanceContextXml.InstanceItemType)
-                    .Select(c => $"{plcPath}^{c.Name}"));
-            }
-        }
+        try { instances = PlcContextRefresher.ListInstances(session); }
         catch (Exception ex) when (!ComCall.IsBusy(ex))
         {
             lines.Add($"[Warn] The PLC instances could not be listed ({ComCall.Describe(ex).Replace("[Error] ", "")}); their copy of the " +
@@ -203,27 +194,31 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
             return;
         }
 
+        var refresher = new PlcContextRefresher(session);
         foreach (string instance in instances)
         {
             try
             {
                 string before = session.ProduceTreeItemXml(instance);
-                string? payload = PlcInstanceContextXml.BuildCycleUpdate(before, taskName, taskObjectId, wantedNs);
-                if (payload is null) continue;
+                if (PlcInstanceContextXml.BuildCycleUpdate(before, taskName, taskObjectId, wantedNs) is null) continue;
                 string old = Describe(PlcInstanceContextXml.Parse(before, instance)
                     .FirstOrDefault(c => string.Equals(c.TaskName, taskName, StringComparison.OrdinalIgnoreCase))?.CycleTimeNs);
 
-                session.ConsumeTreeItemXml(instance, payload);
-                string readBack = session.ProduceTreeItemXml(instance);
-                if (PlcInstanceContextXml.SameContexts(payload, readBack))
+                var r = refresher.Refresh(instance);
+                if (r.Problem is not null)
                 {
-                    lines.Add($"PLC instance '{instance}': task context of '{taskName}' cycle time {old} -> {PlcTaskCoordinator.DescribeCycle(ticks)} (read-back).");
+                    lines.Add($"[Warn] PLC instance '{instance}': the task context of '{taskName}' still carries {old}: {r.Problem}. " +
+                              "Check it in the XAE (PLC instance > Context) before activating.");
                     continue;
                 }
-                string? restore = PlcInstanceContextXml.BuildRestore(before);
-                if (restore is not null) session.ConsumeTreeItemXml(instance, restore);
-                lines.Add($"[Warn] PLC instance '{instance}': the task context did not take cycle time {PlcTaskCoordinator.DescribeCycle(ticks)} " +
-                          $"(read-back differs); the context was put back and still carries {old}. Check it in the XAE (PLC instance > Context) before activating.");
+                string afterXml = session.ProduceTreeItemXml(instance);
+                if (PlcInstanceContextXml.BuildCycleUpdate(afterXml, taskName, taskObjectId, wantedNs) is null)
+                {
+                    lines.Add($"PLC instance '{instance}': task context of '{taskName}' cycle time {old} -> {PlcTaskCoordinator.DescribeCycle(ticks)} " +
+                              "(read again by the XAE after disable/enable, read-back).");
+                    continue;
+                }
+                SetContextDirectly(instance, afterXml, taskName, taskObjectId, wantedNs, ticks, old, lines);
             }
             catch (Exception ex) when (!ComCall.IsBusy(ex))
             {
@@ -231,6 +226,26 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
                           $"({ComCall.Describe(ex).Replace("[Error] ", "")}). Check it in the XAE (PLC instance > Context) before activating.");
             }
         }
+    }
+
+    // Fallback when the XAE did not take the value over by itself: the complete Contexts list with the one value changed.
+    private void SetContextDirectly(string instance, string before, string taskName, string? taskObjectId, ulong wantedNs, uint ticks,
+        string old, List<string> lines)
+    {
+        string? payload = PlcInstanceContextXml.BuildCycleUpdate(before, taskName, taskObjectId, wantedNs);
+        if (payload is null) return;
+        session.ConsumeTreeItemXml(instance, payload);
+        string readBack = session.ProduceTreeItemXml(instance);
+        if (PlcInstanceContextXml.SameContexts(payload, readBack))
+        {
+            lines.Add($"PLC instance '{instance}': task context of '{taskName}' cycle time {old} -> {PlcTaskCoordinator.DescribeCycle(ticks)} " +
+                      "(set directly, the XAE did not re-read it; read-back).");
+            return;
+        }
+        string? restore = PlcInstanceContextXml.BuildRestore(before);
+        if (restore is not null) session.ConsumeTreeItemXml(instance, restore);
+        lines.Add($"[Warn] PLC instance '{instance}': the task context did not take cycle time {PlcTaskCoordinator.DescribeCycle(ticks)} " +
+                  $"(read-back differs); the context was put back and still carries {old}. Check it in the XAE (PLC instance > Context) before activating.");
     }
 
     private static string Describe(ulong? ns) =>

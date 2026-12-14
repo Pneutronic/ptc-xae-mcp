@@ -25,7 +25,8 @@ internal sealed partial class TwinCatMcpTools
                  "and saves; a value the XAE did not take is reported with [Warn], none taken is an [Error] without saving. Effective " +
                  "at the next Activate Configuration. A new cycle time warns when it is not a multiple of the base time, and is also " +
                  "set in the task context of every PLC instance that calls the task (.tsproj/.xti Contexts/Context/CycleTime), which " +
-                 "the XAE does not update by itself; read back, put back with [Warn] when the XAE does not take it.")]
+                 "the XAE does not update by itself: the instance is disabled and enabled again so the XAE reads the context from the task " +
+                 "(twincat_plc_refresh_contexts); read back, [Warn] when it still differs.")]
     public string TaskConfigure(
         [Description("The task: its name (e.g. 'PlcTask') or tree path (e.g. 'TINC^NC-Task 1 SAF') from twincat_task_list.")] string task,
         [Description("New priority 1..63 (lower = more urgent); unique across all tasks.")] int? priority = null,
@@ -38,7 +39,7 @@ internal sealed partial class TwinCatMcpTools
                 new TaskCoordinator(bridge.Dispatcher.Session).Configure(task, priority, cycleTimeMs, amsPort, disabled)), cancellationToken);
 
     [McpServerTool(Name = "twincat_realtime_settings", ReadOnly = true)]
-    [Description("Read the real-time settings (SYSTEM > Real-Time): every real-time CPU with its base time and load limit. Read-only; " +
+    [Description("Read the real-time settings: base time and load limit of every CPU. Found at SYSTEM > Real-Time. Read-only; " +
                  "needs an open solution. Returns a summary line and JSON { affinity, maxCpus, cpus: [{ id, baseTimeMs, baseTime100ns, " +
                  "loadLimitPercent }], allowedBaseTimesMs }. Every task cycle time is a whole multiple of its CPU's base time.")]
     public string ReadRealtimeSettings(CancellationToken cancellationToken = default)
@@ -46,7 +47,7 @@ internal sealed partial class TwinCatMcpTools
             bridge.Dispatcher.Run(() => new RealtimeCoordinator(bridge.Dispatcher.Session).Settings()), cancellationToken);
 
     [McpServerTool(Name = "twincat_set_base_time", ReadOnly = false, Destructive = true)]
-    [Description("Set the real-time base time of a real-time CPU (SYSTEM > Real-Time > base time; .tsproj <Cpu BaseTime>). Refused " +
+    [Description("Set the real-time base time of a real-time CPU. Found at SYSTEM > Real-Time > base time (.tsproj <Cpu BaseTime>). Refused " +
                  "with [Error] before the logout, nothing changed: a value the XAE does not offer (0.05, 0.0625, 0.1, 0.125, 0.2, 0.25, " +
                  "0.3333, 0.5 or 1 ms), an unknown cpu, cpu omitted with more than one real-time CPU, or a task whose cycle time is not " +
                  "a whole multiple of the new base time (listed; change it first with twincat_task_configure). Logs the XAE out first, " +
@@ -58,6 +59,21 @@ internal sealed partial class TwinCatMcpTools
         => bridge.Activity.Trace("twincat_set_base_time", new { baseTimeMs, cpu }, () =>
             bridge.Dispatcher.Run(() =>
                 new RealtimeCoordinator(bridge.Dispatcher.Session).SetBaseTime(baseTimeMs, cpu)), cancellationToken);
+
+    [McpServerTool(Name = "twincat_plc_refresh_contexts", ReadOnly = false, Destructive = true)]
+    [Description("Make the XAE re-read the task contexts of PLC instances. These are the instance's own copy of its task's cycle " +
+                 "time and priority (PLC instance > Context; .tsproj/.xti Contexts/Context). The XAE 3.1.4026 does not update the cycle time there " +
+                 "when a task changes (twincat_task_configure does this step by itself). The instance is disabled and enabled again " +
+                 "through the XAE's own XML interface; nothing is written into the Contexts list, links and the rest of the instance " +
+                 "stay. An instance that is already disabled is not touched ([Warn]); an instance that cannot be enabled again is " +
+                 "reported and must be enabled in the XAE. Refused with [Error] before the logout, nothing changed: no PLC instance, " +
+                 "unknown plc. Logs the XAE out first, reads back and saves; effective at the next Activate Configuration. Returns, " +
+                 "per instance, the cycle time of every task context before -> after.")]
+    public string PlcRefreshContexts(
+        [Description("PLC project name (e.g. 'FixturePlc') or instance tree path (e.g. 'TIPC^FixturePlc^FixturePlc Instance'). Omit for every PLC instance.")] string? plc = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_plc_refresh_contexts", new { plc }, () =>
+            bridge.Dispatcher.Run(() => new PlcContextCoordinator(bridge.Dispatcher.Session).Refresh(plc)), cancellationToken);
 
     [McpServerTool(Name = "twincat_io_task_create", ReadOnly = false, Destructive = false)]
     [Description("Create an I/O task: a real-time task with image that no PLC calls. It goes under SYSTEM > Tasks and serves as " +

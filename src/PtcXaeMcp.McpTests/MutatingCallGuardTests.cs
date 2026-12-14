@@ -92,6 +92,7 @@ public class MutatingCallGuardTests
     [InlineData("twincat_event_class_update")]
     [InlineData("twincat_plc_add_global_data_type")]
     [InlineData("twincat_task_configure")]
+    [InlineData("twincat_plc_refresh_contexts")]
     [InlineData("twincat_io_task_create")]
     [InlineData("twincat_io_device_sync_task")]
     [InlineData("twincat_profinet_device_add")]

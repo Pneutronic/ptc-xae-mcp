@@ -125,7 +125,8 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
         }
 
         TaskSettings? after;
-        try { after = TaskDefXml.Parse(session.ProduceTreeItemXml(target.Path), target.Path); }
+        string afterXml;
+        try { afterXml = session.ProduceTreeItemXml(target.Path); after = TaskDefXml.Parse(afterXml, target.Path); }
         catch (Exception ex) { return McpErrors.EnsureError($"The change on '{target.Path}' could not be read back: {ComCall.Describe(ex).Replace("[Error] ", "")} The project was not saved."); }
         if (after is null)
             return $"[Error] The change on '{target.Path}' could not be read back (no TaskDef in its XML). The project was not saved.";
@@ -141,6 +142,12 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
             return $"[Error] The XAE did not take any of the changes on '{target.Path}' ({string.Join("; ", missed)}). " +
                    "The project was not saved.";
 
+        // The PLC instance keeps its own copy of the cycle time; it is brought in line before the save.
+        var contextLines = new List<string>();
+        bool cycleLanded = ticks is not null && after.CycleTime100ns == ticks;
+        if (cycleLanded && resolved.PlcLinked)
+            SyncPlcContexts(target.Name, PlcInstanceContextXml.ObjectIdOf(afterXml), ticks!.Value, contextLines);
+
         string save;
         try { session.SaveAll(); save = "saved"; }
         catch (Exception ex) { save = $"save failed: {ComCall.Describe(ex)} — call twincat_save_project"; }
@@ -148,12 +155,101 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
         var result = new List<string>
         {
             $"Changed task '{target.Path}' (read-back): {string.Join("; ", lines)}.",
-            $"Project {save}. Takes effect with the next Activate Configuration (twincat_activate_config).",
         };
+        result.AddRange(contextLines.Where(l => !l.StartsWith("[Warn]", StringComparison.Ordinal)));
+        result.Add($"Project {save}. Takes effect with the next Activate Configuration (twincat_activate_config).");
         result.AddRange(missed.Select(m => $"[Warn] {m}"));
+        result.AddRange(contextLines.Where(l => l.StartsWith("[Warn]", StringComparison.Ordinal)));
+        if (cycleLanded) WarnBaseTimeMismatch(ticks!.Value, result);
         result.AddRange(warnings);
         return string.Join(Environment.NewLine, result);
     }
+
+    // The task cycle time is a whole multiple of the base time of the real-time CPU; the XAE takes any other value silently.
+    private void WarnBaseTimeMismatch(uint ticks, List<string> lines)
+    {
+        RealtimeSettings? settings;
+        try { settings = RealtimeSettingsXml.Parse(session.ProduceTreeItemXml(RealtimeSettingsXml.TreePath)); }
+        catch (Exception ex) when (!ComCall.IsBusy(ex)) { return; }
+        var bases = settings?.Cpus.Where(c => c.BaseTime100ns is > 0).Select(c => c.BaseTime100ns!.Value).Distinct().ToList() ?? [];
+        if (bases.Count == 1 && ticks % bases[0] != 0)
+            lines.Add($"[Warn] The cycle time {PlcTaskCoordinator.DescribeCycle(ticks)} is not a whole multiple of the base time " +
+                      $"{RealtimeSettingsXml.Describe(bases[0])} (twincat_realtime_settings); choose a multiple or change the base time with twincat_set_base_time.");
+    }
+
+    // Every PLC instance keeps a copy of the task's cycle time in its task context (Contexts/Context/CycleTime, ns, in the
+    // .tsproj/.xti). The XAE 3.1.4026.22 does not update it when the task changes (the priority it does). The XAE reads it again
+    // when the instance is disabled and enabled again (PlcContextRefresher); only when the read-back still shows another value
+    // is it set with the complete Contexts list (a partial one strips the context), read back element for element, and put back
+    // as it was when that differs too.
+    private void SyncPlcContexts(string taskName, string? taskObjectId, uint ticks, List<string> lines)
+    {
+        ulong wantedNs = (ulong)ticks * 100;
+        List<string> instances;
+        try { instances = PlcContextRefresher.ListInstances(session); }
+        catch (Exception ex) when (!ComCall.IsBusy(ex))
+        {
+            lines.Add($"[Warn] The PLC instances could not be listed ({ComCall.Describe(ex).Replace("[Error] ", "")}); their copy of the " +
+                      $"cycle time of '{taskName}' (PLC instance > Context) was not checked.");
+            return;
+        }
+
+        var refresher = new PlcContextRefresher(session);
+        foreach (string instance in instances)
+        {
+            try
+            {
+                string before = session.ProduceTreeItemXml(instance);
+                if (PlcInstanceContextXml.BuildCycleUpdate(before, taskName, taskObjectId, wantedNs) is null) continue;
+                string old = Describe(PlcInstanceContextXml.Parse(before, instance)
+                    .FirstOrDefault(c => string.Equals(c.TaskName, taskName, StringComparison.OrdinalIgnoreCase))?.CycleTimeNs);
+
+                var r = refresher.Refresh(instance);
+                if (r.Problem is not null)
+                {
+                    lines.Add($"[Warn] PLC instance '{instance}': the task context of '{taskName}' still carries {old}: {r.Problem}. " +
+                              "Check it in the XAE (PLC instance > Context) before activating.");
+                    continue;
+                }
+                string afterXml = session.ProduceTreeItemXml(instance);
+                if (PlcInstanceContextXml.BuildCycleUpdate(afterXml, taskName, taskObjectId, wantedNs) is null)
+                {
+                    lines.Add($"PLC instance '{instance}': task context of '{taskName}' cycle time {old} -> {PlcTaskCoordinator.DescribeCycle(ticks)} " +
+                              "(read again by the XAE after disable/enable, read-back).");
+                    continue;
+                }
+                SetContextDirectly(instance, afterXml, taskName, taskObjectId, wantedNs, ticks, old, lines);
+            }
+            catch (Exception ex) when (!ComCall.IsBusy(ex))
+            {
+                lines.Add($"[Warn] PLC instance '{instance}': the cycle time of '{taskName}' in its task context could not be updated " +
+                          $"({ComCall.Describe(ex).Replace("[Error] ", "")}). Check it in the XAE (PLC instance > Context) before activating.");
+            }
+        }
+    }
+
+    // Fallback when the XAE did not take the value over by itself: the complete Contexts list with the one value changed.
+    private void SetContextDirectly(string instance, string before, string taskName, string? taskObjectId, ulong wantedNs, uint ticks,
+        string old, List<string> lines)
+    {
+        string? payload = PlcInstanceContextXml.BuildCycleUpdate(before, taskName, taskObjectId, wantedNs);
+        if (payload is null) return;
+        session.ConsumeTreeItemXml(instance, payload);
+        string readBack = session.ProduceTreeItemXml(instance);
+        if (PlcInstanceContextXml.SameContexts(payload, readBack))
+        {
+            lines.Add($"PLC instance '{instance}': task context of '{taskName}' cycle time {old} -> {PlcTaskCoordinator.DescribeCycle(ticks)} " +
+                      "(set directly, the XAE did not re-read it; read-back).");
+            return;
+        }
+        string? restore = PlcInstanceContextXml.BuildRestore(before);
+        if (restore is not null) session.ConsumeTreeItemXml(instance, restore);
+        lines.Add($"[Warn] PLC instance '{instance}': the task context did not take cycle time {PlcTaskCoordinator.DescribeCycle(ticks)} " +
+                  $"(read-back differs); the context was put back and still carries {old}. Check it in the XAE (PLC instance > Context) before activating.");
+    }
+
+    private static string Describe(ulong? ns) =>
+        ns is ulong v ? PlcTaskCoordinator.DescribeCycle((uint)Math.Min(v / 100, uint.MaxValue)) : "<unreadable>";
 
     // ---- twincat_io_task_create -----------------------------------------------------------
 

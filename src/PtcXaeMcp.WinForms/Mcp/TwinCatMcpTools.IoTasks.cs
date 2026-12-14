@@ -23,9 +23,9 @@ internal sealed partial class TwinCatMcpTools
                  "task, nothing to change, priority outside 1..63 or used by another task (TIRT and TINC), cycle time <= 0 or not a " +
                  "multiple of 100 ns, AMS port outside 1..65535 or used by another task. Logs the XAE out first, reads every value back " +
                  "and saves; a value the XAE did not take is reported with [Warn], none taken is an [Error] without saving. Effective " +
-                 "at the next Activate Configuration. A new cycle time warns when it is not a multiple of the base time, and when a " +
-                 "PLC instance still carries the old one in its task context, which the XAE does not update with the task " +
-                 "(checked and named, never written).")]
+                 "at the next Activate Configuration. A new cycle time warns when it is not a multiple of the base time, and is also " +
+                 "set in the task context of every PLC instance that calls the task (.tsproj/.xti Contexts/Context/CycleTime), which " +
+                 "the XAE does not update by itself; read back, put back with [Warn] when the XAE does not take it.")]
     public string TaskConfigure(
         [Description("The task: its name (e.g. 'PlcTask') or tree path (e.g. 'TINC^NC-Task 1 SAF') from twincat_task_list.")] string task,
         [Description("New priority 1..63 (lower = more urgent); unique across all tasks.")] int? priority = null,

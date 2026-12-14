@@ -20,14 +20,35 @@ public sealed class RealtimeCoordinatorTests
 
     private const string Instance = "TIPC^FixturePlc^FixturePlc Instance";
 
-    private static string InstanceXml(ulong cycleNs) =>
+    private const string FastContext =
+        "<Context><Id>1</Id><Name>FastTask</Name><ManualConfig><OTCID>#x02010040</OTCID></ManualConfig><Priority>10</Priority><CycleTime>1000000</CycleTime></Context>";
+
+    private static string InstanceXml(ulong cycleNs, string otcid = "#x02010030", bool withFastTask = false) =>
         $"<TreeItem><ItemName>FixturePlc Instance</ItemName><PathName>{Instance}</PathName><ItemType>57</ItemType><TcModuleInstance><Module>" +
-        $"<Contexts><Context><Id>0</Id><Name>PlcTask</Name><ManualConfig><OTCID>#x02010030</OTCID></ManualConfig><Priority>20</Priority>" +
-        $"<CycleTime>{cycleNs}</CycleTime></Context></Contexts></Module></TcModuleInstance></TreeItem>";
+        $"<Contexts><Context><Id>0</Id><Name>PlcTask</Name><ManualConfig><OTCID>{otcid}</OTCID></ManualConfig><Priority>20</Priority>" +
+        $"<CycleTime>{cycleNs}</CycleTime></Context>{(withFastTask ? FastContext : "")}</Contexts><Interfaces/></Module></TcModuleInstance></TreeItem>";
+
+    // Like the XAE: a ConsumeXml on the instance replaces the whole Contexts list with the one in the payload.
+    private static string ReplaceContexts(string current, string payload)
+    {
+        var doc = XElement.Parse(current);
+        var target = doc.Descendants("Contexts").First();
+        target.ReplaceWith(new XElement(XElement.Parse(payload).Descendants("Contexts").First()));
+        return doc.ToString(SaveOptions.DisableFormatting);
+    }
+
+    // Like a partial ConsumeXml seen live: every context is stripped down to its Id.
+    private static string StripContexts(string current, string payload)
+    {
+        var doc = XElement.Parse(current);
+        foreach (var ctx in doc.Descendants("Context")) ctx.Elements().Where(e => e.Name != "Id").Remove();
+        return doc.ToString(SaveOptions.DisableFormatting);
+    }
 
     // Updates CPU BaseTime like the XAE (unknown CPU or no RTimeSetDef: left as is); TaskDef payloads as the task applier.
     private static string Applier(string path, string current, string payload)
     {
+        if (string.Equals(path, Instance, StringComparison.OrdinalIgnoreCase)) return ReplaceContexts(current, payload);
         if (!string.Equals(path, "TIRS", StringComparison.OrdinalIgnoreCase)) return FakeTwinCatSession.TaskDefApplier(path, current, payload);
         var doc = XElement.Parse(current);
         foreach (var cpu in XElement.Parse(payload).Descendants("CPU"))
@@ -82,7 +103,21 @@ public sealed class RealtimeCoordinatorTests
     {
         var contexts = PlcInstanceContextXml.Parse(InstanceXml(10_000_000), Instance);
 
-        contexts.Should().Equal(new PlcInstanceContext(Instance, "PlcTask", 10_000_000));
+        contexts.Should().Equal(new PlcInstanceContext(Instance, "PlcTask", "#x02010030", 10_000_000));
+    }
+
+    [Fact]
+    public void PlcInstanceContextXml_BuildCycleUpdate_ChangesOnlyTheTasksCycleInTheCompleteList()
+    {
+        string payload = PlcInstanceContextXml.BuildCycleUpdate(InstanceXml(10_000_000, withFastTask: true), "PlcTask", "#x02010030", 2_000_000)!;
+
+        payload.Should().Be("<TreeItem><TcModuleInstance><Module><Contexts><Context><Id>0</Id><Name>PlcTask</Name><ManualConfig>" +
+                            "<OTCID>#x02010030</OTCID></ManualConfig><Priority>20</Priority><CycleTime>2000000</CycleTime></Context>" +
+                            FastContext + "</Contexts></Module></TcModuleInstance></TreeItem>");
+        PlcInstanceContextXml.BuildCycleUpdate(InstanceXml(2_000_000), "PlcTask", "#x02010030", 2_000_000).Should().BeNull();
+        PlcInstanceContextXml.BuildCycleUpdate(InstanceXml(10_000_000), "PlcTask", "#x0201FFFF", 2_000_000)
+            .Should().BeNull("the object id decides over the name when both are known");
+        PlcInstanceContextXml.ObjectIdOf("<TreeItem><ObjectId>#x02010030</ObjectId></TreeItem>").Should().Be("#x02010030");
     }
 
     [Theory]
@@ -216,25 +251,48 @@ public sealed class RealtimeCoordinatorTests
     // ---- task_configure: base time and PLC instance ----------------------------------------------
 
     [Fact]
-    public void TaskConfigure_CycleOfALinkedTask_WarnsAboutTheStalePlcInstance()
+    public void TaskConfigure_CycleOfALinkedTask_UpdatesThePlcInstanceContextBeforeTheSave()
     {
         var fake = OpenFake();
+        fake.TreeItemXml[Instance] = InstanceXml(10_000_000, withFastTask: true);
 
         string result = new TaskCoordinator(fake).Configure("PlcTask", null, 2, null, null);
 
         result.Should().StartWith("Changed task 'TIRT^PlcTask' (read-back): cycle time 10 ms (100000 x 100 ns) -> 2 ms (20000 x 100 ns).");
-        result.Should().Contain($"[Warn] The PLC instance '{Instance}' (10 ms (100000 x 100 ns)) still carries the old cycle time of 'PlcTask'")
-              .And.Contain("does not update this copy when the task changes");
-        fake.ConsumedXml.Should().ContainSingle(); // the instance is never written
+        result.Should().Contain($"PLC instance '{Instance}': task context of 'PlcTask' cycle time 10 ms (100000 x 100 ns) -> 2 ms (20000 x 100 ns) (read-back).");
+        result.Should().NotContain("[Warn]");
+        var ctx = PlcInstanceContextXml.Parse(fake.TreeItemXml[Instance], Instance);
+        ctx.Single(c => c.TaskName == "PlcTask").CycleTimeNs.Should().Be(2_000_000UL);
+        ctx.Single(c => c.TaskName == "FastTask").CycleTimeNs.Should().Be(1_000_000UL);
+        fake.CallLog.Should().ContainInOrder("ConsumeTreeItemXml(TIRT^PlcTask)", $"ConsumeTreeItemXml({Instance})", "SaveAll()");
     }
 
     [Fact]
-    public void TaskConfigure_PlcInstanceAlreadyCurrent_DoesNotWarn()
+    public void TaskConfigure_InstanceStripsTheContext_PutsItBackAndWarns()
+    {
+        var fake = OpenFake();
+        string original = fake.TreeItemXml[Instance];
+        fake.ConsumeXmlApplier = (path, current, payload) =>
+            string.Equals(path, Instance, StringComparison.OrdinalIgnoreCase) && !payload.Contains("<CycleTime>1000000", StringComparison.Ordinal)
+                ? (payload.Contains("<CycleTime>2000000", StringComparison.Ordinal) ? StripContexts(current, payload) : ReplaceContexts(current, payload))
+                : Applier(path, current, payload);
+
+        string result = new TaskCoordinator(fake).Configure("PlcTask", null, 2, null, null);
+
+        result.Should().Contain($"[Warn] PLC instance '{Instance}': the task context did not take cycle time 2 ms")
+              .And.Contain("still carries 10 ms (100000 x 100 ns)");
+        PlcInstanceContextXml.Parse(fake.TreeItemXml[Instance], Instance).Should()
+            .Equal(PlcInstanceContextXml.Parse(original, Instance));
+    }
+
+    [Fact]
+    public void TaskConfigure_PlcInstanceAlreadyCurrent_IsNotWritten()
     {
         var fake = OpenFake();
         fake.TreeItemXml[Instance] = InstanceXml(2_000_000);
 
-        new TaskCoordinator(fake).Configure("PlcTask", null, 2, null, null).Should().NotContain("[Warn]");
+        new TaskCoordinator(fake).Configure("PlcTask", null, 2, null, null).Should().NotContain("[Warn]").And.NotContain("PLC instance");
+        fake.CallLog.Should().NotContain($"ConsumeTreeItemXml({Instance})");
     }
 
     [Fact]

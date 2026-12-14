@@ -14,8 +14,11 @@ pull-request numbers refer to those.
 - New tool `twincat_realtime_settings`: reads the real-time settings (SYSTEM > Real-Time): every real-time CPU with its base time and load limit, plus the base times the XAE offers.
 - New tool `twincat_set_base_time`: sets the real-time base time of a real-time CPU (`.tsproj` `<Cpu BaseTime>`). Only the values the XAE 3.1.4026 offers are taken (0.05, 0.0625, 0.1, 0.125, 0.2, 0.25, 0.3333, 0.5 and 1 ms; the XAE itself also takes 0, which is refused here). Refused while a task's cycle time is not a whole multiple of the new base time; logs out, reads back and saves.
 
+### Fixed
+- `twincat_task_configure` now also sets a new cycle time in the task context of every PLC instance that calls the task (`.tsproj`/`.xti` `Contexts/Context/CycleTime`, in ns). The XAE 3.1.4026 updates the priority there but not the cycle time, and a PLC build refreshed it only when the TMC content changed (not an up-to-date build, a rebuild or reopening the solution), so the project kept the old value. The complete context list is written with only that value changed (a partial one strips the context), read back element for element, and put back with a `[Warn]` when the XAE does not take it.
+
 ### Changed
-- `twincat_task_configure` warns after a new cycle time when it is not a whole multiple of the base time, and when a PLC instance still carries the old cycle time in its task context (`.tsproj`/`.xti` `Contexts/Context/CycleTime`, in ns). The XAE does not update that copy when the task changes; the warning names the instance and its value. The copy is never written: a partial ConsumeXml strips the context.
+- `twincat_task_configure` warns after a new cycle time when it is not a whole multiple of the base time.
 
 ## [4.9.0] - 2026-12-10
 

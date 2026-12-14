@@ -66,12 +66,14 @@ internal static class RealtimeSettingsXml
 }
 
 /// <summary>One task context of a PLC instance (<c>TcModuleInstance</c> of the "&lt;PLC&gt; Instance" node).</summary>
-internal sealed record PlcInstanceContext(string InstancePath, string TaskName, ulong? CycleTimeNs);
+internal sealed record PlcInstanceContext(string InstancePath, string TaskName, string? TaskObjectId, ulong? CycleTimeNs);
 
 /// <summary>
-/// The <c>Contexts/Context</c> of a PLC instance's ProduceXml. Its <c>CycleTime</c> is in ns (10 ms = 10000000), a copy of the
-/// task's cycle time that the XAE refreshes only when the PLC project is built — not when the task changes. Read-only: a
-/// ConsumeXml with a partial Context strips the context down to its Id (seen live on 3.1.4026.22), so it is never written.
+/// The <c>Contexts/Context</c> of a PLC instance's ProduceXml: Id, Name (the task), ManualConfig/OTCID (the task's object id),
+/// Priority and CycleTime (in ns, 10 ms = 10000000). It is a copy of the task's values. The XAE 3.1.4026.22 updates the
+/// priority when the task changes, but not the cycle time; a PLC build refreshes the cycle time only when the TMC content
+/// changes (not an up-to-date build, a rebuild or a reopen). A ConsumeXml replaces the whole Contexts list: a partial Context
+/// strips it down to its Id, the complete list with one value changed takes exactly that value (seen live).
 /// </summary>
 internal static class PlcInstanceContextXml
 {
@@ -81,17 +83,79 @@ internal static class PlcInstanceContextXml
     public static List<PlcInstanceContext> Parse(string? treeItemXml, string instancePath)
     {
         var list = new List<PlcInstanceContext>();
-        if (string.IsNullOrWhiteSpace(treeItemXml)) return list;
-        XElement root;
-        try { root = XElement.Parse(treeItemXml); }
-        catch (XmlException) { return list; }
-        foreach (var ctx in root.Descendants("Contexts").Elements("Context"))
+        var contexts = ContextsOf(treeItemXml);
+        if (contexts is null) return list;
+        foreach (var ctx in contexts.Elements("Context"))
         {
             string name = ((string?)ctx.Element("Name"))?.Trim() ?? string.Empty;
             if (name.Length == 0) continue;
+            string? otcid = ((string?)ctx.Element("ManualConfig")?.Element("OTCID"))?.Trim();
             ulong? ns = ulong.TryParse((string?)ctx.Element("CycleTime"), NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong v) ? v : null;
-            list.Add(new PlcInstanceContext(instancePath, name, ns));
+            list.Add(new PlcInstanceContext(instancePath, name, otcid, ns));
         }
         return list;
     }
+
+    /// <summary><c>&lt;TreeItem&gt;&lt;ObjectId&gt;</c> of a task's ProduceXml, e.g. "#x02010030"; null when absent.</summary>
+    public static string? ObjectIdOf(string? treeItemXml)
+    {
+        if (string.IsNullOrWhiteSpace(treeItemXml)) return null;
+        try { return ((string?)XElement.Parse(treeItemXml).Element("ObjectId"))?.Trim(); }
+        catch (XmlException) { return null; }
+    }
+
+    /// <summary>
+    /// The ConsumeXml payload that sets the cycle time of every context of the task (matched by ManualConfig/OTCID when both are
+    /// known, else by name) to <paramref name="cycleTimeNs"/> and leaves every other element of the complete Contexts list as it
+    /// is; null when no context of the task carries another cycle time.
+    /// </summary>
+    public static string? BuildCycleUpdate(string? instanceXml, string taskName, string? taskObjectId, ulong cycleTimeNs)
+    {
+        var contexts = ContextsOf(instanceXml);
+        if (contexts is null) return null;
+        var copy = new XElement(contexts);
+        bool changed = false;
+        string value = cycleTimeNs.ToString(CultureInfo.InvariantCulture);
+        foreach (var ctx in copy.Elements("Context").Where(c => IsOfTask(c, taskName, taskObjectId)))
+        {
+            var cycle = ctx.Element("CycleTime");
+            if (cycle is null || cycle.Value.Trim() == value) continue;
+            cycle.Value = value;
+            changed = true;
+        }
+        return changed ? Wrap(copy) : null;
+    }
+
+    /// <summary>The ConsumeXml payload that puts the Contexts list of <paramref name="instanceXml"/> back as it is.</summary>
+    public static string? BuildRestore(string? instanceXml) => ContextsOf(instanceXml) is XElement c ? Wrap(new XElement(c)) : null;
+
+    /// <summary>True when the Contexts lists of both XMLs are the same element for element.</summary>
+    public static bool SameContexts(string? expectedPayload, string? instanceXml)
+    {
+        var a = ContextsOf(expectedPayload);
+        var b = ContextsOf(instanceXml);
+        return a is not null && b is not null && XNode.DeepEquals(Normalize(a), Normalize(b));
+    }
+
+    private static bool IsOfTask(XElement ctx, string taskName, string? taskObjectId)
+    {
+        string? otcid = ((string?)ctx.Element("ManualConfig")?.Element("OTCID"))?.Trim();
+        if (!string.IsNullOrEmpty(otcid) && !string.IsNullOrEmpty(taskObjectId))
+            return string.Equals(otcid, taskObjectId, StringComparison.OrdinalIgnoreCase);
+        return string.Equals(((string?)ctx.Element("Name"))?.Trim(), taskName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static XElement? ContextsOf(string? xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return null;
+        try { return XElement.Parse(xml).Descendants("Contexts").FirstOrDefault(); }
+        catch (XmlException) { return null; }
+    }
+
+    private static string Wrap(XElement contexts) =>
+        new XElement("TreeItem", new XElement("TcModuleInstance", new XElement("Module", contexts))).ToString(SaveOptions.DisableFormatting);
+
+    private static XElement Normalize(XElement e) =>
+        new(e.Name, e.Attributes().OrderBy(a => a.Name.ToString()),
+            e.HasElements ? e.Elements().Select(Normalize) : (object)e.Value.Trim());
 }

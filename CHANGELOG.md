@@ -10,6 +10,8 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.10.0] - 2026-12-14
+
 ### Added
 - New tool `twincat_realtime_settings`: reads the real-time settings (SYSTEM > Real-Time): every real-time CPU with its base time and load limit, plus the base times the XAE offers.
 - New tool `twincat_set_base_time`: sets the real-time base time of a real-time CPU (`.tsproj` `<Cpu BaseTime>`). Only the values the XAE 3.1.4026 offers are taken (0.05, 0.0625, 0.1, 0.125, 0.2, 0.25, 0.3333, 0.5 and 1 ms; the XAE itself also takes 0, which is refused here). Refused while a task's cycle time is not a whole multiple of the new base time; logs out, reads back and saves.
@@ -1239,7 +1241,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.9.0...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.10.0...HEAD
+[4.10.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.10.0
 [4.9.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.9.0
 [4.8.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.8.0
 [4.7.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.7.0

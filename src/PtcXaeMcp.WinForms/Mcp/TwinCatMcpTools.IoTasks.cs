@@ -23,7 +23,9 @@ internal sealed partial class TwinCatMcpTools
                  "task, nothing to change, priority outside 1..63 or used by another task (TIRT and TINC), cycle time <= 0 or not a " +
                  "multiple of 100 ns, AMS port outside 1..65535 or used by another task. Logs the XAE out first, reads every value back " +
                  "and saves; a value the XAE did not take is reported with [Warn], none taken is an [Error] without saving. Effective " +
-                 "at the next Activate Configuration.")]
+                 "at the next Activate Configuration. A new cycle time warns when it is not a multiple of the base time, and when a " +
+                 "PLC instance still carries the old one in its task context, which the XAE does not update with the task " +
+                 "(checked and named, never written).")]
     public string TaskConfigure(
         [Description("The task: its name (e.g. 'PlcTask') or tree path (e.g. 'TINC^NC-Task 1 SAF') from twincat_task_list.")] string task,
         [Description("New priority 1..63 (lower = more urgent); unique across all tasks.")] int? priority = null,
@@ -34,6 +36,28 @@ internal sealed partial class TwinCatMcpTools
         => bridge.Activity.Trace("twincat_task_configure", new { task, priority, cycleTimeMs, amsPort, disabled }, () =>
             bridge.Dispatcher.Run(() =>
                 new TaskCoordinator(bridge.Dispatcher.Session).Configure(task, priority, cycleTimeMs, amsPort, disabled)), cancellationToken);
+
+    [McpServerTool(Name = "twincat_realtime_settings", ReadOnly = true)]
+    [Description("Read the real-time settings (SYSTEM > Real-Time): every real-time CPU with its base time and load limit. Read-only; " +
+                 "needs an open solution. Returns a summary line and JSON { affinity, maxCpus, cpus: [{ id, baseTimeMs, baseTime100ns, " +
+                 "loadLimitPercent }], allowedBaseTimesMs }. Every task cycle time is a whole multiple of its CPU's base time.")]
+    public string ReadRealtimeSettings(CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_realtime_settings", null, () =>
+            bridge.Dispatcher.Run(() => new RealtimeCoordinator(bridge.Dispatcher.Session).Settings()), cancellationToken);
+
+    [McpServerTool(Name = "twincat_set_base_time", ReadOnly = false, Destructive = true)]
+    [Description("Set the real-time base time of a real-time CPU (SYSTEM > Real-Time > base time; .tsproj <Cpu BaseTime>). Refused " +
+                 "with [Error] before the logout, nothing changed: a value the XAE does not offer (0.05, 0.0625, 0.1, 0.125, 0.2, 0.25, " +
+                 "0.3333, 0.5 or 1 ms), an unknown cpu, cpu omitted with more than one real-time CPU, or a task whose cycle time is not " +
+                 "a whole multiple of the new base time (listed; change it first with twincat_task_configure). Logs the XAE out first, " +
+                 "reads the value back and saves; effective at the next Activate Configuration.")]
+    public string SetBaseTime(
+        [Description("New base time in ms: 0.05, 0.0625, 0.1, 0.125, 0.2, 0.25, 0.3333, 0.5 or 1.")] double baseTimeMs,
+        [Description("Real-time CPU id from twincat_realtime_settings. Omit when the project has a single real-time CPU.")] int? cpu = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_set_base_time", new { baseTimeMs, cpu }, () =>
+            bridge.Dispatcher.Run(() =>
+                new RealtimeCoordinator(bridge.Dispatcher.Session).SetBaseTime(baseTimeMs, cpu)), cancellationToken);
 
     [McpServerTool(Name = "twincat_io_task_create", ReadOnly = false, Destructive = false)]
     [Description("Create an I/O task: a real-time task with image that no PLC calls. It goes under SYSTEM > Tasks and serves as " +

@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-253 tools, generated from the source attributes — one section per
+255 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -32,7 +32,7 @@
 - [IbnLive](#ibnlive) (7)
 - [IoLink](#iolink) (3)
 - [IoMapping](#iomapping) (4)
-- [IoTasks](#iotasks) (4)
+- [IoTasks](#iotasks) (6)
 - [Libraries](#libraries) (11)
 - [Lifecycle](#lifecycle) (5)
 - [MotionDesign](#motiondesign) (2)
@@ -1245,7 +1245,7 @@ _No parameters._
 
 ### `twincat_task_configure`
 
-Change priority, cycle time, AMS port or disabled flag of a real-time task. Any task under TIRT or TINC (e.g. the NC SAF/SVB tasks); only the values passed change. Refused with [Error] before the logout, nothing changed: unknown or ambiguous task, nothing to change, priority outside 1..63 or used by another task (TIRT and TINC), cycle time <= 0 or not a multiple of 100 ns, AMS port outside 1..65535 or used by another task. Logs the XAE out first, reads every value back and saves; a value the XAE did not take is reported with [Warn], none taken is an [Error] without saving. Effective at the next Activate Configuration.
+Change priority, cycle time, AMS port or disabled flag of a real-time task. Any task under TIRT or TINC (e.g. the NC SAF/SVB tasks); only the values passed change. Refused with [Error] before the logout, nothing changed: unknown or ambiguous task, nothing to change, priority outside 1..63 or used by another task (TIRT and TINC), cycle time <= 0 or not a multiple of 100 ns, AMS port outside 1..65535 or used by another task. Logs the XAE out first, reads every value back and saves; a value the XAE did not take is reported with [Warn], none taken is an [Error] without saving. Effective at the next Activate Configuration. A new cycle time warns when it is not a multiple of the base time, and when a PLC instance still carries the old one in its task context, which the XAE does not update with the task (checked and named, never written).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1254,6 +1254,21 @@ Change priority, cycle time, AMS port or disabled flag of a real-time task. Any 
 | `cycleTimeMs` | `double?` | `null` | New cycle time in ms, > 0 and a multiple of 0.0001 ms (100 ns), e.g. 2 or 0.5. |
 | `amsPort` | `int?` | `null` | New AMS port of the task, e.g. 301; unique across all tasks. |
 | `disabled` | `bool?` | `null` | true disables the task, false enables it. |
+
+### `twincat_realtime_settings`
+
+Read the real-time settings (SYSTEM > Real-Time): every real-time CPU with its base time and load limit. Read-only; needs an open solution. Returns a summary line and JSON { affinity, maxCpus, cpus: [{ id, baseTimeMs, baseTime100ns, loadLimitPercent }], allowedBaseTimesMs }. Every task cycle time is a whole multiple of its CPU's base time.
+
+_No parameters._
+
+### `twincat_set_base_time`
+
+Set the real-time base time of a real-time CPU (SYSTEM > Real-Time > base time; .tsproj <Cpu BaseTime>). Refused with [Error] before the logout, nothing changed: a value the XAE does not offer (0.05, 0.0625, 0.1, 0.125, 0.2, 0.25, 0.3333, 0.5 or 1 ms), an unknown cpu, cpu omitted with more than one real-time CPU, or a task whose cycle time is not a whole multiple of the new base time (listed; change it first with twincat_task_configure). Logs the XAE out first, reads the value back and saves; effective at the next Activate Configuration.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `baseTimeMs` | `double` |  | New base time in ms: 0.05, 0.0625, 0.1, 0.125, 0.2, 0.25, 0.3333, 0.5 or 1. |
+| `cpu` | `int?` | `null` | Real-time CPU id from twincat_realtime_settings. Omit when the project has a single real-time CPU. |
 
 ### `twincat_io_task_create`
 

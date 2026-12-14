@@ -151,8 +151,56 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
             $"Project {save}. Takes effect with the next Activate Configuration (twincat_activate_config).",
         };
         result.AddRange(missed.Select(m => $"[Warn] {m}"));
+        if (ticks is uint newTicks && after.CycleTime100ns == newTicks)
+        {
+            WarnBaseTimeMismatch(newTicks, result);
+            if (resolved.PlcLinked) WarnStalePlcContexts(target.Name, newTicks, result);
+        }
         result.AddRange(warnings);
         return string.Join(Environment.NewLine, result);
+    }
+
+    // The task cycle time is a whole multiple of the base time of the real-time CPU; the XAE takes any other value silently.
+    private void WarnBaseTimeMismatch(uint ticks, List<string> lines)
+    {
+        RealtimeSettings? settings;
+        try { settings = RealtimeSettingsXml.Parse(session.ProduceTreeItemXml(RealtimeSettingsXml.TreePath)); }
+        catch (Exception ex) when (!ComCall.IsBusy(ex)) { return; }
+        var bases = settings?.Cpus.Where(c => c.BaseTime100ns is > 0).Select(c => c.BaseTime100ns!.Value).Distinct().ToList() ?? [];
+        if (bases.Count == 1 && ticks % bases[0] != 0)
+            lines.Add($"[Warn] The cycle time {PlcTaskCoordinator.DescribeCycle(ticks)} is not a whole multiple of the base time " +
+                      $"{RealtimeSettingsXml.Describe(bases[0])} (twincat_realtime_settings); choose a multiple or change the base time with twincat_set_base_time.");
+    }
+
+    // The PLC instance keeps its own copy of the task cycle time (Contexts/Context/CycleTime, ns). The XAE refreshes it only when
+    // the PLC project is built, so after a change here the .tsproj/.xti still carries the old value until then (live 3.1.4026.22).
+    private void WarnStalePlcContexts(string taskName, uint ticks, List<string> lines)
+    {
+        ulong wantedNs = (ulong)ticks * 100;
+        var stale = new List<string>();
+        try
+        {
+            foreach (var plc in session.ListAllTreeChildren("TIPC"))
+            {
+                string plcPath = $"TIPC^{plc.Name}";
+                foreach (var child in session.ListAllTreeChildren(plcPath).Where(c => c.ItemType == PlcInstanceContextXml.InstanceItemType))
+                {
+                    string instancePath = $"{plcPath}^{child.Name}";
+                    stale.AddRange(PlcInstanceContextXml.Parse(session.ProduceTreeItemXml(instancePath), instancePath)
+                        .Where(c => string.Equals(c.TaskName, taskName, StringComparison.OrdinalIgnoreCase) && c.CycleTimeNs != wantedNs)
+                        .Select(c => $"'{c.InstancePath}' ({(c.CycleTimeNs is ulong ns ? PlcTaskCoordinator.DescribeCycle((uint)Math.Min(ns / 100, uint.MaxValue)) : "<unreadable>")})"));
+                }
+            }
+        }
+        catch (Exception ex) when (!ComCall.IsBusy(ex))
+        {
+            lines.Add($"[Warn] The PLC instances could not be checked for an old copy of the cycle time ({ComCall.Describe(ex).Replace("[Error] ", "")}).");
+            return;
+        }
+        if (stale.Count > 0)
+            lines.Add($"[Warn] The PLC instance {string.Join(", ", stale)} still carries the old cycle time of '{taskName}' in its task context " +
+                      "(.tsproj/.xti). The XAE does not update this copy when the task changes; a PLC build that regenerates the TMC refreshed it, " +
+                      "an up-to-date build or a rebuild did not always. Check it in the XAE (PLC instance > Context) before activating.");
     }
 
     // ---- twincat_io_task_create -----------------------------------------------------------

@@ -167,7 +167,7 @@ internal sealed partial class TwinCatComSession
             target ??= ResolveActivationTarget(sysObj);
             TargetStateReading probe;
             using (var reader = TargetStateReader.Open(target.NetId)) probe = reader.Read();
-            string? umr = target.IsLocal ? null : UmrProcessManager.InstanceNameForNetId(target.NetId);
+            string? umr = UmrProcessManager.InstanceNameForNetId(target.NetId);   // a UMR NetId can also count as local
             return ActivationFailureHint(ex, target.NetId, probe, umr);
         }
         catch (Exception probeEx) when (probeEx is not OutOfMemoryException) // com-allow: hint only — the activation already failed, a busy probe must not replace that error

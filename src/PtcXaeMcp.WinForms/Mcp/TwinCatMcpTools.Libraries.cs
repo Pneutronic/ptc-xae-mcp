@@ -85,7 +85,7 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_add_library_reference", ReadOnly = false, Destructive = false)]
     [Description("Add a PLC library or placeholder reference to the open project. " +
-                 "A library that is not installed is refused with [Error] unless force=true. Returns the updated reference list.")]
+                 "A library that is not installed is refused with [Error] unless force=true. Returns the updated reference list. Saves the solution to disk (SaveAll: every unsaved change, not only this one); twincat_close_project(saveFirst=false) does not undo it — restore the .plcproj from version control to revert.")]
     public string AddLibraryReference(
         [Description("Library name, e.g. 'Tc2_MC2'.")] string name,
         [Description("Version or '*' for latest (default).")] string version = "*",
@@ -112,7 +112,7 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_remove_library_reference", ReadOnly = false, Destructive = true)]
     [Description("Remove a PLC library or placeholder reference by name. " +
-                 "No-op if absent. Returns the updated reference list.")]
+                 "No-op if absent. Returns the updated reference list. Saves the solution to disk (SaveAll: every unsaved change, not only this one); twincat_close_project(saveFirst=false) does not undo it — restore the .plcproj from version control to revert.")]
     public string RemoveLibraryReference(
         [Description("Library or placeholder name to remove, e.g. 'Tc2_MC2'.")] string name,
         [Description(PlcProjectNameHelp)] string? plcProjectName = null,
@@ -238,7 +238,7 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_set_library_version", ReadOnly = false, Destructive = true)]
     [Description("Change the pinned version of an existing PLC library reference. " +
-                 "Returns the updated reference list.")]
+                 "Returns the updated reference list. Saves the solution to disk (SaveAll: every unsaved change, not only this one); twincat_close_project(saveFirst=false) does not undo it — restore the .plcproj from version control to revert.")]
     public string SetLibraryVersion(
         [Description("Library name, e.g. 'Tc2_MC2'.")] string name,
         [Description("New version string, e.g. '3.3.73.0' or '*'.")] string version,

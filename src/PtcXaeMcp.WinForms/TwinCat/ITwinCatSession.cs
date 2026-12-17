@@ -46,6 +46,10 @@ internal interface ITwinCatSession : IDisposable
     IReadOnlyList<LibraryReference> AddLibraryReference(string name, string version, string? company, bool asPlaceholder, string? plcProjectName = null);
     IReadOnlyList<LibraryReference> RemoveLibraryReference(string name, string? plcProjectName = null);
     IReadOnlyList<LibraryReference> SetLibraryVersion(string name, string version, string? company, string? plcProjectName = null);
+    /// <summary>Issue #136: pins in the .plcproj of placeholders the project does not reference itself.</summary>
+    IReadOnlyList<PlaceholderPin> ListIndirectPlaceholderPins(string? plcProjectName = null);
+    /// <summary>Issue #136: pin such a placeholder; saves, closes and reopens the solution. Returns the pins read back.</summary>
+    IReadOnlyList<PlaceholderPin> PinIndirectPlaceholder(string placeholder, string resolution, string? plcProjectName = null);
     IReadOnlyList<InstalledLibrary> InstallLibrary(string libraryPath, bool overwrite);
     /// <summary>
     /// Export the currently open PLC project as a .library file via

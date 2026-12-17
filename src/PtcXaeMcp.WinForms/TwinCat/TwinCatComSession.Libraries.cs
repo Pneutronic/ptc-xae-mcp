@@ -167,6 +167,43 @@ internal sealed partial class TwinCatComSession
         return ListLibraryReferences(plcProjectName);
     }
 
+    // Issue #136: the .plcproj of the PLC project (same lookup as the file-based fallback above).
+    private (string Solution, string Plcproj) ResolvePlcprojFile(string? plcProjectName) =>
+        ComBusyRetry.Run<(string, string)>(() =>
+        {
+            string? plc = ResolvePlcInstanceName(plcProjectName);
+            string s = ActiveSolutionPath()
+                ?? throw new InvalidOperationException("No active solution path resolved.");
+            string p = LibraryParsing.FindPlcprojNear(s, plc)
+                ?? throw new InvalidOperationException("No .plcproj found near the solution.");
+            return (s, p);
+        }, ProbeTimeout);
+
+    public IReadOnlyList<PlaceholderPin> ListIndirectPlaceholderPins(string? plcProjectName = null)
+    {
+        var (_, proj) = ResolvePlcprojFile(plcProjectName);
+        return LibraryParsing.ListIndirectPlaceholderPins(proj);
+    }
+
+    // Issue #136: pin a placeholder the project does not reference itself. The XAE stores it as a
+    // <PlaceholderResolution> without a <PlaceholderReference>; it is written the same safe way as the fallback of
+    // SetLibraryVersion: validate, save and close the solution, edit the .plcproj, reopen (also when the edit fails).
+    public IReadOnlyList<PlaceholderPin> PinIndirectPlaceholder(string placeholder, string resolution, string? plcProjectName = null)
+    {
+        var (sln, proj) = ResolvePlcprojFile(plcProjectName);
+        LibraryParsing.ValidatePlaceholderResolutionUpsert(proj, placeholder, resolution, allowIndirect: true);
+        CloseSolution(saveFirst: true);
+        try
+        {
+            LibraryParsing.UpsertPlaceholderResolutionInPlcproj(proj, placeholder, resolution, allowIndirect: true);
+        }
+        finally
+        {
+            OpenSolution(sln);
+        }
+        return LibraryParsing.ListIndirectPlaceholderPins(proj);
+    }
+
     private void SetLibraryVersionViaCom(string name, string version, string? company, string? plcInstanceName)
     {
         ComBusyRetry.Run(() =>

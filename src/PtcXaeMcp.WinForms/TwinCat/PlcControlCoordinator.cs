@@ -27,6 +27,27 @@ internal sealed class PlcControlCoordinator(ITwinCatSession session)
                 ? r.Message
                 : $"[Error] {r.Message}";
 
+    /// <summary>Issue #135: read or set BootProjectAutostart of one PLC project.</summary>
+    public string BootAutostart(string? plcProjectName, bool? enable)
+    {
+        var error = SessionGuards.RequireOpenSolution(session);
+        if (error is not null) return error;
+
+        PlcBootAutostartResult r;
+        try { r = session.PlcBootAutostart(plcProjectName, enable); }
+        catch (InvalidOperationException ex) { return $"[Error] {ex.Message}"; }
+        if (McpErrors.IsError(r.Message)) return r.Message;
+
+        string plc = $"'{r.PlcName}'{(r.AdsPort is { } p ? $" (ADS port {p.ToString(CultureInfo.InvariantCulture)})" : "")}";
+        return r.Message switch
+        {
+            "read" => $"Autostart Boot Project of {plc}: {r.After}.",
+            "unchanged" => $"Autostart Boot Project of {plc} is already {r.After}; nothing changed.",
+            _ => $"Autostart Boot Project of {plc} set {r.Before} → {r.After} (read back, saved). " +
+                 "It takes effect on the target with the next twincat_activate_config.",
+        };
+    }
+
     public string ActivateBootProject(bool dryRun)
     {
         var error = SessionGuards.RequireOpenSolution(session);

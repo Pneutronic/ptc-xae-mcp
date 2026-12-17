@@ -81,7 +81,7 @@ internal static class ToolCatalog
             "twincat_plc_list", "twincat_plc_list_entries", "twincat_plc_read", "twincat_plc_search", "twincat_plc_write",
             "twincat_plc_create", "twincat_plc_delete", "twincat_plc_rename", "twincat_plc_move",
             "twincat_plc_edit_entries", "twincat_plc_replace_text", "twincat_plc_task_create", "twincat_plc_start",
-            "twincat_plc_stop", "twincat_activate_boot_project", "twincat_get_plc_online_state", "twincat_login",
+            "twincat_plc_stop", "twincat_activate_boot_project", "twincat_plc_boot_autostart", "twincat_get_plc_online_state", "twincat_login",
             "twincat_logout", "twincat_plcopen_export", "twincat_plcopen_import", "twincat_tcunit_results",
             "twincat_add_library_reference", "twincat_remove_library_reference", "twincat_list_library_references",
             "twincat_list_installed_libraries", "twincat_list_library_repositories", "twincat_check_libraries_installed",

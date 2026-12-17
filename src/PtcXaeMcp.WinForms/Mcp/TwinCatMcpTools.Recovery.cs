@@ -18,13 +18,17 @@ internal sealed partial class TwinCatMcpTools
                  "before and after): onlineChange.verdict 'applied', 'not_needed', 'not_applied' (success then false), " +
                  "'download' (a fallback download replaced the application) or 'unknown' (counter unreadable); " +
                  "plcCycling false = application not running. Needs a compiled solution open. " +
+                 "Without plcProjectName the XAE's ACTIVE PLC project is logged in; with it exactly that PLC project " +
+                 "(several PLCs in one solution), refused with [Error] if it is not found. " +
                  "Returns { success, mode, dialogHandled, isOnlineNow, runState, message, onlineChange? }.")]
     public string Login(
         [Description("'online_change' (default) | 'download' | 'login_without_change'.")] string mode = "online_change",
         [Description("online_change only: if online change is impossible, download instead (stops the running PLC). Default false refuses with [Error].")] bool allowDownloadFallback = false,
-        [Description("online_change only: ADS port of the PLC whose counter is read. Default 851 (first PLC).")] int adsPort = 851,
+        [Description("online_change only: ADS port of the PLC whose counter is read. Default: the port of plcProjectName, else 851.")] int? adsPort = null,
+        [Description("PLC to log in to, by PLC or project name (e.g. 'Plc2'). Default: the XAE's active PLC project.")] string? plcProjectName = null,
+        [Description("On a download, tick 'Update boot application' so the code survives a restart. Default true.")] bool updateBootProject = true,
         CancellationToken cancellationToken = default)
-        => bridge.Activity.Trace("twincat_login", new { mode, allowDownloadFallback, adsPort }, () =>
+        => bridge.Activity.Trace("twincat_login", new { mode, allowDownloadFallback, adsPort, plcProjectName, updateBootProject }, () =>
             bridge.Dispatcher.Run(() =>
             {
                 LoginMode loginMode = mode switch
@@ -37,11 +41,18 @@ internal sealed partial class TwinCatMcpTools
                         "Valid values: online_change, download, login_without_change."),
                 };
                 var session = bridge.Dispatcher.Session;
+                // #135: the counter belongs to the PLC that is logged in, so its port follows plcProjectName.
+                int port = adsPort ?? 851;
+                if (adsPort is null && !string.IsNullOrWhiteSpace(plcProjectName))
+                {
+                    try { port = session.ResolvePlcProject(plcProjectName).AdsPort ?? 851; }
+                    catch (InvalidOperationException ex) { return $"[Error] {ex.Message}"; }
+                }
                 bool verify = loginMode == LoginMode.OnlineChange;
-                ulong? countBefore = verify ? OnlineChangeEvidence.ReadCounter(session, adsPort) : null;
-                var r = session.LoginPlc(loginMode, allowDownloadFallback);
+                ulong? countBefore = verify ? OnlineChangeEvidence.ReadCounter(session, port) : null;
+                var r = session.LoginPlc(loginMode, allowDownloadFallback, plcProjectName, updateBootProject);
                 OnlineChangeReport? evidence = verify && r.Success
-                    ? OnlineChangeEvidence.Capture(session, adsPort, r.DialogHandled, countBefore)
+                    ? OnlineChangeEvidence.Capture(session, port, r.DialogHandled, countBefore)
                     : null;
                 bool success = r.Success && evidence?.Verdict != "not_applied";
                 return JsonSerializer.Serialize(

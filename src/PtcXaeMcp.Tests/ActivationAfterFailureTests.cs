@@ -75,4 +75,37 @@ public class ActivationAfterFailureTests
         Assert.Contains("TcSysSrv", hint, StringComparison.Ordinal);
         Assert.Equal("", TwinCatComSession.AccessDeniedHint(new InvalidOperationException("other")));
     }
+
+    [Fact]
+    public void AccessDenied_OnAnUnreachableUmr_NamesUmrStart_NotAdministrator()
+    {
+        // #131: a registered but stopped UMR instance makes the activation fail with E_ACCESSDENIED.
+        var com = new COMException("Zugriff verweigert", unchecked((int)0x80070005));
+        var probe = TargetStateReading.Unreachable("ADS error TargetMachineNotFound");
+
+        string hint = TwinCatComSession.ActivationFailureHint(com, "192.168.250.20.1.1", probe, "UmRT_Default");
+
+        Assert.Contains("twincat_umr_start", hint, StringComparison.Ordinal);
+        Assert.Contains("UmRT_Default", hint, StringComparison.Ordinal);
+        Assert.DoesNotContain("administrator", hint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AccessDenied_OnAnUnreachableTarget_NamesTheRoute()
+    {
+        var com = new COMException("Zugriff verweigert", unchecked((int)0x80070005));
+        string hint = TwinCatComSession.ActivationFailureHint(com, "5.1.2.3.1.1",
+            TargetStateReading.Unreachable("ADS error 7"), umrInstance: null);
+        Assert.Contains("twincat_add_route", hint, StringComparison.Ordinal);
+        Assert.Contains("5.1.2.3.1.1", hint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AccessDenied_OnAReachableTarget_KeepsTheAdministratorHint()
+    {
+        var com = new COMException("Zugriff verweigert", unchecked((int)0x80070005));
+        string hint = TwinCatComSession.ActivationFailureHint(com, "5.1.2.3.1.1", TargetStateReading.Of("Config"), null);
+        Assert.Contains("administrator", hint, StringComparison.Ordinal);
+        Assert.Equal("", TwinCatComSession.ActivationFailureHint(new InvalidOperationException("x"), "5.1.2.3.1.1", null, null));
+    }
 }

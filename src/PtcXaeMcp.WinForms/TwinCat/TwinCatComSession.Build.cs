@@ -128,11 +128,53 @@ internal sealed partial class TwinCatComSession
 
     /// <summary>Issue #230: E_ACCESSDENIED alone told the caller nothing about what to do.</summary>
     internal static string AccessDeniedHint(Exception ex) =>
-        ex.HResult == unchecked((int)0x80070005) || ex is UnauthorizedAccessException
+        IsAccessDenied(ex)
             ? " E_ACCESSDENIED: the XAE is probably not running as administrator, or the target refused the restart. " +
               "Do not confirm a restart prompt by hand — seen live, it stopped the LOCAL TcSysSrv instead of the target " +
               "(only a reboot recovered it). Start the XAE elevated and check that the target answers over ADS first."
             : "";
+
+    internal static bool IsAccessDenied(Exception ex) =>
+        ex.HResult == unchecked((int)0x80070005) || ex is UnauthorizedAccessException;
+
+    /// <summary>
+    /// Issue #131: a UMR instance that is registered but not started also makes the activation fail with
+    /// E_ACCESSDENIED. So before the administrator hint, the target's system service (port 10000) is read: a target
+    /// that does not answer is reported as unreachable, with <c>twincat_umr_start</c> when it is a UMR instance.
+    /// </summary>
+    internal static string ActivationFailureHint(Exception ex, string? targetNetId, TargetStateReading? probe, string? umrInstance)
+    {
+        if (!IsAccessDenied(ex)) return "";
+        if (targetNetId is not null && probe is { Error: not null })
+        {
+            string what = umrInstance is not null
+                ? $" It is the User-Mode Runtime instance '{umrInstance}', which is probably not started: start it with " +
+                  $"twincat_umr_start (instanceName='{umrInstance}') and activate again."
+                : " Check that the target is switched on, that an ADS route to it exists (twincat_add_route) and, " +
+                  "for a User-Mode Runtime, that the instance is started (twincat_umr_start).";
+            return $" E_ACCESSDENIED here is most likely not a rights problem: the target {targetNetId} does not answer " +
+                   $"over ADS (system service, port {ActivationTarget.SystemServicePort}: {probe.Error}).{what}";
+        }
+        return AccessDeniedHint(ex);
+    }
+
+    /// <summary>Reads the target's system state for <see cref="ActivationFailureHint"/>; never throws.</summary>
+    private static string ActivationFailureHint(Exception ex, object sysObj, ActivationTarget? target)
+    {
+        if (!IsAccessDenied(ex)) return "";
+        try
+        {
+            target ??= ResolveActivationTarget(sysObj);
+            TargetStateReading probe;
+            using (var reader = TargetStateReader.Open(target.NetId)) probe = reader.Read();
+            string? umr = target.IsLocal ? null : UmrProcessManager.InstanceNameForNetId(target.NetId);
+            return ActivationFailureHint(ex, target.NetId, probe, umr);
+        }
+        catch (Exception probeEx) when (probeEx is not OutOfMemoryException)
+        {
+            return AccessDeniedHint(ex);
+        }
+    }
 
     public ActivateResult ActivateConfig(
         bool autoConfirmRestart = false,
@@ -218,7 +260,7 @@ internal sealed partial class TwinCatComSession
                     string licence = watcher.LicenseProblem is null ? "" : $" Licence dialog: {watcher.LicenseProblem}";
                     string sweep = swept.Count == 0 ? "" : $" Declined after the failure: {string.Join("; ", swept)}.";
                     throw new InvalidOperationException(
-                        $"Activate/restart failed: {ex.Message}.{AccessDeniedHint(ex)}{licence}{sweep} {DialogsAnswered(watcher)}", ex);
+                        $"Activate/restart failed: {ex.Message}.{ActivationFailureHint(ex, sysObj, target)}{licence}{sweep} {DialogsAnswered(watcher)}", ex);
                 }
             }
 

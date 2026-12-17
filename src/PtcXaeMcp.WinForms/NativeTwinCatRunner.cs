@@ -39,6 +39,10 @@ internal sealed class RunnerOptions
     // RefreshPlcProcessImage is skipped so a brownfield apply does not re-bind the entire
     // existing PLC project. Default true preserves greenfield onboarding (Stufe 6).
     public bool AutoBuild { get; init; } = true;
+
+    // #143 test seam: the installed ESI catalogue the schema's vInfos are checked against. Null = scan the
+    // TwinCAT installation (EsiCatalogScanner).
+    internal (string Directory, IReadOnlyList<EsiCatalogDevice> Devices)? EsiCatalogOverride { get; init; }
 }
 
 internal sealed class LinkResult
@@ -303,6 +307,11 @@ internal sealed class NativeTwinCatRunner
     private string _targetMasterPath = string.Empty;
     private bool _autoBuild = true;
 
+    // #143: the master's children before this run touched it (rollback read-back) and whether the
+    // solution build (which saves the project first) ran, so a rollback also saves the restored tree.
+    private IReadOnlyList<string> _masterChildrenBefore = [];
+    private bool _buildSaved;
+
     private NativeTwinCatRunner(ITwinCatSession session, Action<string> log, CancellationToken cancellationToken)
     {
         _session = session;
@@ -327,7 +336,54 @@ internal sealed class NativeTwinCatRunner
         return guiDefault?.Trim() ?? string.Empty;
     }
 
+    // #143: the apply is all-or-nothing for the EtherCAT tree. Once the topology builder has started, any
+    // failure (a node not created, the build, linking, export, cancellation, a failed ApplyReport) removes
+    // exactly the nodes this run created and reports what it removed and whether the read-back proves the
+    // master is back to the state the run found.
     private void Run(string schemaPath, RunnerOptions options)
+    {
+        try
+        {
+            RunApply(schemaPath, options);
+        }
+        catch (Exception ex) when (_topology is not null)
+        {
+            ApplyRollbackResult rollback = RollBack();
+            if (ex is OperationCanceledException) throw;
+            throw new InvalidOperationException(
+                StripErrorPrefix(ex.Message) + Environment.NewLine + rollback.Describe(), ex);
+        }
+    }
+
+    private ApplyRollbackResult RollBack()
+    {
+        Step("Rollback");
+        // A cancelled run cancels the run's tree; the rollback must still reach the XAE.
+        // _tree is set whenever _topology is (both in ApplyEthercatTree's run).
+        ISysManTree tree = new ComSysManTree(_tree!.SysMan, CancellationToken.None);
+        ApplyRollbackResult result = ApplyRollback.Run(tree, _masterPath, _masterChildrenBefore,
+            _topology!.CreatedNodePaths, Info);
+        if (result.Verified && _buildSaved && result.Created.Count > 0)
+        {
+            // The build saved the project with the new nodes; save the restored tree over it.
+            try
+            {
+                _session.SaveAll();
+                Info("Rollback: project saved with the restored tree (the build had saved the created nodes).");
+            }
+            catch (Exception ex) when (ComCall.Recoverable(ex))
+            {
+                Warn($"Rollback: the restored tree could not be saved ({ex.Message}); save the project in the XAE.");
+            }
+        }
+        foreach (string line in result.Describe().Split(Environment.NewLine))
+        {
+            if (result.Verified) Info(line); else Warn(line);
+        }
+        return result;
+    }
+
+    private void RunApply(string schemaPath, RunnerOptions options)
     {
         _warnings.Clear();
         _targetMasterPath = options.TargetMasterPath ?? string.Empty;
@@ -346,6 +402,8 @@ internal sealed class NativeTwinCatRunner
                 throw new InvalidOperationException($"Schema JSON not found: {schemaPath}");
 
             var cfg = LoadAndValidateSchema(schemaPath);
+            // #143: every vInfo resolved against the installed ESI before anything is touched.
+            CheckSchemaVInfos(cfg, options.EsiCatalogOverride);
             string requestedPlcName = Effective(options.PlcProjectNameOverride, cfg.TwinCat.PlcProjectName, options.PlcProjectNameDefault);
             string requestedMasterName = Effective(options.MasterNameOverride, cfg.TwinCat.DeviceName, options.MasterNameDefault);
             ShowRunConfiguration(schemaPath, options, cfg, requestedPlcName, requestedMasterName);
@@ -461,6 +519,33 @@ internal sealed class NativeTwinCatRunner
         return cfg ?? throw new InvalidOperationException("Schema is empty.");
     }
 
+    // #143: a vInfo no installed ESI resolves (a placeholder such as 'unknown') is refused with the full
+    // list before the XAE is even attached, so a refused schema changes nothing.
+    private void CheckSchemaVInfos(SchemaConfig cfg, (string Directory, IReadOnlyList<EsiCatalogDevice> Devices)? catalogOverride)
+    {
+        string esiDirectory;
+        IReadOnlyList<EsiCatalogDevice> devices;
+        if (catalogOverride is { } catalog)
+        {
+            (esiDirectory, devices) = catalog;
+        }
+        else
+        {
+            string? dir = EsiCatalogScanner.ResolveEsiDirectory();
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                throw new InvalidOperationException(
+                    "ESI directory not found (no TwinCAT 3.1 installation resolved): the schema's vInfo cannot be checked " +
+                    "against the installed device descriptions, so nothing was created.");
+            esiDirectory = dir;
+            devices = EsiCatalogScanner.Scan(dir, _cancellationToken).Devices;
+        }
+
+        IReadOnlyList<UnresolvedVInfo> unresolved = SchemaVInfoCheck.FindUnresolved(cfg.EtherCat.Root, devices);
+        if (unresolved.Count > 0)
+            throw new InvalidOperationException(SchemaVInfoCheck.Describe(unresolved, esiDirectory));
+        Info($"vInfo check: every EtherCAT node of the schema matches an installed ESI ({devices.Count} devices in '{esiDirectory}').");
+    }
+
     /// <summary>
     /// True when the PLC's process image has to be refreshed before linking: linking is enabled and at
     /// least one IO point names a <c>symbol</c>. A schema without symbols only builds hardware.
@@ -506,6 +591,7 @@ internal sealed class NativeTwinCatRunner
         // surfaces instead of masquerading as an empty master.
         int childCount = BrownfieldGuard.ReadChildCount(() => master.ChildCount, _failClosed);
         BrownfieldGuard.AssertMasterEmpty(childCount, master.Name);
+        _masterChildrenBefore = ApplyRollback.SnapshotChildren(master);
 
         Info("Creating EtherCAT topology...");
         _topology = new EtherCatTopologyBuilder(_tree!, Info, Warn, _cancellationToken,
@@ -534,6 +620,7 @@ internal sealed class NativeTwinCatRunner
         bool built = BrownfieldGuard.RunBuildIfEnabled(_autoBuild, () =>
         {
             Info("Refreshing the PLC process image (solution build started)...");
+            _buildSaved = true; // BuildSolution saves the project before it builds
             _dialogs ??= new ApplyBuildDialogWatcher(XaeWindowScope.For(TwinCatComSession.XaeMainWindowOf(_dte!)));
             ApplyBuildOutcome outcome = new BuildCoordinator(_session).BuildSolutionForApply(_dialogs, ApplyBuildTimeout, _cancellationToken);
             _cancellationToken.ThrowIfCancellationRequested();

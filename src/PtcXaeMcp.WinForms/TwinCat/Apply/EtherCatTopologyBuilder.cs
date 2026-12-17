@@ -37,6 +37,7 @@ internal sealed class EtherCatTopologyBuilder
     private readonly Dictionary<string, string> _createdPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<MissingEthercatNodeInfo> _missing = [];
     private readonly List<PendingPreviousPort> _pending = [];
+    private readonly List<string> _createdNodes = [];
 
     /// <param name="esiIdentities">vInfo → identity vInfos of a bare third-party Type
     /// (<see cref="EsiCatalogScanner.ThirdPartyIdentityVInfos"/>), tried after the vInfo itself (#52).</param>
@@ -55,6 +56,13 @@ internal sealed class EtherCatTopologyBuilder
     /// <c>__KEY__</c>+<see cref="LinkCandidates.TerminalNameKey"/> entry for designation lookups.
     /// </summary>
     public IReadOnlyDictionary<string, string> CreatedPaths => _createdPaths;
+
+    /// <summary>
+    /// Tree path of every box this run added to the tree (created, or adopted after a thrown CreateChild), in
+    /// creation order; parents before their children. Never a node that existed before the run (a flattened CX
+    /// root maps to the master, which is not listed). What <see cref="ApplyRollback"/> removes on a failed apply (#143).
+    /// </summary>
+    public IReadOnlyList<string> CreatedNodePaths => _createdNodes;
 
     /// <summary>Nodes that were not created: direct failures and their consequence-skipped subtrees.</summary>
     public IReadOnlyList<MissingEthercatNodeInfo> MissingNodes => _missing;
@@ -172,6 +180,8 @@ internal sealed class EtherCatTopologyBuilder
 
         ITreeNode item = outcome.Node;
         string path = item.Path;
+        string parentPath = createParent.Path;
+        _createdNodes.Add(path.Length > 0 || parentPath.Length == 0 ? path : $"{parentPath}^{node.Name}");
         CacheCreatedPath(node.Name, path);
 
         if (!string.IsNullOrWhiteSpace(node.PreviousPort))

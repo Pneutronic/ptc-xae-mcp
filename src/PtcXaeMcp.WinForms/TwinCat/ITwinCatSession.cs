@@ -136,6 +136,24 @@ internal interface ITwinCatSession : IDisposable
     /// the safety project has not been mapped/built yet.
     /// </summary>
     string SafetyLinkAliasDevice(string aliasDevicePath, string plcSymbolPath);
+    /// <summary>
+    /// Add an existing TwinCAT Safety project (.splcproj) to the open solution: TISC.CreateChild with subType
+    /// 0/1/2 = copy/move/in place (Automation Interface, TE1000), read back from the SAFETY node and the saved .tsproj.
+    /// </summary>
+    string SafetyProjectAddExisting(string splcprojPath, PlcProjectAddMode mode);
+    /// <summary>
+    /// Read the target system of a safety project from its TargetSystemConfig.xml; with <paramref name="targetType"/>
+    /// and/or <paramref name="ioDevicePath"/> set it on the project's "Target System" property page of the TwinSAFE
+    /// editor, save, and read the file back (sub type, ObjectId of the I/O item). When the project is linked to another
+    /// I/O device the editor asks whether to delete that device's process image: <paramref name="deletePreviousProcessImage"/>
+    /// answers it (true = Yes, false = No); null refuses such a change before anything is touched.
+    /// </summary>
+    string SafetyTargetSystem(string? project, string? targetType, string? ioDevicePath, bool? deletePreviousProcessImage);
+    /// <summary>
+    /// Read the physical I/O item a hardware alias device is linked to (.sds ObjectId); with <paramref name="ioPath"/>
+    /// link it in the alias device's editor (Linking tab and its channel dialog), save, and read the .sds back.
+    /// </summary>
+    string SafetyAliasDevicePhysical(string? project, string aliasDevice, string? ioPath);
 
     /// <summary>
     /// Test support for the live suite: opens the XAE's Options dialog (Tools > Options) through

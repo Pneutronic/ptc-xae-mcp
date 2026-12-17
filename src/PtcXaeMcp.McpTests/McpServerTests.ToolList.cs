@@ -177,6 +177,9 @@ public partial class McpServerTests
         Assert.Contains("twincat_safety_run_commands", names);
         Assert.Contains("twincat_safety_link_variables", names);
         Assert.Contains("twincat_safety_link_alias_device", names);
+        Assert.Contains("twincat_safety_project_add_existing", names);
+        Assert.Contains("twincat_safety_target_system", names);
+        Assert.Contains("twincat_safety_alias_device_io", names);
         Assert.Contains("twincat_safety_probe_create_alias", names);
     }
 

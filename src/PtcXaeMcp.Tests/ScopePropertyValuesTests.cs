@@ -102,4 +102,32 @@ public class ScopePropertyValuesTests
     [Fact]
     public void TriggerEdge_Both_IsNotGuessed()
         => Assert.Null(ScopeTriggerCondition.ToReleaseId("Both"));
+
+    [Fact]
+    public void ReadBackSettled_RetriesWhileTheFreshPropertyIsNotReadableYet()
+    {
+        // #141: the first read-back of a freshly created acquisition returns nothing, a later one the value.
+        var reads = new Queue<object?>(new object?[] { null, null, "MAIN.Axis.TargetVelocity" });
+        var slept = new List<int>();
+        object? back = ScopePropertyValues.ReadBackSettled(() => reads.Dequeue(), "MAIN.Axis.TargetVelocity", 12, slept.Add);
+        Assert.Equal("MAIN.Axis.TargetVelocity", back);
+        Assert.Equal(2, slept.Count);
+    }
+
+    [Fact]
+    public void ReadBackSettled_StopsAfterTheBudget_AndReturnsTheLastValue()
+    {
+        int calls = 0;
+        object? back = ScopePropertyValues.ReadBackSettled(() => { calls++; return "other"; }, "wanted", 4, _ => { });
+        Assert.Equal("other", back);
+        Assert.Equal(4, calls);
+    }
+
+    [Fact]
+    public void ReadBackSettled_DoesNotWait_WhenTheFirstReadMatches()
+    {
+        var slept = new List<int>();
+        Assert.Equal(851, ScopePropertyValues.ReadBackSettled(() => 851, 851L, 12, slept.Add));
+        Assert.Empty(slept);
+    }
 }

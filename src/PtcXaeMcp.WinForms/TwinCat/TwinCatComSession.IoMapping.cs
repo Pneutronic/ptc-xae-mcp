@@ -38,10 +38,31 @@ internal sealed partial class TwinCatComSession
     private static LinkEndpoint ProbeLinkEndpoint(object sysMan, string path)
     {
         dynamic? node = LookupTreeItemOrNull(sysMan, path);
-        if (node is null) return LinkEndpoint.Missing(path);
+        if (node is null) return ProbeMissingEndpoint(sysMan, path);
         int itemType = ComCall.ReadProp(() => (int)node.ItemType, -1);
         string? xml = ComCall.ReadProp<string?>(() => (string)node.ProduceXml(false), null);
         return new LinkEndpoint(path, true, itemType, VariableInfo.TryParse(xml));
+    }
+
+    // #138: walk the path back to the deepest part that resolves and read that node's children.
+    private static LinkEndpoint ProbeMissingEndpoint(object sysMan, string path)
+    {
+        string[] segments = path.Split('^');
+        for (int n = segments.Length - 1; n >= 1; n--)
+        {
+            string prefix = string.Join("^", segments, 0, n);
+            dynamic? parent = LookupTreeItemOrNull(sysMan, prefix);
+            if (parent is null) continue;
+            var children = new List<string>();
+            int count = ChildCountOf(parent);
+            for (int i = 1; i <= count && children.Count <= LinkFailureDiagnosis.MaxChildrenListed; i++)
+            {
+                dynamic? child = ChildAt(parent, i);
+                if (child is not null) children.Add(NameOf(child));
+            }
+            return LinkEndpoint.Missing(path, prefix, children);
+        }
+        return LinkEndpoint.Missing(path);
     }
 
     public void UnlinkVariables(string v1, string v2 = "") =>

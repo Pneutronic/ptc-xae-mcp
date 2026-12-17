@@ -152,4 +152,31 @@ public class LinkFailureDiagnosisTests
         Assert.Equal(LinkFailureDiagnosis.MismatchingItems, LinkFailureDiagnosis.HResultOf(wrapped));
         Assert.Equal(LinkFailureDiagnosis.MismatchingItems, LinkFailureDiagnosis.HResultOf(inner));
     }
+
+    [Fact]
+    public void ItemNotFound_NamesTheDeepestResolvedNode_AndItsModuleChildren()
+    {
+        // #138: an EP6228 keeps its process data in slot modules; the terminal-style path misses the module node.
+        const string box = "TIID^Device 1 (EtherCAT)^Box 1 (EP6228-0042)";
+        var missing = LinkEndpoint.Missing(box + "^DeviceState Inputs^State Ch1", box,
+            new[] { "Module 1 (IO-Link Port 1)", "Module 2 (DeviceState Inputs)" });
+        var plc = new LinkEndpoint("TIPC^PLC^PLC Instance^PlcTask Inputs^MAIN.nState", true, 7, null);
+
+        string text = LinkFailureDiagnosis.Describe(LinkFailureDiagnosis.ItemNotFound, "not found", plc, missing);
+
+        Assert.Contains($"resolves up to '{box}'", text, StringComparison.Ordinal);
+        Assert.Contains("next segment 'DeviceState Inputs'", text, StringComparison.Ordinal);
+        Assert.Contains("'Module 2 (DeviceState Inputs)'", text, StringComparison.Ordinal);
+        Assert.Contains("slot modules", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ItemNotFound_WithoutModules_HasNoModuleHint()
+    {
+        var missing = LinkEndpoint.Missing("TIID^Device 1^Term 2^Channel 9^Value", "TIID^Device 1^Term 2",
+            new[] { "Channel 1", "Channel 2" });
+        string text = LinkFailureDiagnosis.DescribeMissing(missing);
+        Assert.Contains("'Channel 1', 'Channel 2'.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("slot modules", text, StringComparison.Ordinal);
+    }
 }

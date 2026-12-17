@@ -170,7 +170,7 @@ internal sealed partial class TwinCatComSession
             string? umr = target.IsLocal ? null : UmrProcessManager.InstanceNameForNetId(target.NetId);
             return ActivationFailureHint(ex, target.NetId, probe, umr);
         }
-        catch (Exception probeEx) when (probeEx is not OutOfMemoryException)
+        catch (Exception probeEx) when (probeEx is not OutOfMemoryException) // com-allow: hint only — the activation already failed, a busy probe must not replace that error
         {
             return AccessDeniedHint(ex);
         }

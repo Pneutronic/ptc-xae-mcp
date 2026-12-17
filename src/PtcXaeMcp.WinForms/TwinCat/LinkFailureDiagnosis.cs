@@ -41,9 +41,15 @@ internal sealed record VariableInfo(string TypeName, int BitSize, int InOut)
 /// <summary>What a tree lookup of one <c>LinkVariables</c> argument found.</summary>
 /// <param name="ItemType">TREEITEMTYPE of the node; -1 when it was not found or not readable.</param>
 /// <param name="Variable">Null when the node is not found or has no readable variable definition.</param>
-internal sealed record LinkEndpoint(string Path, bool Found, int ItemType, VariableInfo? Variable)
+/// <param name="ResolvedPrefix">#138: for a path that was not found, the deepest leading part that still resolves.</param>
+/// <param name="PrefixChildren">#138: the names of the children of <paramref name="ResolvedPrefix"/>.</param>
+internal sealed record LinkEndpoint(string Path, bool Found, int ItemType, VariableInfo? Variable,
+    string? ResolvedPrefix = null, IReadOnlyList<string>? PrefixChildren = null)
 {
     public static LinkEndpoint Missing(string path) => new(path, false, -1, null);
+
+    public static LinkEndpoint Missing(string path, string? resolvedPrefix, IReadOnlyList<string>? prefixChildren) =>
+        new(path, false, -1, null, resolvedPrefix, prefixChildren);
 }
 
 /// <summary>
@@ -74,6 +80,60 @@ internal static class LinkFailureDiagnosis
     public static int HResultOf(Exception ex) =>
         ex is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner.HResult : ex.HResult;
 
+    /// <summary>Most children listed for the deepest resolved node (#138).</summary>
+    public const int MaxChildrenListed = 25;
+
+    // #138: name how far the path resolved and what lies there, so a missing module node (e.g. EP6228:
+    // box^Module 2 (DeviceState Inputs)^DeviceState Inputs^State Ch1) shows up without trial and error.
+    internal static string DescribeMissing(LinkEndpoint e)
+    {
+        string text = $"'{e.Path}' does not resolve to a tree item.";
+        if (e.ResolvedPrefix is null) return text;
+        string rest = e.Path.Length > e.ResolvedPrefix.Length + 1 ? e.Path[(e.ResolvedPrefix.Length + 1)..] : "";
+        string next = rest.Split('^')[0];
+        text += $" It resolves up to '{e.ResolvedPrefix}'; the next segment '{next}' is not one of its children";
+        var children = e.PrefixChildren ?? Array.Empty<string>();
+        if (children.Count == 0) return text + " (it has none that could be read).";
+        text += ": " + string.Join(", ", children.Take(MaxChildrenListed).Select(c => $"'{c}'")) +
+                (children.Count > MaxChildrenListed ? $", … ({children.Count} in all)." : ".");
+        if (children.Any(c => c.StartsWith("Module ", StringComparison.OrdinalIgnoreCase)))
+            text += " This device keeps its process data in slot modules: put the 'Module n (...)' node between the box and the PDO.";
+        return text;
+    }
+
+    /// <summary>
+    /// #138: a terminal's PDO nodes are not listed by ChildCount/Child(i) (live: EL1008, EL3174 report ChildCount 0,
+    /// although '…^Channel 1^Input' resolves). Their names come from the device XML instead: the PDOs assigned to a
+    /// sync manager (all PDOs when no assignment is listed) and the names of slot modules.
+    /// </summary>
+    public static IReadOnlyList<string> ChildNamesFromDeviceXml(string? xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return Array.Empty<string>();
+        XDocument doc;
+        try { doc = XDocument.Parse(xml); }
+        catch (System.Xml.XmlException) { return Array.Empty<string>(); }
+        var names = new List<string>();
+        foreach (var module in doc.Descendants().Where(e => e.Name.LocalName == "Module"))
+        {
+            string? n = module.Elements().FirstOrDefault(c => c.Name.LocalName == "Name")?.Value.Trim();
+            if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+        }
+        var assigned = doc.Descendants().Where(e => e.Name.LocalName.StartsWith("Sm", StringComparison.Ordinal))
+            .Elements().Where(e => e.Name.LocalName == "Pdo")
+            .Select(e => long.TryParse(e.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) ? v : -1)
+            .Where(v => v >= 0).ToHashSet();
+        foreach (var pdo in doc.Descendants().Where(e => e.Name.LocalName is "RxPdo" or "TxPdo"))
+        {
+            string? index = pdo.Elements().FirstOrDefault(c => c.Name.LocalName == "Index")?.Value.Trim();
+            long idx = index is not null && index.StartsWith("#x", StringComparison.OrdinalIgnoreCase)
+                && long.TryParse(index[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long h) ? h : -1;
+            if (assigned.Count > 0 && !assigned.Contains(idx)) continue;
+            string? n = pdo.Elements().FirstOrDefault(c => c.Name.LocalName == "Name")?.Value.Trim();
+            if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+        }
+        return names;
+    }
+
     /// <summary>The message used when nothing more than the code is known.</summary>
     public static string Fallback(int hresult, string comMessage)
     {
@@ -92,7 +152,7 @@ internal static class LinkFailureDiagnosis
                 var missing = new[] { first, second }.Where(e => !e.Found).ToList();
                 if (missing.Count == 0) break;
                 return $"LinkVariables failed (TSM_E_ITEMNOTFOUND): " +
-                       string.Join(" ", missing.Select(e => $"'{e.Path}' does not resolve to a tree item.")) +
+                       string.Join(" ", missing.Select(DescribeMissing)) +
                        " Get valid paths from twincat_get_fieldbus_topology (TIID^...) and twincat_plc_list (TIPC^...).";
             }
             case InvalidItemType:

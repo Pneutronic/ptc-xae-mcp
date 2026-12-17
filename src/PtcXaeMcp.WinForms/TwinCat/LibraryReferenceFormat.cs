@@ -48,7 +48,20 @@ internal static class LibraryReferenceFormat
         return sb.ToString().TrimEnd();
     }
 
-    public static string Json(string summary, IReadOnlyList<ResolvedLibraryReference> items, IReadOnlyList<string> warnings) =>
+    /// <summary>Issue #136: one line per pin of an indirect placeholder below the reference list.</summary>
+    public static string AppendIndirectPins(string text, IReadOnlyList<PlaceholderPin> pins)
+    {
+        if (pins.Count == 0) return text;
+        var sb = new StringBuilder(text);
+        sb.AppendLine();
+        sb.Append(CultureInfo.InvariantCulture, $"Pins of indirect placeholders (.plcproj, no direct reference): {pins.Count}");
+        foreach (var p in pins)
+            sb.AppendLine().Append(CultureInfo.InvariantCulture, $"  {p.Placeholder}: {p.Resolution}");
+        return sb.ToString();
+    }
+
+    public static string Json(string summary, IReadOnlyList<ResolvedLibraryReference> items, IReadOnlyList<string> warnings,
+        IReadOnlyList<PlaceholderPin>? indirectPins = null) =>
         JsonSerializer.Serialize(new
         {
             success = true,
@@ -68,6 +81,7 @@ internal static class LibraryReferenceFormat
                 resolvedDistributor = i.Resolved.Distributor,
                 resolution = i.Resolved.Resolution,
             }),
+            indirectPins = (indirectPins ?? Array.Empty<PlaceholderPin>()).Select(p => new { placeholder = p.Placeholder, resolution = p.Resolution }),
             warnings,
         }, JsonOpts);
 }

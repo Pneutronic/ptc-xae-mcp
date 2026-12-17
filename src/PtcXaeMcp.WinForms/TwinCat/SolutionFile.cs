@@ -145,12 +145,18 @@ internal static partial class SolutionFile
             "EndProject",
         };
         // Without a platform section the XAE picks the active platform itself (x86 or CE7 ARMV7 for a project saved
-        // with Target64Bit="true", issue #83). Only a .tsproj says which platform it is saved for.
-        if (projectPath.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase) && PlatformFor(ReadTarget64Bit(projectPath)) is { } platform)
+        // with Target64Bit="true", issue #83). Only a .tsproj or a stand-alone PLC project (.tspproj, same <Project
+        // Target64Bit> attribute) says which platform it is saved for; without it a .tspproj opened on CE7 ARMV7
+        // (seen live on TC 3.1.4026.22 while checking #77).
+        if (SavesPlatform(projectPath) && PlatformFor(ReadTarget64Bit(projectPath)) is { } platform)
             lines.AddRange(PlatformSection(projectGuid, platform));
         lines.Add("");
         return string.Join("\r\n", lines);
     }
+
+    private static bool SavesPlatform(string projectPath) =>
+        projectPath.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase)
+        || projectPath.EndsWith(".tspproj", StringComparison.OrdinalIgnoreCase);
 
     internal const string RtX64 = "TwinCAT RT (x64)";
     internal const string RtX86 = "TwinCAT RT (x86)";
@@ -276,7 +282,7 @@ internal static partial class SolutionFile
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
         });
         if (!namesProject) return true;
-        if (projectPath.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase)
+        if (SavesPlatform(projectPath)
             && PlatformFor(ReadTarget64Bit(projectPath)) is { } platform
             && !text.Contains("|" + platform, StringComparison.OrdinalIgnoreCase)) return true;
         return false;

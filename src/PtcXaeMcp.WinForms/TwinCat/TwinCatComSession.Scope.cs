@@ -1081,7 +1081,9 @@ internal sealed partial class TwinCatComSession
             }
         }
 
-        object? back = ReadPropValue(node, key!);
+        // #141: the property list of a fresh acquisition can lag behind the write; read again for a short time.
+        object? back = ScopePropertyValues.ReadBackSettled(() => ReadPropValue(node, key!), value,
+            ScopePropertyValues.ReadBackAttempts, ms => Thread.Sleep(ms));
         string? backText = back is null ? null : Convert.ToString(back, CultureInfo.InvariantCulture);
         bool ok = back is not null && ScopePropertyValues.SameValue(back, value);
         return new PropWrite(label, key, ok, backText,

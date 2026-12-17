@@ -14,11 +14,13 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_list_library_references", ReadOnly = true)]
     [Description("List the open project's PLC library references and what each resolves to. " +
+                 "Also lists the project's pins of indirect placeholders (brought along by a referenced library, pinned in the " +
+                 ".plcproj without a direct reference). " +
                  "Reads the XAE library manager and compares with the .plcproj on disk (the .plcproj alone if the XAE is not " +
                  "ready). resolution: 'effective' (what the project compiles against), 'fixed' (concrete version referenced), " +
                  "'newest-installed' ('*' taken as the highest installed version, an approximation) or 'unresolved'. " +
                  "JSON: { success, summary, count, references [{ placeholder, name, version, publisher, source, filePinnedVersion, " +
-                 "versionMatchesFile, resolvedName, resolvedVersion, resolvedDistributor, resolution }], warnings }.")]
+                 "versionMatchesFile, resolvedName, resolvedVersion, resolvedDistributor, resolution }], indirectPins [{ placeholder, resolution }], warnings }.")]
     public string ListLibraryReferences(
         [Description("'text' (default, one line per reference) or 'json' (full records).")] string? format = null,
         [Description(PlcProjectNameHelp)] string? plcProjectName = null,
@@ -29,11 +31,15 @@ internal sealed partial class TwinCatMcpTools
                 string? formatError = LibraryReferenceFormat.Validate(format, out bool json);
                 if (formatError is not null) return formatError;
 
-                var (summary, items, warnings) = new LibraryCoordinator(bridge.Dispatcher.Session).ListReferencesResolved(plcProjectName);
+                var coordinator = new LibraryCoordinator(bridge.Dispatcher.Session);
+                var (summary, items, warnings) = coordinator.ListReferencesResolved(plcProjectName);
                 if (McpErrors.IsError(summary)) return summary;
-                if (items.Count == 0)
-                    return json ? LibraryReferenceFormat.Json(summary, items, warnings) : summary;
-                return json ? LibraryReferenceFormat.Json(summary, items, warnings) : LibraryReferenceFormat.Text(summary, items);
+                // #136: pins of placeholders the project does not reference itself (brought along by its libraries).
+                var (pins, pinWarning) = coordinator.ListIndirectPins(plcProjectName);
+                if (pinWarning is not null) warnings = warnings.Append(pinWarning).ToList();
+                if (json) return LibraryReferenceFormat.Json(summary, items, warnings, pins);
+                string text = items.Count == 0 ? summary : LibraryReferenceFormat.Text(summary, items);
+                return LibraryReferenceFormat.AppendIndirectPins(text, pins);
             }), cancellationToken);
 
     [McpServerTool(Name = "twincat_list_installed_libraries", ReadOnly = true)]
@@ -85,7 +91,7 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_add_library_reference", ReadOnly = false, Destructive = false)]
     [Description("Add a PLC library or placeholder reference to the open project. " +
-                 "A library that is not installed is refused with [Error] unless force=true. Returns the updated reference list.")]
+                 "A library that is not installed is refused with [Error] unless force=true. Returns the updated reference list. Saves the solution to disk (SaveAll: every unsaved change, not only this one); twincat_close_project(saveFirst=false) does not undo it — restore the .plcproj from version control to revert.")]
     public string AddLibraryReference(
         [Description("Library name, e.g. 'Tc2_MC2'.")] string name,
         [Description("Version or '*' for latest (default).")] string version = "*",
@@ -112,7 +118,7 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_remove_library_reference", ReadOnly = false, Destructive = true)]
     [Description("Remove a PLC library or placeholder reference by name. " +
-                 "No-op if absent. Returns the updated reference list.")]
+                 "No-op if absent. Returns the updated reference list. Saves the solution to disk (SaveAll: every unsaved change, not only this one); twincat_close_project(saveFirst=false) does not undo it — restore the .plcproj from version control to revert.")]
     public string RemoveLibraryReference(
         [Description("Library or placeholder name to remove, e.g. 'Tc2_MC2'.")] string name,
         [Description(PlcProjectNameHelp)] string? plcProjectName = null,
@@ -238,16 +244,30 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_set_library_version", ReadOnly = false, Destructive = true)]
     [Description("Change the pinned version of an existing PLC library reference. " +
-                 "Returns the updated reference list.")]
+                 "Returns the updated reference list. Saves the solution to disk (SaveAll: every unsaved change, not only this one); twincat_close_project(saveFirst=false) does not undo it — restore the .plcproj from version control to revert.")]
     public string SetLibraryVersion(
         [Description("Library name, e.g. 'Tc2_MC2'.")] string name,
         [Description("New version string, e.g. '3.3.73.0' or '*'.")] string version,
-        [Description("Distributor override (optional).")] string? company = null,
+        [Description("Distributor override (optional; required with indirectPlaceholder).")] string? company = null,
         [Description(PlcProjectNameHelp)] string? plcProjectName = null,
+        [Description("Pin a placeholder that a referenced library brings along, without creating a direct reference " +
+                     "(library manager, Placeholders dialog). Writes the <PlaceholderResolution> into the .plcproj: the solution " +
+                     "is saved, closed and reopened. Default false.")] bool indirectPlaceholder = false,
         CancellationToken cancellationToken = default)
-        => bridge.Activity.Trace("twincat_set_library_version", new { name, version, company, plcProjectName }, () =>
+        => bridge.Activity.Trace("twincat_set_library_version", new { name, version, company, plcProjectName, indirectPlaceholder }, () =>
             bridge.Dispatcher.Run(() =>
             {
+                if (indirectPlaceholder)
+                {
+                    var (pinSummary, pins) = new LibraryCoordinator(bridge.Dispatcher.Session)
+                        .PinIndirectPlaceholder(name, version, company, plcProjectName);
+                    if (McpErrors.IsError(pinSummary) && pins.Count == 0) return pinSummary;
+                    var pb = new StringBuilder();
+                    pb.AppendLine(pinSummary);
+                    foreach (var p in pins)
+                        pb.AppendLine(CultureInfo.InvariantCulture, $"  {p.Placeholder}: {p.Resolution} [indirect pin]");
+                    return pb.ToString().TrimEnd();
+                }
                 var (summary, refs) = new LibraryCoordinator(bridge.Dispatcher.Session)
                     .SetVersion(name, version, company, plcProjectName);
                 if (McpErrors.IsError(summary) || refs.Count == 0)

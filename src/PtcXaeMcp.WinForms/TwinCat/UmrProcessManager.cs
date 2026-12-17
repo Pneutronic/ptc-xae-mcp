@@ -95,7 +95,9 @@ internal sealed class UmrProcessManager : IDisposable
     /// <see cref="RuntimesRoots"/> entry that contain both <c>Start.bat</c> and
     /// <c>3.1\TcRegistry.xml</c>). Empty if none are installed.
     /// </summary>
-    public IReadOnlyList<string> EnumerateInstances()
+    public IReadOnlyList<string> EnumerateInstances() => EnumerateInstanceNames();
+
+    private static IReadOnlyList<string> EnumerateInstanceNames()
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var names = new List<string>();
@@ -125,17 +127,29 @@ internal sealed class UmrProcessManager : IDisposable
     /// The AMS NetIds of every registered instance (fixed in Start.bat, else from TcRegistry.xml), for the
     /// access policy's <c>local</c>. An instance whose NetId cannot be read is left out. Never throws.
     /// </summary>
-    public IReadOnlyList<string> InstanceNetIds()
+    public IReadOnlyList<string> InstanceNetIds() => InstanceNetIdsByName().Values.ToList();
+
+    /// <summary>
+    /// Issue #131: the registered UMR instance whose AMS NetId is <paramref name="netId"/>, or null. Never throws.
+    /// </summary>
+    public static string? InstanceNameForNetId(string netId)
     {
-        var ids = new List<string>();
+        foreach (var (name, id) in InstanceNetIdsByName())
+            if (string.Equals(id, netId, StringComparison.OrdinalIgnoreCase)) return name;
+        return null;
+    }
+
+    private static IReadOnlyDictionary<string, string> InstanceNetIdsByName()
+    {
+        var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            foreach (var name in EnumerateInstances())
+            foreach (var name in EnumerateInstanceNames())
             {
                 string dir = FindInstanceDir(name);
                 string? id = TryReadFile(Path.Combine(dir, "Start.bat")) is { } bat ? ParseStartBatNetId(bat) : null;
                 id ??= TryReadFile(Path.Combine(dir, "3.1", "TcRegistry.xml")) is { } reg ? ParseRegistryNetId(reg) : null;
-                if (id is not null) ids.Add(id);
+                if (id is not null) ids[name] = id;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }

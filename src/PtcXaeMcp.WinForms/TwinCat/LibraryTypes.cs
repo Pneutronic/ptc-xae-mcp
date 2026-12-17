@@ -21,6 +21,12 @@ internal sealed record LibraryReference(
         || Version.Equals("newest", StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>
+/// Issue #136: a project's own pin (&lt;PlaceholderResolution&gt; in the .plcproj) of a placeholder that the project does
+/// not reference itself but one of its libraries brings along (library manager, "Placeholders" dialog).
+/// </summary>
+internal sealed record PlaceholderPin(string Placeholder, string Resolution);
+
 internal sealed record InstalledLibrary(
     string Name,
     string Version,

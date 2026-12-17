@@ -153,6 +153,18 @@ public sealed class Findings4024Tests : IDisposable
     }
 
     [Fact]
+    public void SolutionTextFor_64BitStandalonePlcProject_SelectsTwinCatRtX64()
+    {
+        // A .tspproj opened on CE7 ARMV7 without the section (live, TC 3.1.4026.22).
+        string tsproj = WriteTsproj("E", "Target64Bit=\"true\"");
+        string tspproj = Path.ChangeExtension(tsproj, ".tspproj");
+        File.Move(tsproj, tspproj);
+        string text = SolutionFile.SolutionTextFor(tspproj);
+        Assert.Contains("\t\tRelease|TwinCAT RT (x64) = Release|TwinCAT RT (x64)", text);
+        Assert.True(SolutionFile.NeedsRewrite(Path.ChangeExtension(tspproj, ".sln"), tspproj));
+    }
+
+    [Fact]
     public void SolutionTextFor_ProjectWithoutTarget64Bit_HasNoPlatformSection() =>
         Assert.DoesNotContain("Global", SolutionFile.SolutionTextFor(WriteTsproj("D", "TargetNetId=\"1.2.3.4.1.1\"")));
 

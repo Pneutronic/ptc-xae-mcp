@@ -184,10 +184,13 @@ internal static class LibraryParsing
 
     /// <summary>Dry run of <see cref="UpsertPlaceholderResolutionInPlcproj"/>; see <see cref="ValidateParameterUpsert"/>.</summary>
     public static void ValidatePlaceholderResolutionUpsert(string plcprojPath, string placeholder, string resolution)
+        => ValidatePlaceholderResolutionUpsert(plcprojPath, placeholder, resolution, allowIndirect: false);
+
+    public static void ValidatePlaceholderResolutionUpsert(string plcprojPath, string placeholder, string resolution, bool allowIndirect)
     {
         RequireWritable(plcprojPath);
         var doc = XDocument.Load(plcprojPath);
-        ApplyPlaceholderResolution(doc, Path.GetFileName(plcprojPath), placeholder, resolution);
+        ApplyPlaceholderResolution(doc, Path.GetFileName(plcprojPath), placeholder, resolution, allowIndirect);
     }
 
     private static void RequireWritable(string path)
@@ -258,14 +261,38 @@ internal static class LibraryParsing
     // Sets (or adds) the machine-local <PlaceholderResolution> pin of a placeholder in the
     // .plcproj on disk. Only safe while the solution is CLOSED in XAE — caller owns that.
     public static void UpsertPlaceholderResolutionInPlcproj(
-        string plcprojPath, string placeholder, string resolution)
+        string plcprojPath, string placeholder, string resolution, bool allowIndirect = false)
     {
         var doc = XDocument.Load(plcprojPath);
-        ApplyPlaceholderResolution(doc, Path.GetFileName(plcprojPath), placeholder, resolution);
+        ApplyPlaceholderResolution(doc, Path.GetFileName(plcprojPath), placeholder, resolution, allowIndirect);
         doc.Save(plcprojPath);
     }
 
-    private static void ApplyPlaceholderResolution(XDocument doc, string fileName, string placeholder, string resolution)
+    /// <summary>
+    /// Issue #136: the &lt;PlaceholderResolution&gt; pins of the .plcproj whose placeholder the project does not reference
+    /// itself (no &lt;PlaceholderReference&gt; / &lt;LibraryReference&gt; of that name) — placeholders of referenced libraries.
+    /// </summary>
+    public static List<PlaceholderPin> ListIndirectPlaceholderPins(string plcprojPath)
+    {
+        XDocument doc = XDocument.Load(plcprojPath);
+        var direct = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pref in doc.Descendants(MsBuildNs + "PlaceholderReference"))
+            direct.Add(((string?)pref.Attribute("Include") ?? string.Empty).Trim());
+        foreach (var lref in doc.Descendants(MsBuildNs + "LibraryReference"))
+            direct.Add(((string?)lref.Attribute("Include") ?? string.Empty).Split(',')[0].Trim());
+        var pins = new List<PlaceholderPin>();
+        foreach (var pr in doc.Descendants(MsBuildNs + "PlaceholderResolution"))
+        {
+            string include = ((string?)pr.Attribute("Include") ?? string.Empty).Trim();
+            string resolution = ((string?)pr.Element(MsBuildNs + "Resolution") ?? string.Empty).Trim();
+            if (include.Length > 0 && !direct.Contains(include))
+                pins.Add(new PlaceholderPin(include, resolution));
+        }
+        return pins;
+    }
+
+    private static void ApplyPlaceholderResolution(XDocument doc, string fileName, string placeholder, string resolution,
+        bool allowIndirect = false)
     {
         var existing = doc.Descendants(MsBuildNs + "PlaceholderResolution").FirstOrDefault(r =>
             string.Equals((string?)r.Attribute("Include") ?? string.Empty, placeholder, StringComparison.OrdinalIgnoreCase));
@@ -276,12 +303,31 @@ internal static class LibraryParsing
         }
 
         var pref = doc.Descendants(MsBuildNs + "PlaceholderReference").FirstOrDefault(r =>
-            string.Equals((string?)r.Attribute("Include") ?? string.Empty, placeholder, StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException(
-                $"No <PlaceholderReference> '{placeholder}' in {fileName}.");
+            string.Equals((string?)r.Attribute("Include") ?? string.Empty, placeholder, StringComparison.OrdinalIgnoreCase));
+        if (pref is null && allowIndirect)
+        {
+            // #136: a placeholder of a referenced library — the pin goes next to the other pins (or the references).
+            XElement group = doc.Descendants(MsBuildNs + "PlaceholderResolution").FirstOrDefault()?.Parent
+                ?? doc.Descendants(MsBuildNs + "PlaceholderReference").FirstOrDefault()?.Parent
+                ?? AddItemGroup(doc, fileName);
+            group.Add(new XElement(MsBuildNs + "PlaceholderResolution",
+                new XAttribute("Include", placeholder),
+                new XElement(MsBuildNs + "Resolution", resolution)));
+            return;
+        }
+        if (pref is null)
+            throw new InvalidOperationException($"No <PlaceholderReference> '{placeholder}' in {fileName}.");
         pref.Parent!.Add(new XElement(MsBuildNs + "PlaceholderResolution",
             new XAttribute("Include", placeholder),
             new XElement(MsBuildNs + "Resolution", resolution)));
+    }
+
+    private static XElement AddItemGroup(XDocument doc, string fileName)
+    {
+        XElement project = doc.Root ?? throw new InvalidOperationException($"{fileName} has no root element.");
+        var group = new XElement(MsBuildNs + "ItemGroup");
+        project.Add(group);
+        return group;
     }
 
     // All parameter overrides in the .plcproj, regardless of placeholder naming — used to

@@ -433,6 +433,55 @@ internal sealed class LibraryCoordinator(ITwinCatSession session)
         return ($"Set {listName}/{key} = {value} on '{match.Placeholder}' (persisted to .plcproj).", pars);
     }
 
+    /// <summary>Issue #136: the project's pins of placeholders it does not reference itself; never throws.</summary>
+    public (IReadOnlyList<PlaceholderPin> Pins, string? Warning) ListIndirectPins(string? plcProjectName = null)
+    {
+        try { return (session.ListIndirectPlaceholderPins(plcProjectName), null); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Xml.XmlException)
+        {
+            return (Array.Empty<PlaceholderPin>(), $"Pins of indirect placeholders not read from the .plcproj: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Issue #136: pin a placeholder that one of the referenced libraries brings along, without a direct reference.
+    /// Needs the distributor (a resolution without it does not resolve). Read back from the .plcproj.
+    /// </summary>
+    public (string Summary, IReadOnlyList<PlaceholderPin> Pins) PinIndirectPlaceholder(
+        string name, string version, string? company, string? plcProjectName = null)
+    {
+        var error = SessionGuards.RequireOpenSolution(session);
+        if (error is not null) return (error, Array.Empty<PlaceholderPin>());
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(version))
+            return ("[Error] name and version are required.", Array.Empty<PlaceholderPin>());
+        if (string.IsNullOrWhiteSpace(company))
+            return ("[Error] company is required for an indirect placeholder (e.g. 'Beckhoff Automation GmbH'): a pin " +
+                    "without the distributor leaves a placeholder the XAE cannot resolve.", Array.Empty<PlaceholderPin>());
+
+        IReadOnlyList<LibraryReference> existing;
+        try { existing = session.ListLibraryReferences(plcProjectName); }
+        catch (InvalidOperationException ex) { return ($"[Error] {ex.Message}", Array.Empty<PlaceholderPin>()); }
+        if (existing.Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)
+                              || string.Equals(r.Placeholder, name, StringComparison.OrdinalIgnoreCase)))
+            return ($"[Error] '{name}' is a direct reference of the project; set its version without indirectPlaceholder.",
+                    Array.Empty<PlaceholderPin>());
+
+        string resolution = $"{name.Trim()}, {version.Trim()} ({company.Trim()})";
+        IReadOnlyList<PlaceholderPin> pins;
+        try { pins = session.PinIndirectPlaceholder(name.Trim(), resolution, plcProjectName); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Xml.XmlException)
+        {
+            return ($"[Error] {ex.Message}", Array.Empty<PlaceholderPin>());
+        }
+
+        var pin = pins.FirstOrDefault(p => string.Equals(p.Placeholder, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (pin is null || !string.Equals(pin.Resolution, resolution, StringComparison.OrdinalIgnoreCase))
+            return ($"[Error] Pinning placeholder '{name}' did not take effect: the .plcproj holds " +
+                    $"{(pin is null ? "no pin for it" : $"'{pin.Resolution}'")}.", pins);
+        return ($"Pinned placeholder '{name}' to '{resolution}' without a direct reference. The solution was saved, closed " +
+                "and reopened; build to check that the libraries that use the placeholder resolve to it.", pins);
+    }
+
     public (string Summary, IReadOnlyList<LibraryReference> References) SetVersion(
         string name, string version, string? company, string? plcProjectName = null)
     {
@@ -444,7 +493,8 @@ internal sealed class LibraryCoordinator(ITwinCatSession session)
         catch (InvalidOperationException ex) { return ($"[Error] {ex.Message}", Array.Empty<LibraryReference>()); }
         var current = existing.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
         if (current is null)
-            return ($"[Error] Library '{name}' is not referenced.", Array.Empty<LibraryReference>());
+            return ($"[Error] Library '{name}' is not referenced. If it is a placeholder that a referenced library brings " +
+                    "along, pin it with indirectPlaceholder=true (and company).", Array.Empty<LibraryReference>());
 
         // Without an explicit company keep the current one: writing the resolution without a
         // publisher ("Tc2_Standard, *") leaves a reference XAE cannot resolve and the PLC no

@@ -98,4 +98,62 @@ public class ConsumeXmlReadBackTests
         Assert.Contains("project was saved", result, StringComparison.Ordinal);
         Assert.Contains("read-back failed", result, StringComparison.Ordinal);
     }
+
+    // ---- #139: PDO lists are replaced, not merged ----------------------------
+
+    private const string FourPdos =
+        "<TreeItem><EtherCAT><Slave><ProcessData>" +
+        "<RxPdo><Index>#x1600</Index><Name>RxA</Name></RxPdo><RxPdo><Index>#x1601</Index><Name>RxB</Name></RxPdo>" +
+        "<TxPdo><Index>#x1a00</Index><Name>TxA</Name></TxPdo><TxPdo><Index>#x1a01</Index><Name>TxB</Name></TxPdo>" +
+        "</ProcessData></Slave></EtherCAT></TreeItem>";
+
+    private const string OnlyRxA =
+        "<TreeItem><EtherCAT><Slave><ProcessData><RxPdo><Index>0x1600</Index><Name>RxA</Name></RxPdo>" +
+        "</ProcessData></Slave></EtherCAT></TreeItem>";
+
+    [Fact]
+    public void PdosLeftOut_ListsTheExistingPdosAnInputWithPdosOmits()
+    {
+        var left = ConsumeXmlReadBack.PdosLeftOut(FourPdos, OnlyRxA);
+        Assert.Equal(3, left.Count);
+        Assert.Contains(left, l => l.Contains("#x1601", StringComparison.Ordinal) && l.Contains("RxB", StringComparison.Ordinal));
+        Assert.DoesNotContain(left, l => l.Contains("RxA", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PdosLeftOut_IsEmpty_ForAnInputWithoutPdos()
+        => Assert.Empty(ConsumeXmlReadBack.PdosLeftOut(FourPdos, "<TreeItem><Name>Box 1</Name></TreeItem>"));
+
+    [Fact]
+    public void RemovedPdos_ComparesBeforeAndAfter()
+    {
+        var removed = ConsumeXmlReadBack.RemovedPdos(FourPdos, OnlyRxA);
+        Assert.Equal(3, removed.Count);
+        Assert.Empty(ConsumeXmlReadBack.RemovedPdos(FourPdos, FourPdos));
+    }
+
+    [Fact]
+    public void Coordinator_InputThatDropsPdos_IsRefusedBeforeWriting()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = true, SolutionOpen = true };
+        fake.DeviceXmlByPath[Path] = FourPdos;
+
+        var result = new FieldbusCoordinator(fake).ConfigureEtherCatSlave(Path, OnlyRxA);
+
+        Assert.StartsWith("[Error] Nothing written", result);
+        Assert.Contains("allowRemoval", result, StringComparison.Ordinal);
+        Assert.DoesNotContain($"ConfigureEtherCatSlave({Path})", fake.CallLog);
+    }
+
+    [Fact]
+    public void Coordinator_AllowRemoval_WritesAndListsTheRemovedPdos()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = true, SolutionOpen = true };
+        fake.DeviceXmlByPath[Path] = FourPdos;
+
+        var result = new FieldbusCoordinator(fake).ConfigureEtherCatSlave(Path, OnlyRxA, allowRemoval: true);
+
+        Assert.False(result.StartsWith("[Error]", StringComparison.Ordinal), result);
+        Assert.Contains("3 PDO(s) existed before the write and are gone now", result, StringComparison.Ordinal);
+    }
 }

@@ -42,4 +42,18 @@ internal sealed partial class TwinCatMcpTools
         => bridge.Activity.Trace("twincat_activate_boot_project", new { dryRun }, () =>
             bridge.Dispatcher.Run(() =>
                 new PlcControlCoordinator(bridge.Dispatcher.Session).ActivateBootProject(dryRun)), cancellationToken);
+
+    [McpServerTool(Name = "twincat_plc_boot_autostart", ReadOnly = false, Destructive = false)]
+    [Description("Read or set 'Autostart Boot Project' of one PLC project. " +
+                 "(ITcPlcProject.BootProjectAutostart.) " +
+                 "Without it the PLC sits in STOP after every activation and needs twincat_plc_start. enable omitted only " +
+                 "reads; a change is read back and the solution saved (Save All), and takes effect on the target with the " +
+                 "next twincat_activate_config. Needs an open solution.")]
+    public string PlcBootAutostart(
+        [Description("PLC by name or project name, e.g. 'Plc2'. Default: the first PLC project.")] string? plcProjectName = null,
+        [Description("true / false to set; omit to read only.")] bool? enable = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_plc_boot_autostart", new { plcProjectName, enable }, () =>
+            bridge.Dispatcher.Run(() =>
+                new PlcControlCoordinator(bridge.Dispatcher.Session).BootAutostart(plcProjectName, enable)), cancellationToken);
 }

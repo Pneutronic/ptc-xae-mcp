@@ -10,6 +10,22 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Added
+- New tool `twincat_plc_boot_autostart`: reads or sets "Autostart Boot Project" of one PLC project (`ITcPlcProject.BootProjectAutostart`), reads it back and saves. Without it a PLC stays in STOP after every activation (#135).
+- `twincat_login` takes `plcProjectName`: logs in to exactly that PLC project through its own online settings instead of the XAE's active PLC project, and reads the result from that project's `LoggedIn` (#135). New parameter `updateBootProject` for the download confirmation; `adsPort` defaults to the port of the named PLC.
+- `twincat_set_library_version` takes `indirectPlaceholder=true` to pin a placeholder that a referenced library brings along, without creating a direct reference (`<PlaceholderResolution>` in the `.plcproj`, read back). `twincat_list_library_references` lists these pins (`indirectPins` in JSON) (#136).
+- `twincat_configure_ethercat_slave` takes `allowRemoval` (#139).
+
+### Fixed
+- `twincat_add_scope_channel`: the read-back of a freshly created acquisition is retried for up to 3 s; the first call no longer fails with `read back '<unreadable>'` although the value landed (#141).
+- `twincat_activate_config`: on `E_ACCESSDENIED` the target's system service is read first; an unreachable target is reported as such (with `twincat_umr_start` and the instance name for a User Mode Runtime that is not started) instead of "not running as administrator" (#131).
+- `twincat_configure_ethercat_slave`: ConsumeXml replaces the PDO list of a box. An XML that names PDOs but leaves existing ones out is refused before anything is written, and PDOs that are gone after a write are listed (#139).
+- `twincat_link_variables`: on `TSM_E_ITEMNOTFOUND` the message names the deepest part of the path that resolves and its children (PDO and slot-module names from the device XML where the tree lists none), with a hint for devices with slot modules such as the EP6228 (#138).
+- A generated solution around a stand-alone PLC project (`.tspproj`) carries the platform the project is saved for; without it the XAE opened it on `TwinCAT OS (ARMV7-A)`.
+
+### Changed
+- The descriptions of `twincat_set_library_version`, `twincat_add_library_reference` and `twincat_remove_library_reference` say that the call saves the solution (Save All) and that `twincat_close_project(saveFirst=false)` does not undo it (#137).
+
 ## [4.10.0] - 2026-12-14
 
 ### Added

@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-256 tools, generated from the source attributes — one section per
+257 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -38,7 +38,7 @@
 - [MotionDesign](#motiondesign) (2)
 - [NcAxes](#ncaxes) (5)
 - [PersistentSnapshot](#persistentsnapshot) (5)
-- [PlcControl](#plccontrol) (3)
+- [PlcControl](#plccontrol) (4)
 - [PlcEntries](#plcentries) (2)
 - [PlcInstanceSettings](#plcinstancesettings) (5)
 - [PlcObjects](#plcobjects) (7)
@@ -609,12 +609,13 @@ Return the raw device-configuration XML of one I/O (TIID) tree node. Read-only; 
 
 ### `twincat_configure_ethercat_slave`
 
-Write device-configuration XML to an EtherCAT slave and verify by read-back. Every written leaf value is checked; values the XAE ignored or changed are returned as [Error]. Side effect: saves ALL dirty documents of the solution (File > Save All), not only this node. Needs an open solution. Get the current XML with twincat_get_device_xml, modify it, pass it here.
+Write device-configuration XML to an EtherCAT slave and verify by read-back. Every written leaf value is checked; values the XAE ignored or changed are returned as [Error]. Side effect: saves ALL dirty documents of the solution (File > Save All), not only this node. Needs an open solution. Get the current XML with twincat_get_device_xml, modify it, pass it here. PDO lists are replaced, not merged: an RxPdo/TxPdo of the box that the XML leaves out is removed. So an XML that names PDOs but leaves existing ones out is refused before writing unless allowRemoval=true, and PDOs that are gone after the write are listed.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `treePath` | `string` |  | Tree path of the slave below TIID (not the root), e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)'. |
 | `xml` | `string` |  | Full device-configuration XML, as returned by twincat_get_device_xml, with your changes. |
+| `allowRemoval` | `bool` | `false` | Allow the write to remove PDOs that the XML leaves out. Default false refuses. |
 
 ## Hmi
 
@@ -1199,7 +1200,7 @@ Check whether a device's IODD is installed in TwinCAT's IODD folder. Identify th
 
 ### `twincat_link_variables`
 
-Link two TwinCAT variables given by their tree paths and save the project. Needs an open solution. I/O paths (TIID^...): twincat_get_fieldbus_topology; PLC paths (TIPC^...): twincat_plc_list. A refused link names the cause: type, bit size and direction of both variables, a path that does not resolve, or a path that is not a variable.
+Link two TwinCAT variables given by their tree paths and save the project. Needs an open solution. I/O paths (TIID^...): twincat_get_fieldbus_topology; PLC paths (TIPC^...): twincat_plc_list. A refused link names the cause: type, bit size and direction of both variables, a path that does not resolve (with the deepest part that does and its children), or a path that is not a variable. Devices with slot modules (e.g. EP6228 and other MDP boxes) have a 'Module n (...)' node between box and PDO: 'TIID^...^Box 1 (EP6228-0042)^Module 2 (DeviceState Inputs)^DeviceState Inputs^State Ch1'.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1302,7 +1303,7 @@ Read or set the sync task of an I/O device (Settings > sync task). Without task:
 
 ### `twincat_list_library_references`
 
-List the open project's PLC library references and what each resolves to. Reads the XAE library manager and compares with the .plcproj on disk (the .plcproj alone if the XAE is not ready). resolution: 'effective' (what the project compiles against), 'fixed' (concrete version referenced), 'newest-installed' ('*' taken as the highest installed version, an approximation) or 'unresolved'. JSON: { success, summary, count, references [{ placeholder, name, version, publisher, source, filePinnedVersion, versionMatchesFile, resolvedName, resolvedVersion, resolvedDistributor, resolution }], warnings }.
+List the open project's PLC library references and what each resolves to. Also lists the project's pins of indirect placeholders (brought along by a referenced library, pinned in the .plcproj without a direct reference). Reads the XAE library manager and compares with the .plcproj on disk (the .plcproj alone if the XAE is not ready). resolution: 'effective' (what the project compiles against), 'fixed' (concrete version referenced), 'newest-installed' ('*' taken as the highest installed version, an approximation) or 'unresolved'. JSON: { success, summary, count, references [{ placeholder, name, version, publisher, source, filePinnedVersion, versionMatchesFile, resolvedName, resolvedVersion, resolvedDistributor, resolution }], indirectPins [{ placeholder, resolution }], warnings }.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1325,7 +1326,7 @@ Check that every PLC library reference is installed in the local repository. Eac
 
 ### `twincat_add_library_reference`
 
-Add a PLC library or placeholder reference to the open project. A library that is not installed is refused with [Error] unless force=true. Returns the updated reference list.
+Add a PLC library or placeholder reference to the open project. A library that is not installed is refused with [Error] unless force=true. Returns the updated reference list. Saves the solution to disk (SaveAll: every unsaved change, not only this one); twincat_close_project(saveFirst=false) does not undo it — restore the .plcproj from version control to revert.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1338,7 +1339,7 @@ Add a PLC library or placeholder reference to the open project. A library that i
 
 ### `twincat_remove_library_reference`
 
-Remove a PLC library or placeholder reference by name. No-op if absent. Returns the updated reference list.
+Remove a PLC library or placeholder reference by name. No-op if absent. Returns the updated reference list. Saves the solution to disk (SaveAll: every unsaved change, not only this one); twincat_close_project(saveFirst=false) does not undo it — restore the .plcproj from version control to revert.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1397,14 +1398,15 @@ Set or add one parameter-list override on a referenced PLC library placeholder. 
 
 ### `twincat_set_library_version`
 
-Change the pinned version of an existing PLC library reference. Returns the updated reference list.
+Change the pinned version of an existing PLC library reference. Returns the updated reference list. Saves the solution to disk (SaveAll: every unsaved change, not only this one); twincat_close_project(saveFirst=false) does not undo it — restore the .plcproj from version control to revert.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `name` | `string` |  | Library name, e.g. 'Tc2_MC2'. |
 | `version` | `string` |  | New version string, e.g. '3.3.73.0' or '*'. |
-| `company` | `string?` | `null` | Distributor override (optional). |
+| `company` | `string?` | `null` | Distributor override (optional; required with indirectPlaceholder). |
 | `plcProjectName` | `string?` | `null` |  |
+| `indirectPlaceholder` | `bool` | `false` | Pin a placeholder that a referenced library brings along, without creating a direct reference (library manager, Placeholders dialog). Writes the <PlaceholderResolution> into the .plcproj: the solution is saved, closed and reopened. Default false. |
 
 ## Lifecycle
 
@@ -1647,6 +1649,15 @@ Write the current program as the PLC boot project ('Activate Boot Project'). Wit
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `dryRun` | `bool` | `true` | true (default) only probes and changes nothing; false writes the boot project. |
+
+### `twincat_plc_boot_autostart`
+
+Read or set 'Autostart Boot Project' of one PLC project. (ITcPlcProject.BootProjectAutostart.) Without it the PLC sits in STOP after every activation and needs twincat_plc_start. enable omitted only reads; a change is read back and the solution saved (Save All), and takes effect on the target with the next twincat_activate_config. Needs an open solution.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `plcProjectName` | `string?` | `null` | PLC by name or project name, e.g. 'Plc2'. Default: the first PLC project. |
+| `enable` | `bool?` | `null` | true / false to set; omit to read only. |
 
 ## PlcEntries
 
@@ -2019,13 +2030,15 @@ Show the receipt of a request that carried a requestKey. It names the tool, the 
 
 ### `twincat_login`
 
-Log the XAE in to the PLC (Offline → Online), applying changes per mode. When the running application differs: 'online_change' applies changes without a stop (keeps values); 'download' stops the PLC and transfers the full program (leaves it in STOP; start with twincat_plc_start); 'login_without_change' attaches without transferring code (monitoring only). Answers the login modal and follow-up confirmations. Already online = no-op success. No reachable runtime or project not activated: success=false, isOnlineNow=false. online_change is verified on the PLC (online-change counter read over ADS before and after): onlineChange.verdict 'applied', 'not_needed', 'not_applied' (success then false), 'download' (a fallback download replaced the application) or 'unknown' (counter unreadable); plcCycling false = application not running. Needs a compiled solution open. Returns { success, mode, dialogHandled, isOnlineNow, runState, message, onlineChange? }.
+Log the XAE in to the PLC (Offline → Online), applying changes per mode. When the running application differs: 'online_change' applies changes without a stop (keeps values); 'download' stops the PLC and transfers the full program (leaves it in STOP; start with twincat_plc_start); 'login_without_change' attaches without transferring code (monitoring only). Answers the login modal and follow-up confirmations. Already online = no-op success. No reachable runtime or project not activated: success=false, isOnlineNow=false. online_change is verified on the PLC (online-change counter read over ADS before and after): onlineChange.verdict 'applied', 'not_needed', 'not_applied' (success then false), 'download' (a fallback download replaced the application) or 'unknown' (counter unreadable); plcCycling false = application not running. Needs a compiled solution open. Without plcProjectName the XAE's ACTIVE PLC project is logged in; with it exactly that PLC project (several PLCs in one solution), refused with [Error] if it is not found. Returns { success, mode, dialogHandled, isOnlineNow, runState, message, onlineChange? }.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `mode` | `string` | `"online_change"` | 'online_change' (default) \| 'download' \| 'login_without_change'. |
 | `allowDownloadFallback` | `bool` | `false` | online_change only: if online change is impossible, download instead (stops the running PLC). Default false refuses with [Error]. |
-| `adsPort` | `int` | `851` | online_change only: ADS port of the PLC whose counter is read. Default 851 (first PLC). |
+| `adsPort` | `int?` | `null` | online_change only: ADS port of the PLC whose counter is read. Default: the port of plcProjectName, else 851. |
+| `plcProjectName` | `string?` | `null` | PLC to log in to, by PLC or project name (e.g. 'Plc2'). Default: the XAE's active PLC project. |
+| `updateBootProject` | `bool` | `true` | On a download, tick 'Update boot application' so the code survives a restart. Default true. |
 
 ### `twincat_logout`
 

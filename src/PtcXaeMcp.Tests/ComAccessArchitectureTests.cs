@@ -26,7 +26,8 @@ public class ComAccessArchitectureTests
     {
         // Thread entry points: the exception is captured and rethrown/reported on the caller thread;
         // a filter would let busy escape as an unhandled thread exception and kill the process.
-        ["TwinCatComSession.Build.cs"] = 1,
+        // + #131: the target probe behind the hint of a failed activation must not replace the activation's own error.
+        ["TwinCatComSession.Build.cs"] = 2,
         ["TwinCatComSession.EditorNavigation.cs"] = 1,
         // Repository listing: a failed COM read (busy timeout included) becomes a warning and the
         // filesystem fallback, never a silent result.

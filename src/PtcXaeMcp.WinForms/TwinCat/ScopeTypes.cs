@@ -340,4 +340,23 @@ internal static class ScopePropertyValues
         return false;
     }
 
+    /// <summary>
+    /// Issue #141: right after a new DataPool acquisition is created, its property list is not always populated yet,
+    /// so the first read-back of a value that did land returns nothing. Reads again for a short time while the
+    /// read-back is missing or still differs; returns the last value read (null = never readable).
+    /// </summary>
+    public static object? ReadBackSettled(Func<object?> read, object written, int attempts, Action<int> sleepMs, int delayMs = 250)
+    {
+        object? back = read();
+        for (int i = 1; i < attempts && (back is null || !SameValue(back, written)); i++)
+        {
+            sleepMs(delayMs);
+            back = read();
+        }
+        return back;
+    }
+
+    /// <summary>Read-back budget for scope property writes: 12 × 250 ms = 3 s (#141: a retry after about 2 s succeeded).</summary>
+    public const int ReadBackAttempts = 12;
+
 }

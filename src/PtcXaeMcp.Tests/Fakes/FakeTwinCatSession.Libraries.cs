@@ -62,6 +62,27 @@ internal sealed partial class FakeTwinCatSession
         return LibraryReferences;
     }
 
+    public List<PlaceholderPin> IndirectPins { get; } = new();
+    /// <summary>Simulates a pin write that does not land (the .plcproj keeps the old pin).</summary>
+    public bool PinIgnoresWrite { get; set; }
+
+    public IReadOnlyList<PlaceholderPin> ListIndirectPlaceholderPins(string? plcProjectName = null)
+    {
+        CallLog.Add($"ListIndirectPlaceholderPins({plcProjectName})");
+        return IndirectPins;
+    }
+
+    public IReadOnlyList<PlaceholderPin> PinIndirectPlaceholder(string placeholder, string resolution, string? plcProjectName = null)
+    {
+        CallLog.Add($"PinIndirectPlaceholder({placeholder},{resolution}{Plc(plcProjectName)})");
+        if (!PinIgnoresWrite)
+        {
+            IndirectPins.RemoveAll(p => string.Equals(p.Placeholder, placeholder, StringComparison.OrdinalIgnoreCase));
+            IndirectPins.Add(new PlaceholderPin(placeholder, resolution));
+        }
+        return IndirectPins;
+    }
+
     public IReadOnlyList<LibraryReference> SetLibraryVersion(string name, string version, string? company, string? plcProjectName = null)
     {
         CallLog.Add($"SetLibraryVersion({name},{version},{company}{Plc(plcProjectName)})");

@@ -46,6 +46,10 @@ internal interface ITwinCatSession : IDisposable
     IReadOnlyList<LibraryReference> AddLibraryReference(string name, string version, string? company, bool asPlaceholder, string? plcProjectName = null);
     IReadOnlyList<LibraryReference> RemoveLibraryReference(string name, string? plcProjectName = null);
     IReadOnlyList<LibraryReference> SetLibraryVersion(string name, string version, string? company, string? plcProjectName = null);
+    /// <summary>Issue #136: pins in the .plcproj of placeholders the project does not reference itself.</summary>
+    IReadOnlyList<PlaceholderPin> ListIndirectPlaceholderPins(string? plcProjectName = null);
+    /// <summary>Issue #136: pin such a placeholder; saves, closes and reopens the solution. Returns the pins read back.</summary>
+    IReadOnlyList<PlaceholderPin> PinIndirectPlaceholder(string placeholder, string resolution, string? plcProjectName = null);
     IReadOnlyList<InstalledLibrary> InstallLibrary(string libraryPath, bool overwrite);
     /// <summary>
     /// Export the currently open PLC project as a .library file via
@@ -386,7 +390,14 @@ internal interface ITwinCatSession : IDisposable
     LogoutPlcResult LogoutPlc();
     /// <param name="allowDownloadFallback">Issue #150 C-17: when online change is impossible, fall
     /// back to a full download (stops a running PLC) only when this is true; otherwise refuse.</param>
-    LoginPlcResult LoginPlc(LoginMode mode, bool allowDownloadFallback = false);
+    /// <param name="plcProjectName">Issue #135: log in to this PLC project (by its own OnlineSettings) instead of the
+    /// XAE's active PLC project; null keeps the DTE Login command on the active one.</param>
+    /// <param name="updateBootProject">Issue #135: tick "Update boot application" in the download confirmation.</param>
+    LoginPlcResult LoginPlc(LoginMode mode, bool allowDownloadFallback = false, string? plcProjectName = null, bool updateBootProject = true);
+    /// <summary>Issue #135: the PLC project named <paramref name="plcProjectName"/> (PLC or project name), with its ADS port.</summary>
+    PlcProjectIdentity ResolvePlcProject(string plcProjectName);
+    /// <summary>Issue #135: read (enable null) or set BootProjectAutostart of one PLC project; saves after a change.</summary>
+    PlcBootAutostartResult PlcBootAutostart(string? plcProjectName, bool? enable);
     CleanResult CleanSolution();
     RebuildResult RebuildSolution();
     RebuildResult RebuildPlc(string? plcProjectName);

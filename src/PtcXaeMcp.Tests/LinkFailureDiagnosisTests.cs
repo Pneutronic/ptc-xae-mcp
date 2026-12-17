@@ -152,4 +152,45 @@ public class LinkFailureDiagnosisTests
         Assert.Equal(LinkFailureDiagnosis.MismatchingItems, LinkFailureDiagnosis.HResultOf(wrapped));
         Assert.Equal(LinkFailureDiagnosis.MismatchingItems, LinkFailureDiagnosis.HResultOf(inner));
     }
+
+    [Fact]
+    public void ItemNotFound_NamesTheDeepestResolvedNode_AndItsModuleChildren()
+    {
+        // #138: an EP6228 keeps its process data in slot modules; the terminal-style path misses the module node.
+        const string box = "TIID^Device 1 (EtherCAT)^Box 1 (EP6228-0042)";
+        var missing = LinkEndpoint.Missing(box + "^DeviceState Inputs^State Ch1", box,
+            new[] { "Module 1 (IO-Link Port 1)", "Module 2 (DeviceState Inputs)" });
+        var plc = new LinkEndpoint("TIPC^PLC^PLC Instance^PlcTask Inputs^MAIN.nState", true, 7, null);
+
+        string text = LinkFailureDiagnosis.Describe(LinkFailureDiagnosis.ItemNotFound, "not found", plc, missing);
+
+        Assert.Contains($"resolves up to '{box}'", text, StringComparison.Ordinal);
+        Assert.Contains("next segment 'DeviceState Inputs'", text, StringComparison.Ordinal);
+        Assert.Contains("'Module 2 (DeviceState Inputs)'", text, StringComparison.Ordinal);
+        Assert.Contains("slot modules", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ItemNotFound_WithoutModules_HasNoModuleHint()
+    {
+        var missing = LinkEndpoint.Missing("TIID^Device 1^Term 2^Channel 9^Value", "TIID^Device 1^Term 2",
+            new[] { "Channel 1", "Channel 2" });
+        string text = LinkFailureDiagnosis.DescribeMissing(missing);
+        Assert.Contains("'Channel 1', 'Channel 2'.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("slot modules", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ChildNames_FromDeviceXml_AreTheAssignedPdosAndModules()
+    {
+        // #138: ChildCount of a terminal is 0 (live), so the PDO names come from its ProduceXml.
+        const string xml = "<TreeItem><EtherCAT><Slave><ProcessData><Sm3><Pdo>6656</Pdo><Pdo>6658</Pdo></Sm3>" +
+            "<TxPdo><Index>#x1a00</Index><Name>AI Standard Channel 1</Name></TxPdo>" +
+            "<TxPdo><Index>#x1a01</Index><Name>AI Compact Channel 1</Name></TxPdo>" +
+            "<TxPdo><Index>#x1a02</Index><Name>AI Standard Channel 2</Name></TxPdo>" +
+            "</ProcessData></Slave></EtherCAT><Slot><Module><Name>Module 2 (DeviceState Inputs)</Name></Module></Slot></TreeItem>";
+        var names = LinkFailureDiagnosis.ChildNamesFromDeviceXml(xml);
+        Assert.Equal(new[] { "Module 2 (DeviceState Inputs)", "AI Standard Channel 1", "AI Standard Channel 2" }, names);
+        Assert.Empty(LinkFailureDiagnosis.ChildNamesFromDeviceXml("broken <"));
+    }
 }

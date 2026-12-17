@@ -101,6 +101,39 @@ internal static class LinkFailureDiagnosis
         return text;
     }
 
+    /// <summary>
+    /// #138: a terminal's PDO nodes are not listed by ChildCount/Child(i) (live: EL1008, EL3174 report ChildCount 0,
+    /// although '…^Channel 1^Input' resolves). Their names come from the device XML instead: the PDOs assigned to a
+    /// sync manager (all PDOs when no assignment is listed) and the names of slot modules.
+    /// </summary>
+    public static IReadOnlyList<string> ChildNamesFromDeviceXml(string? xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml)) return Array.Empty<string>();
+        XDocument doc;
+        try { doc = XDocument.Parse(xml); }
+        catch (System.Xml.XmlException) { return Array.Empty<string>(); }
+        var names = new List<string>();
+        foreach (var module in doc.Descendants().Where(e => e.Name.LocalName == "Module"))
+        {
+            string? n = module.Elements().FirstOrDefault(c => c.Name.LocalName == "Name")?.Value.Trim();
+            if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+        }
+        var assigned = doc.Descendants().Where(e => e.Name.LocalName.StartsWith("Sm", StringComparison.Ordinal))
+            .Elements().Where(e => e.Name.LocalName == "Pdo")
+            .Select(e => long.TryParse(e.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long v) ? v : -1)
+            .Where(v => v >= 0).ToHashSet();
+        foreach (var pdo in doc.Descendants().Where(e => e.Name.LocalName is "RxPdo" or "TxPdo"))
+        {
+            string? index = pdo.Elements().FirstOrDefault(c => c.Name.LocalName == "Index")?.Value.Trim();
+            long idx = index is not null && index.StartsWith("#x", StringComparison.OrdinalIgnoreCase)
+                && long.TryParse(index[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long h) ? h : -1;
+            if (assigned.Count > 0 && !assigned.Contains(idx)) continue;
+            string? n = pdo.Elements().FirstOrDefault(c => c.Name.LocalName == "Name")?.Value.Trim();
+            if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n);
+        }
+        return names;
+    }
+
     /// <summary>The message used when nothing more than the code is known.</summary>
     public static string Fallback(int hresult, string comMessage)
     {

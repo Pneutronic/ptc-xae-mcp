@@ -60,6 +60,9 @@ internal sealed partial class TwinCatComSession
                 dynamic? child = ChildAt(parent, i);
                 if (child is not null) children.Add(NameOf(child));
             }
+            if (children.Count == 0)
+                children.AddRange(LinkFailureDiagnosis.ChildNamesFromDeviceXml(
+                    ComCall.ReadProp<string?>(() => (string)((dynamic)parent).ProduceXml(false), null)));
             return LinkEndpoint.Missing(path, prefix, children);
         }
         return LinkEndpoint.Missing(path);

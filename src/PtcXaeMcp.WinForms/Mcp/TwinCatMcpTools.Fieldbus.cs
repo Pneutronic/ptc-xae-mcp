@@ -35,15 +35,20 @@ internal sealed partial class TwinCatMcpTools
     [Description("Write device-configuration XML to an EtherCAT slave and verify by read-back. " +
                  "Every written leaf value is checked; values the XAE ignored or changed are returned as [Error]. " +
                  "Side effect: saves ALL dirty documents of the solution (File > Save All), not only this node. " +
-                 "Needs an open solution. Get the current XML with twincat_get_device_xml, modify it, pass it here.")]
+                 "Needs an open solution. Get the current XML with twincat_get_device_xml, modify it, pass it here. " +
+                 "PDO lists are replaced, not merged: an RxPdo/TxPdo of the box that the XML leaves out is removed. " +
+                 "So an XML that names PDOs but leaves existing ones out is refused before writing unless allowRemoval=true, " +
+                 "and PDOs that are gone after the write are listed.")]
     public string ConfigureEtherCatSlave(
         [Description("Tree path of the slave below TIID (not the root), e.g. 'TIID^Device 1 (EtherCAT)^Box 1 (EK1100)'.")]
         string treePath,
         [Description("Full device-configuration XML, as returned by twincat_get_device_xml, with your changes.")]
         string xml,
+        [Description("Allow the write to remove PDOs that the XML leaves out. Default false refuses.")]
+        bool allowRemoval = false,
         CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_configure_ethercat_slave",
-            new { treePath, xml }, () =>
+            new { treePath, xml, allowRemoval }, () =>
             bridge.Dispatcher.Run(() =>
-                new FieldbusCoordinator(bridge.Dispatcher.Session).ConfigureEtherCatSlave(treePath, xml)), cancellationToken);
+                new FieldbusCoordinator(bridge.Dispatcher.Session).ConfigureEtherCatSlave(treePath, xml, allowRemoval)), cancellationToken);
 }

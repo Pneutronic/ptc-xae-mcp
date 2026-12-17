@@ -30,6 +30,45 @@ internal static class ConsumeXmlReadBack
         return diffs;
     }
 
+    /// <summary>
+    /// Issue #139: ConsumeXml replaces the whole PDO list of a box with the PDOs of the input. Returns every
+    /// RxPdo/TxPdo of <paramref name="before"/> (by kind and index) that <paramref name="after"/> no longer has.
+    /// </summary>
+    public static IReadOnlyList<string> RemovedPdos(string before, string after)
+    {
+        var have = PdoKeys(XDocument.Parse(after)).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        return PdoKeys(XDocument.Parse(before)).Where(p => !have.Contains(p.Key)).Select(p => p.Label).ToList();
+    }
+
+    /// <summary>
+    /// Issue #139: the PDOs of <paramref name="before"/> that an input which names PDOs at all leaves out — they would
+    /// be removed by the write. An input without any RxPdo/TxPdo element does not touch the PDO list: empty.
+    /// </summary>
+    public static IReadOnlyList<string> PdosLeftOut(string before, string input)
+    {
+        var given = PdoKeys(XDocument.Parse(input));
+        if (given.Count == 0) return Array.Empty<string>();
+        var keep = given.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        return PdoKeys(XDocument.Parse(before)).Where(p => !keep.Contains(p.Key)).Select(p => p.Label).ToList();
+    }
+
+    private static List<(string Key, string Label)> PdoKeys(XDocument doc)
+    {
+        var keys = new List<(string, string)>();
+        if (doc.Root is null) return keys;
+        foreach (var e in doc.Root.DescendantsAndSelf()
+                     .Where(e => e.Name.LocalName is "RxPdo" or "TxPdo"))
+        {
+            string? index = e.Elements().FirstOrDefault(c => c.Name.LocalName == "Index")?.Value.Trim();
+            if (string.IsNullOrEmpty(index)) continue;
+            string norm = TryNumber(index, out var n) ? n.ToString(CultureInfo.InvariantCulture) : index.ToUpperInvariant();
+            string? name = e.Elements().FirstOrDefault(c => c.Name.LocalName == "Name")?.Value.Trim();
+            keys.Add(($"{e.Name.LocalName}:{norm}",
+                      $"{e.Name.LocalName} {index}{(string.IsNullOrEmpty(name) ? "" : $" '{name}'")}"));
+        }
+        return keys;
+    }
+
     private static List<(string Path, string Value)> Leaves(XDocument doc)
     {
         var leaves = new List<(string, string)>();

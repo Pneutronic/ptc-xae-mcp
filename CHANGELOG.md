@@ -15,6 +15,10 @@ pull-request numbers refer to those.
 - `twincat_login` takes `plcProjectName`: logs in to exactly that PLC project through its own online settings instead of the XAE's active PLC project, and reads the result from that project's `LoggedIn` (#135). New parameter `updateBootProject` for the download confirmation; `adsPort` defaults to the port of the named PLC.
 - `twincat_set_library_version` takes `indirectPlaceholder=true` to pin a placeholder that a referenced library brings along, without creating a direct reference (`<PlaceholderResolution>` in the `.plcproj`, read back). `twincat_list_library_references` lists these pins (`indirectPins` in JSON) (#136).
 - `twincat_configure_ethercat_slave` takes `allowRemoval` (#139).
+- New tool `twincat_safety_project_add_existing`: adds an existing TwinCAT Safety project (`.splcproj`) to the open solution, as COPY, MOVE or IN_PLACE (the Automation Interface's `CreateChild` on the SAFETY node). Refuses a name or project file already in the solution and a non-empty target folder; reads the new project back from the SAFETY node and from the saved `.tsproj`.
+- New tool `twincat_safety_target_system`: reads the target system of a safety project from its `TargetSystemConfig.xml` (type, linked I/O device, FSoE address, AmsNetId). With `targetType` and/or `ioDevice` it sets them on the project's "Target System" property page of the TwinSAFE editor and in the editor's own device dialog, saves and reads the file back (type and the ObjectId of the I/O device). When the project was linked to another device the editor asks whether to delete that device's process image; `previousProcessImage` (KEEP or DELETE) answers it, without it such a change is refused before anything is touched.
+- New tool `twincat_safety_alias_device_io`: reads which physical I/O item a hardware alias device is linked to (the `.sds` ObjectId, resolved to its I/O tree path) and links it to another one through the alias device's editor (Linking tab and its "physical channel" dialog); the `.sds` is read back and its ObjectId compared with that of the I/O item. Standard alias devices are refused.
+- None of the three computes a checksum, verifies, downloads or activates the safety project: the TwinSAFE editor writes the files, and a person runs "Verify Complete Safety Project" afterwards.
 
 ### Fixed
 - `twincat_add_scope_channel`: the read-back of a freshly created acquisition is retried for up to 3 s; the first call no longer fails with `read back '<unreadable>'` although the value landed (#141).
@@ -26,6 +30,7 @@ pull-request numbers refer to those.
 
 ### Changed
 - The descriptions of `twincat_set_library_version`, `twincat_add_library_reference` and `twincat_remove_library_reference` say that the call saves the solution (Save All) and that `twincat_close_project(saveFirst=false)` does not undo it (#137).
+- A dialog that a tool opened itself and is filling in is no longer reported as an XAE dialog that holds the call (no `[Blocked]` answer while it works in it).
 
 ## [4.10.0] - 2026-12-14
 

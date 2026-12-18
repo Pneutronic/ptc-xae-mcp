@@ -99,4 +99,31 @@ internal sealed partial class FakeTwinCatSession
         if (SafetyLinkAliasDeviceThrows is not null) throw SafetyLinkAliasDeviceThrows;
         return SafetyLinkAliasDeviceResult;
     }
+
+    public string SafetyProjectAddExistingResult { get; set; } = "(fake add safety project)";
+    public Exception? SafetyProjectAddExistingThrows { get; set; }
+    public string SafetyProjectAddExisting(string splcprojPath, PlcProjectAddMode mode)
+    {
+        CallLog.Add($"SafetyProjectAddExisting(path={splcprojPath},mode={mode})");
+        if (SafetyProjectAddExistingThrows is not null) throw SafetyProjectAddExistingThrows;
+        return SafetyProjectAddExistingResult;
+    }
+
+    public string SafetyTargetSystemResult { get; set; } = "(fake target system)";
+    public Exception? SafetyTargetSystemThrows { get; set; }
+    public string SafetyTargetSystem(string? project, string? targetType, string? ioDevicePath, bool? deletePreviousProcessImage)
+    {
+        CallLog.Add($"SafetyTargetSystem(project={project},type={targetType},io={ioDevicePath},deletePrevious={deletePreviousProcessImage})");
+        if (SafetyTargetSystemThrows is not null) throw SafetyTargetSystemThrows;
+        return SafetyTargetSystemResult;
+    }
+
+    public string SafetyAliasDevicePhysicalResult { get; set; } = "(fake alias physical)";
+    public Exception? SafetyAliasDevicePhysicalThrows { get; set; }
+    public string SafetyAliasDevicePhysical(string? project, string aliasDevice, string? ioPath)
+    {
+        CallLog.Add($"SafetyAliasDevicePhysical(project={project},alias={aliasDevice},io={ioPath})");
+        if (SafetyAliasDevicePhysicalThrows is not null) throw SafetyAliasDevicePhysicalThrows;
+        return SafetyAliasDevicePhysicalResult;
+    }
 }

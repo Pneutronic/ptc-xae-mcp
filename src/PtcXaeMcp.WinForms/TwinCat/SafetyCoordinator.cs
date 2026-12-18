@@ -116,6 +116,62 @@ internal sealed class SafetyCoordinator(ITwinCatSession session)
         }
     }
 
+    // ---- safety projects (issue #140) --------------------------------------------------------------------------
+
+    public string AddExistingProject(string? path, string? mode)
+    {
+        string? modeError = PlcProjectLifecycleArgs.ParseMode(mode, out var parsed);
+        string? invalid = SafetyProjectSetup.CheckExistingProjectPath(path) ?? modeError;
+        if (invalid is not null) return "[Error] " + invalid;
+        return Write(() => session.SafetyProjectAddExisting(Path.GetFullPath(path!), parsed));
+    }
+
+    public string TargetSystem(string? project, string? targetType, string? ioDevice, string? previousProcessImage = null)
+    {
+        bool? deletePrevious;
+        switch (previousProcessImage?.Trim().ToUpperInvariant())
+        {
+            case null: deletePrevious = null; break;
+            case "KEEP": deletePrevious = false; break;
+            case "DELETE": deletePrevious = true; break;
+            default: return $"[Error] previousProcessImage '{previousProcessImage}' is not KEEP or DELETE.";
+        }
+        if (BlankProject(project) is { } blank) return blank;
+        if (SafetyProjectSetup.CheckTargetType(targetType) is { } badType) return "[Error] " + badType;
+        if (ioDevice is not null && SafetyProjectSetup.SplitIoPath(ioDevice, "ioDevice", out string? badPath) is null)
+            return "[Error] " + badPath;
+        return Write(() => session.SafetyTargetSystem(project?.Trim(), targetType?.Trim(), ioDevice?.Trim(), deletePrevious));
+    }
+
+    public string AliasDevicePhysical(string? project, string? aliasDevice, string? ioDevice)
+    {
+        if (BlankProject(project) is { } blank) return blank;
+        if (string.IsNullOrWhiteSpace(aliasDevice)) return "[Error] aliasDevice is required (twincat_safety_list lists the alias devices).";
+        if (ioDevice is not null && SafetyProjectSetup.SplitIoPath(ioDevice, "ioDevice", out string? badPath) is null)
+            return "[Error] " + badPath;
+        return Write(() => session.SafetyAliasDevicePhysical(project?.Trim(), aliasDevice.Trim(), ioDevice?.Trim()));
+    }
+
+    private static string? BlankProject(string? project) =>
+        project is not null && string.IsNullOrWhiteSpace(project)
+            ? "[Error] project must not be blank (omit it when the solution has a single safety project)."
+            : null;
+
+    private string Write(Func<string> write)
+    {
+        var error = SessionGuards.RequireOpenSolution(session);
+        if (error is not null) return error;
+        try
+        {
+            string result = write();
+            return result.StartsWith(NoProjectPrefix, StringComparison.Ordinal) ? McpErrors.EnsureError(result) : result;
+        }
+        catch (Exception ex)
+        {
+            return McpErrors.EnsureError(ComCall.IsBusy(ex) ? ComCall.Describe(ex) : ex.Message);
+        }
+    }
+
     private string Read(Func<string> read)
     {
         var error = SessionGuards.RequireOpenSolution(session);

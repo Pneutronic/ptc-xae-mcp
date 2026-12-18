@@ -10,6 +10,10 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.11.0] - 2026-12-18
+
+Fixes #131, #135–#141, #143.
+
 ### Added
 - New tool `twincat_plc_boot_autostart`: reads or sets "Autostart Boot Project" of one PLC project (`ITcPlcProject.BootProjectAutostart`), reads it back and saves. Without it a PLC stays in STOP after every activation (#135).
 - `twincat_login` takes `plcProjectName`: logs in to exactly that PLC project through its own online settings instead of the XAE's active PLC project, and reads the result from that project's `LoggedIn` (#135). New parameter `updateBootProject` for the download confirmation; `adsPort` defaults to the port of the named PLC.
@@ -1263,7 +1267,8 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.10.0...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.11.0...HEAD
+[4.11.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.11.0
 [4.10.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.10.0
 [4.9.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.9.0
 [4.8.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.8.0

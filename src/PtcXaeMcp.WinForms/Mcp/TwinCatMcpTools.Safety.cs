@@ -1,3 +1,4 @@
+using PtcXaeMcp.WinForms.Security;
 using PtcXaeMcp.WinForms.TwinCat;
 using ModelContextProtocol.Server;
 using System.ComponentModel;
@@ -144,6 +145,63 @@ internal sealed partial class TwinCatMcpTools
             new { aliasDevicePath, plcSymbolPath }, () =>
             bridge.Dispatcher.Run(() =>
                 bridge.Dispatcher.Session.SafetyLinkAliasDevice(aliasDevicePath, plcSymbolPath)), cancellationToken);
+
+    [McpServerTool(Name = "twincat_safety_project_add_existing", ReadOnly = false, Destructive = true)]
+    [Description("Add an existing TwinCAT Safety project (.splcproj) to the open solution. Like 'Add Existing Item' under SAFETY; " +
+                 "the project keeps the name of its .splcproj file. Refuses a name or project file already in the solution and, for " +
+                 "COPY/MOVE, a non-empty target folder. Read back from the SAFETY node and the saved .tsproj. Sets neither target " +
+                 "system nor I/O links; never verifies, downloads or activates the safety project.")]
+    public string SafetyProjectAddExisting(
+        [Description("Absolute path of the .splcproj.")] string path,
+        [Description("COPY (copy the project folder next to the TwinCAT project; source unchanged), MOVE (move it there) or IN_PLACE (use it where it is).")]
+        string mode,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_safety_project_add_existing", new { path, mode }, () =>
+            bridge.Dispatcher.Run(() =>
+                McpPathGuard.CheckRequiredFile(path, bridge.Dispatcher.Session, "path")
+                ?? new SafetyCoordinator(bridge.Dispatcher.Session).AddExistingProject(path, mode),
+                afterSuccess: () => host.RequestEnvironmentRefresh("After SafetyProjectAddExisting")), cancellationToken);
+
+    [McpServerTool(Name = "twincat_safety_target_system", ReadOnly = false, Destructive = true)]
+    [Description("Read or set the target system of a TwinCAT Safety project. That is the safety logic (e.g. an EL6910) that runs it. " +
+                 "Without targetType and ioDevice it only reads TargetSystemConfig.xml. With them it uses the project's 'Target System' " +
+                 "property page of the TwinSAFE editor in the background: chooses the target-system type, links the I/O device through " +
+                 "the editor's own dialog, saves (File > Save All) and reads the file back (type, ObjectId of the I/O device). The " +
+                 "editor computes every checksum. Refuses when the property pages hold unsaved changes; a question the editor asks " +
+                 "is left for a person, except the one previousProcessImage answers. Never sets the safe address, verifies, downloads or activates the safety project.")]
+    public string SafetyTargetSystem(
+        [Description("Safety project name under SAFETY. Required only when the solution has more than one.")] string? project = null,
+        [Description("Target-system type as the editor lists it, e.g. 'EL6910', 'EL6900', 'EL1918'. Omit to keep the current one.")]
+        string? targetType = null,
+        [Description("I/O tree path of the logic terminal, e.g. 'TIID^Device 1 (EtherCAT)^Term 1 (EK1100)^Term 2 (EL6910)' " +
+                     "(twincat_get_fieldbus_topology). It must be of the target-system type. Omit to keep the current link.")]
+        string? ioDevice = null,
+        [Description("Needed only when the project is already linked to another I/O device: the editor then asks whether to delete " +
+                     "the process image of that device. KEEP answers No, DELETE answers Yes. Without it such a change is refused " +
+                     "before anything is touched.")]
+        string? previousProcessImage = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_safety_target_system", new { project, targetType, ioDevice, previousProcessImage }, () =>
+            bridge.Dispatcher.Run(() =>
+                new SafetyCoordinator(bridge.Dispatcher.Session).TargetSystem(project, targetType, ioDevice, previousProcessImage)), cancellationToken);
+
+    [McpServerTool(Name = "twincat_safety_alias_device_io", ReadOnly = false, Destructive = true)]
+    [Description("Read or set the physical I/O item of a hardware alias device. That is the terminal module (e.g. of an EL1904) it is linked to. Without " +
+                 "ioDevice it reads the .sds and names the linked I/O item. With ioDevice it opens the alias device in the TwinSAFE " +
+                 "editor in the background, chooses the item in the editor's own 'physical channel' dialog, saves the alias device and " +
+                 "reads the .sds back (its ObjectId must equal that of the I/O item). Standard alias devices are refused (they link " +
+                 "to PLC symbols: twincat_safety_link_alias_device). Never sets the FSoE address, verifies, downloads or activates " +
+                 "the safety project.")]
+    public string SafetyAliasDeviceIo(
+        [Description("Alias device name = .sds file name without extension, from twincat_safety_list.")] string aliasDevice,
+        [Description("I/O tree path of the item to link, as the editor shows it: usually the terminal's FSoE module, e.g. " +
+                     "'TIID^Device 1 (EtherCAT)^Term 1 (EK1100)^Term 3 (EL1904)^Module 1 (FSOES)'. Omit to only read.")]
+        string? ioDevice = null,
+        [Description("Safety project name under SAFETY. Required only when the solution has more than one.")] string? project = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_safety_alias_device_io", new { project, aliasDevice, ioDevice }, () =>
+            bridge.Dispatcher.Run(() =>
+                new SafetyCoordinator(bridge.Dispatcher.Session).AliasDevicePhysical(project, aliasDevice, ioDevice)), cancellationToken);
 
     // twincat_safety_probe_create_alias moved to TwinCatMcpToolsDiagnostics
     // (Mcp/TwinCatMcpTools.Diagnostics.cs) — a write-probe research tool, registered only

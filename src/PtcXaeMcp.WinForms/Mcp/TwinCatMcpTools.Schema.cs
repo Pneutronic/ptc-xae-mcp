@@ -58,7 +58,10 @@ internal sealed partial class TwinCatMcpTools
     [Description("Apply a JSON IO schema to the active XAE project. " +
         "Builds the EtherCAT tree, links IO points that name a PLC symbol and exports; progress shows in the server window. " +
         "Fail-closed by default: PLC project and EtherCAT master must match exactly (no fallback to the first one) and the target " +
-        "master must be provably empty. An IO point links to the AT %I*/%Q* variable named by ioPoints[].symbol, the full PLC " +
+        "master must be provably empty. Every vInfo is checked against the installed ESI before anything is created; a vInfo " +
+        "no ESI resolves (a placeholder such as 'unknown') is refused with the list of those nodes. If the run fails after it " +
+        "started building the tree (a box, the build, linking, export), it removes exactly the nodes it created and reports " +
+        "them and the read-back of the master, so a retry starts from the same state. An IO point links to the AT %I*/%Q* variable named by ioPoints[].symbol, the full PLC " +
         "instance path (MAIN.fbCyl.LimitSwitchWorkingPosition, MAIN.aCyl[1].bOut): looked up exactly in the process image, never a " +
         "same-named member of another instance. A point without symbol only builds hardware. " +
         "An analog channel is found from the terminal's PDOs (EL3174 channel 1 = 'AI Standard Channel 1^Value', the entry whose " +

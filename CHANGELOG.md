@@ -10,6 +10,15 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.11.1] - 2026-12-20
+
+Fixes #147, #148, #149.
+
+### Fixed
+- `twincat_read_event_logger` returned empty `events` and `activeAlarms` next to a correct `loggedCount` and `activeAlarmCount`: the entries of the EventLogger's collections were read by a late-bound `Item[i]`, which does not bind to their indexer, and every failure was swallowed. The collections are now enumerated, with the typed indexer as fallback. A count with not one readable entry is reported as `[Error]` instead of an empty list (#149).
+- `twincat_open_project` finds the instance file of a further PLC project in the `_Config` folder named after its `.xti` (`_Config\PLC\PLC_Test.xti` → `_Config\PLC_Test\PLC_Test Instance.xti`) and no longer refuses the solution as missing a reference (#148).
+- `twincat_activate_config(autoConfirmRestart=true)`: when `StartRestartTwinCAT()` fails with `E_UNEXPECTED` right after `ActivateConfiguration()` and the target still reads Run (no restart began), it is called once more after 3 s; the result says so. A target that already left Run is not restarted a second time. A failure message names the call that failed (`ActivateConfiguration()` or `StartRestartTwinCAT()`) (#147).
+
 ## [4.11.0] - 2026-12-18
 
 Fixes #131, #135–#141, #143.

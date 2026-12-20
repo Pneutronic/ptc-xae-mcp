@@ -90,6 +90,22 @@ public sealed class FileReferencePreflightTests : IDisposable
     }
 
     [Fact]
+    public void SecondPlcInstance_IsFoundInTheConfigFolderNamedAfterItsXti()
+    {
+        // #148: _Config\PLC\PLC_Test.xti → "PLC_Test Instance.xti" lives in _Config\PLC_Test\, not below _Config\PLC.
+        File.WriteAllText(Path.Combine(_proj, "Proj.tsproj"),
+            "<TcSmProject><Project><Plc><Project File=\"PLC_Test.xti\"/></Plc></Project></TcSmProject>");
+        Write(@"_Config\PLC\PLC_Test.xti", "<TcSmItem><Project><Instance File=\"PLC_Test Instance.xti\"/></Project></TcSmItem>");
+        Write(@"_Config\PLC_Test\PLC_Test Instance.xti", "<TcSmItem/>");
+
+        Assert.Empty(FileReferencePreflight.Check(_sln).Missing);
+
+        Delete(@"_Config\PLC_Test\PLC_Test Instance.xti");
+        var m = Assert.Single(FileReferencePreflight.Check(_sln).Missing);
+        Assert.Equal("PLC_Test Instance.xti", m.Reference);
+    }
+
+    [Fact]
     public void UnparseableXti_OnlyWarns()
     {
         Write(@"_Config\NC\NC.xti", "<TcSmItem><NC>");

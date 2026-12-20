@@ -81,7 +81,12 @@ internal static class FileReferencePreflight
                 string reference = attribute.Value;
                 if (!reference.EndsWith(".xti", StringComparison.OrdinalIgnoreCase)) continue;
 
-                string? found = Find(searchRoot, reference);
+                // A further PLC project keeps its instance file in a folder of _Config named after the project's
+                // .xti, next to (not below) _Config\PLC: _Config\PLC\PLC_Test.xti → _Config\PLC_Test\PLC_Test Instance.xti (#148).
+                string? found = Find(searchRoot, reference)
+                    ?? (file.Equals(tsproj, StringComparison.OrdinalIgnoreCase)
+                        ? null
+                        : Find(Path.Combine(configDir, Path.GetFileNameWithoutExtension(file)), reference));
                 if (found is null)
                 {
                     missing.Add(new MissingFileReference(Relative(tsprojDir, file), reference, Relative(tsprojDir, searchRoot)));

@@ -219,6 +219,8 @@ internal sealed partial class TwinCatComSession
         ActivationVerdict? verdict = null;
         string? restartError = null;
         bool restartSkipped = false;
+        string phase = "ActivateConfiguration()";   // which call an exception came from (#147)
+        string? restartNote = null;
         try
         {
             try
@@ -238,7 +240,10 @@ internal sealed partial class TwinCatComSession
                     // If StartRestartTwinCAT() only returns once the runtime is back, the Run -> not Run
                     // -> Run transition happens inside the call. A box raised during the call is caught too.
                     wait = StartActivationWait(stateReader, scope, watcher, modalsBefore, deadline, cancelWait.Token);
-                    sysMan.StartRestartTwinCAT();   // physically activate: reboot runtime into the new config + boot project
+                    phase = "StartRestartTwinCAT()";
+                    // physically activate: reboot runtime into the new config + boot project (one retry, #147)
+                    restartNote = RestartRetry.Run(() => sysMan.StartRestartTwinCAT(), stateReader.Read,
+                        Thread.Sleep, RestartRetry.DefaultPause);
                 }
             }
             catch (Exception ex)
@@ -260,7 +265,7 @@ internal sealed partial class TwinCatComSession
                     string licence = watcher.LicenseProblem is null ? "" : $" Licence dialog: {watcher.LicenseProblem}";
                     string sweep = swept.Count == 0 ? "" : $" Declined after the failure: {string.Join("; ", swept)}.";
                     throw new InvalidOperationException(
-                        $"Activate/restart failed: {ex.Message}.{ActivationFailureHint(ex, sysObj, target)}{licence}{sweep} {DialogsAnswered(watcher)}", ex);
+                        $"Activate/restart failed in {phase}: {ex.Message}.{ActivationFailureHint(ex, sysObj, target)}{licence}{sweep} {DialogsAnswered(watcher)}", ex);
                 }
             }
 
@@ -310,11 +315,13 @@ internal sealed partial class TwinCatComSession
             string outcome = ActivationWait.Describe(verdict, target, deadline);
             if (!verdict.Success)
             {
-                string call = restartError is null ? "" : $" StartRestartTwinCAT() failed: {restartError}.";
+                string call = (restartError is null ? "" : $" StartRestartTwinCAT() failed: {restartError}.") +
+                              (restartNote is null ? "" : $" {restartNote}");
                 return new ActivateResult(false, $"{outcome}{call} {dialogs}", loginModalHandled);
             }
             return new ActivateResult(true,
                 $"Configuration activated and TwinCAT restarted (ActivateConfiguration + StartRestartTwinCAT): {outcome}. " +
+                (restartNote is null ? "" : $"{restartNote} ") +
                 $"Login modal: {loginModalHandled}. {dialogs}", loginModalHandled, Restarted: true);
         }
 

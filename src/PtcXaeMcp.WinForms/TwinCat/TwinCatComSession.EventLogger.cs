@@ -68,11 +68,14 @@ internal sealed partial class TwinCatComSession
 
                 var events = new List<EventLogEntry>();
                 int logged = -1;
+                bool eventsUnreadable = false, alarmsUnreadable = false;
                 try
                 {
-                    dynamic coll = el.GetLoggedEvents(maxEvents);
-                    logged = (int)coll.Count;
-                    foreach (var e in EnumerateCom(coll, logged))
+                    ITcLoggedEventCollection coll = el.GetLoggedEvents(maxEvents);
+                    logged = coll.Count;
+                    var items = ComCollection.Read(coll, i => coll[i], logged);
+                    eventsUnreadable = logged > 0 && items.Count == 0;
+                    foreach (object e in items)
                         AddIfSevOk(events, MapEvent(e), minSev);
                 }
                 catch (Exception comEx) when (ComCall.NotBusy(comEx)) { /* logged stays -1: unreadable, reported honestly below */ }
@@ -81,9 +84,11 @@ internal sealed partial class TwinCatComSession
                 int activeCount = -1;
                 try
                 {
-                    dynamic ac = el.ActiveAlarms;
-                    activeCount = (int)ac.Count;
-                    foreach (var a in EnumerateCom(ac, activeCount))
+                    ITcAlarmCollection ac = el.ActiveAlarms;
+                    activeCount = ac.Count;
+                    var items = ComCollection.Read(ac, i => ac[i], activeCount);
+                    alarmsUnreadable = activeCount > 0 && items.Count == 0;
+                    foreach (object a in items)
                         AddIfSevOk(alarms, MapEvent(a), minSev);
                 }
                 catch (Exception comEx) when (ComCall.NotBusy(comEx)) { /* activeCount stays -1 */ }
@@ -92,6 +97,13 @@ internal sealed partial class TwinCatComSession
                     return new EventLoggerReadResult(false, -1, -1,
                         Array.Empty<EventLogEntry>(), Array.Empty<EventLogEntry>(),
                         "Connected to the EventLogger but neither the event cache nor the active-alarm list could be read.");
+
+                // A count without a single readable entry is a read failure, not an empty logger (#149).
+                if (eventsUnreadable || alarmsUnreadable)
+                    return new EventLoggerReadResult(false, logged, activeCount,
+                        Array.Empty<EventLogEntry>(), Array.Empty<EventLogEntry>(),
+                        $"The EventLogger reports {logged} logged event(s) and {activeCount} active alarm(s), " +
+                        $"but none of the {(eventsUnreadable ? "logged events" : "active alarms")} could be read.");
 
                 return new EventLoggerReadResult(true, logged, activeCount, events, alarms,
                     $"EventLogger read: {events.Count} event(s){(minSev is null ? "" : $" ≥ {minSev}")}, {alarms.Count} active alarm(s).");
@@ -191,39 +203,6 @@ internal sealed partial class TwinCatComSession
         if (logger is null) return;
         try { ((ITcEventLogger)logger).Disconnect(); } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
         try { logger.Dispose(); } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
-    }
-
-    // COM collections (ITcLoggedEventCollection / ITcAlarmCollection) expose
-    // Count + an Item indexer. Indexing base differs across COM collections;
-    // try 0-based first, fall back to 1-based, all late-bound.
-    private static IEnumerable<dynamic> EnumerateCom(dynamic coll, int count)
-    {
-        if (count <= 0) yield break;
-
-        bool oneBased = false;
-        dynamic? first = null;
-        try { first = coll.Item[0]; }
-        catch (Exception comEx) when (ComCall.NotBusy(comEx)) { oneBased = true; }
-
-        if (!oneBased)
-        {
-            yield return first!;
-            for (int i = 1; i < count; i++)
-            {
-                dynamic? item = null;
-                try { item = coll.Item[i]; } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
-                if (item is not null) yield return item;
-            }
-        }
-        else
-        {
-            for (int i = 1; i <= count; i++)
-            {
-                dynamic? item = null;
-                try { item = coll.Item[i]; } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
-                if (item is not null) yield return item;
-            }
-        }
     }
 
     private static void AddIfSevOk(List<EventLogEntry> list, EventLogEntry e, SeverityLevelEnum? min)

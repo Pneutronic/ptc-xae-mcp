@@ -80,6 +80,13 @@ public class EventLoggerIntegrationTests : IAsyncLifetime
         Assert.Equal(root.GetProperty("events").GetArrayLength(), returned);
         Assert.InRange(returned, 0, 50);
         Assert.True(root.TryGetProperty("has_more", out _), text);
+        // #149: a logger that holds events or alarms hands them out, not only their count; every entry carries a text
+        // or a source, read through the typed collection.
+        if (root.GetProperty("loggedCount").GetInt32() > 0) Assert.True(returned > 0, $"loggedCount > 0 but no events: {text}");
+        Assert.Equal(root.GetProperty("activeAlarmCount").GetInt32(), root.GetProperty("activeAlarms").GetArrayLength());
+        foreach (var e in root.GetProperty("events").EnumerateArray())
+            Assert.False(string.IsNullOrEmpty(e.GetProperty("text").GetString()) && string.IsNullOrEmpty(e.GetProperty("source").GetString()),
+                $"event without text and source: {e}");
 
         // Paging: the next page starts where this one stopped and repeats none of its events.
         if (root.GetProperty("has_more").GetBoolean())

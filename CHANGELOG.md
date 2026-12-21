@@ -10,6 +10,9 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Fixed
+- `twincat_build_plc`, `twincat_rebuild_plc`, `twincat_build_solution` and `twincat_rebuild_solution` no longer run the build again when the XAE answers "busy" while the result is read afterwards (Output window, build status, compile artifact). That busy used to reach the retry around the whole call, which replayed Clean and Build: seen live, one PLC rebuild ran about 20 times in a row, took a minute instead of seconds, and the Error List of the last run lacked the compiler's pragma warning. Each read now waits for the XAE on its own; when the XAE stays busy, the call reports it as blocked instead of building again.
+
 ## [4.11.1] - 2026-12-20
 
 Fixes #147, #148, #149.

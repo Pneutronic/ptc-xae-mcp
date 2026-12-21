@@ -58,7 +58,7 @@ internal sealed partial class TwinCatComSession
         dynamic dte = GetActiveTcDte();
         SaveBeforeBuild(dte);
         dynamic build = dte.Solution.SolutionBuild;
-        var priorPanes = MeasureOutputPanes(dte);
+        var priorPanes = MeasureOutputPanesWaiting(dte);
         DateTime started = DateTime.UtcNow;
         build.Build(true);
         return MaterialiseBuildResult(dte, build, priorPanes, started, SolutionHasPlcProject(dte));
@@ -117,7 +117,7 @@ internal sealed partial class TwinCatComSession
             catch (Exception comEx) when (ComCall.NotBusy(comEx)) { config = "Release"; }
         }
 
-        var priorPanes = MeasureOutputPanes(dte);
+        var priorPanes = MeasureOutputPanesWaiting(dte);
         DateTime started = DateTime.UtcNow;
         build.BuildProject(config, uniqueName, true);
         return MaterialiseBuildResult(dte, build, priorPanes, started, expectsPlcCompile: true);
@@ -649,8 +649,14 @@ internal sealed partial class TwinCatComSession
     private static BuildResult MaterialiseBuildResult(dynamic dte, dynamic build,
         Dictionary<string, OutputPaneDelta.PaneMark>? priorPanes, DateTime buildStartedUtc, bool expectsPlcCompile)
     {
+        // Every read below runs AFTER the build, so each one waits out a busy XAE in its own retry scope.
+        // A busy escaping from here would reach the caller's ComBusyRetry around the whole build, which
+        // replays Clean + Build: seen live, a PLC rebuild ran ~20 times in a row while the Output window
+        // was busy, and the Error List of the last run lost the compiler's pragma warning. An exhausted
+        // inner scope throws the final XaeBlockedException, which the outer scope never replays.
+        object buildObj = build;
         int lastBuildInfo;
-        try { lastBuildInfo = (int)build.LastBuildInfo; }
+        try { lastBuildInfo = ComBusyRetry.Run(() => (int)((dynamic)buildObj).LastBuildInfo, ErrorReadTimeout); }
         catch (Exception ex)
         {
             throw new InvalidOperationException(
@@ -659,7 +665,8 @@ internal sealed partial class TwinCatComSession
 
         // This build's text of EVERY pane: the summary line is taken from whichever pane has it,
         // and the compiler lines decide error vs warning for Error List items (issue #178).
-        List<(string Name, string Text)> panes = CollectOutputPanes((object)dte, priorPanes);
+        object dteObj = dte;
+        List<(string Name, string Text)> panes = ComBusyRetry.Run(() => CollectOutputPanes(dteObj, priorPanes), ErrorReadTimeout);
         string buildOutput = string.Join("\n", panes.Select(pn => pn.Text));
 
         // Wrap error-collection in its own retry loop so RPC_E_SERVERCALL_RETRYLATER
@@ -670,9 +677,9 @@ internal sealed partial class TwinCatComSession
         if (lastBuildInfo != 0 && !errors.Any(e => e.Level == "error"))
             errors.AddRange(ComBusyRetry.Run<List<BuildError>>(() => CollectFromSolutionBuild(dte, lastBuildInfo), ErrorReadTimeout));
 
-        string log = CollectBuildLog(dte, panes, buildOutput);
+        string log = ComBusyRetry.Run(() => (string)CollectBuildLog(dteObj, panes, buildOutput), ErrorReadTimeout);
         string? summary = BuildTruth.ExtractCompilerSummary(buildOutput);
-        BuildArtifactInfo? artifact = FindNewestCompileArtifact(dte);
+        BuildArtifactInfo? artifact = ComBusyRetry.Run(() => (BuildArtifactInfo?)FindNewestCompileArtifact(dteObj), ErrorReadTimeout);
         string? failure = BuildTruth.FailureReason(lastBuildInfo, summary, artifact, buildStartedUtc, expectsPlcCompile);
 
         return new BuildResult(failure is null, lastBuildInfo, errors, log, summary, artifact, failure);
@@ -872,6 +879,14 @@ internal sealed partial class TwinCatComSession
         foreach (var (name, text) in ReadOutputPanes((object)dte))
             marks[name] = OutputPaneDelta.Mark(text);
         return marks;
+    }
+
+    // The pre-build snapshot in its own busy scope: a busy Output window must not make the caller's
+    // retry around the whole build replay the steps before it (CheckAllObjects, save).
+    private static Dictionary<string, OutputPaneDelta.PaneMark> MeasureOutputPanesWaiting(dynamic dte)
+    {
+        object dteObj = dte;
+        return ComBusyRetry.Run(() => MeasureOutputPanes(dteObj), ErrorReadTimeout);
     }
 
     // Every Output-window pane as (name, full text). Best effort: an unreadable pane is skipped.
@@ -1228,7 +1243,7 @@ internal sealed partial class TwinCatComSession
         dynamic build = dte.Solution.SolutionBuild;
         // C-21 (issue #152): snapshot the output panes like a build does — otherwise the log is the
         // whole session's pane history and the compiler summary can be an earlier run's.
-        var priorPanes = MeasureOutputPanes(dte);
+        var priorPanes = MeasureOutputPanesWaiting(dte);
         DateTime started = DateTime.UtcNow;
         build.Clean(true);
         build.Build(true);
@@ -1270,7 +1285,7 @@ internal sealed partial class TwinCatComSession
         // Clean the PLC project, then rebuild. Compile-only — no Activate/Boot
         // (Boot-Info stage can report failure when the runtime is crashed/dumped,
         // which would mask a successful compile; see 100000).
-        var priorPanes = MeasureOutputPanes(dte);
+        var priorPanes = MeasureOutputPanesWaiting(dte);
         DateTime started = DateTime.UtcNow;
         build.Clean(true);
         build.BuildProject(config, uniqueName, true);

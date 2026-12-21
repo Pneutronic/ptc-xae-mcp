@@ -33,8 +33,12 @@ internal sealed partial class FakeTwinCatSession
     {
         CallLog.Add($"SetTarget(netId={netId}, platform={platform ?? "<null>"})");
         if (SetTargetThrows is not null) throw SetTargetThrows;
+        LastSetTarget = new SessionTarget(ActiveSolutionPath() ?? @"C:\fake\fake.sln", netId);
         return FakeSetTargetResult;
     }
+
+    /// <summary>As in the real session: set by a successful SetTarget; tests may also set it directly.</summary>
+    public SessionTarget? LastSetTarget { get; set; }
 
     public ProjectTargetInfo FakeProjectTarget { get; set; } = ProjectTargetInfo.Unknown;
     public Exception? ReadProjectTargetThrows { get; set; }

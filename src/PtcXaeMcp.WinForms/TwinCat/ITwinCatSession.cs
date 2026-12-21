@@ -377,6 +377,11 @@ internal interface ITwinCatSession : IDisposable
     void UnlinkVariables(string v1, string v2 = "");
     string GetMappingInfo();
     void SetDeviceDisabled(string treePath, bool disabled);
+    /// <summary>
+    /// The XAE's Simulation Mode of a top-level I/O device as saved in the project files (issue #154): true / false,
+    /// or null when the path is not a top-level device or the saved project does not tell.
+    /// </summary>
+    bool? DeviceSimulationMode(string treePath) => null;
 
     BuildResult BuildPlc(string? plcProjectName);
     /// <summary>
@@ -485,6 +490,11 @@ internal interface ITwinCatSession : IDisposable
     IReadOnlyList<BroadcastTarget> BroadcastSearch(string? searchTarget);
     string AddRoute(string netId, string? ipAddr, string? hostName, string? userName, string? password, bool projectRoute);
     string SetTarget(string netId, string? platform);
+    /// <summary>
+    /// The target NetId the last successful <see cref="SetTarget"/> of this server session set, with its solution
+    /// (issue #155); null before any.
+    /// </summary>
+    SessionTarget? LastSetTarget => null;
     /// <summary>The open project's active platform and target NetId (issue #58). A value the XAE does not give is null.</summary>
     ProjectTargetInfo ReadProjectTarget();
     /// <summary>

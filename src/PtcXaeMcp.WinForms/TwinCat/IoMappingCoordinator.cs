@@ -86,7 +86,17 @@ internal sealed class IoMappingCoordinator(ITwinCatSession session)
         {
             session.SetDeviceDisabled(treePath, disabled);
             string state = disabled ? "disabled" : "enabled";
-            return $"Device '{treePath}' {state}.";
+            // Issue #154: the XAE's Simulation Mode is a separate switch that Disabled does not touch. A device that
+            // is enabled while it is on does not run on its adapter, so the result must not read as plain "enabled".
+            if (session.DeviceSimulationMode(treePath) != true)
+                return $"Device '{treePath}' {state}.";
+            const string simulation =
+                "its Simulation Mode is on (SimulationMode=\"true\" in the saved project): the device runs simulated, " +
+                "not on its adapter. Disabled does not change it; switch it off in the XAE (context menu of the " +
+                "device, 'Simulation Mode').";
+            return disabled
+                ? $"Device '{treePath}' disabled. Note: {simulation}"
+                : $"[Warn] Device '{treePath}' enabled, but {simulation}";
         }
         catch (InvalidOperationException ex) { return $"[Error] {ex.Message}"; }
     }

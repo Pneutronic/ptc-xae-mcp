@@ -51,7 +51,8 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_set_device_disabled", ReadOnly = false, Destructive = true)]
     [Description("Enable or disable a TwinCAT I/O device by its tree path and save the project. " +
-                 "Needs an open solution.")]
+                 "Needs an open solution. The XAE's Simulation Mode of the device is a separate switch this tool does " +
+                 "not change; when the saved project has it on, enabling answers [Warn].")]
     public string SetDeviceDisabled(
         [Description("Tree path of the I/O device, e.g. 'TIID^Device 1 (EtherCAT)'. " +
                      "From twincat_get_fieldbus_topology.")] string treePath,

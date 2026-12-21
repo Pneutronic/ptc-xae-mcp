@@ -38,6 +38,11 @@ internal sealed partial class FakeTwinCatSession
         OnSetDeviceDisabled?.Invoke(treePath, disabled);
     }
 
+    /// <summary>What <see cref="DeviceSimulationMode"/> answers for every path; null (unknown) by default.</summary>
+    public bool? DeviceSimulationModeResult { get; set; }
+
+    public bool? DeviceSimulationMode(string treePath) => DeviceSimulationModeResult;
+
     /// <summary>Called by SetDeviceDisabled after the log entry (e.g. to update <see cref="TreeItemXml"/>).</summary>
     public Action<string, bool>? OnSetDeviceDisabled { get; set; }
 }

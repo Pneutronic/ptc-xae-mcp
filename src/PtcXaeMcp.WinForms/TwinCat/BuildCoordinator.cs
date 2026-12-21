@@ -396,6 +396,15 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
         if (fit.Kind == PlatformFitKind.Refuse)
             return new ActivationOutcome($"[Error] {fit.Message} Nothing was activated.", Restarted: false);
 
+        // Issue #155: the activation goes to whatever target the XAE holds now. If that is no longer the one
+        // twincat_set_target set in this session, activating would hit another system.
+        string? solution = session.ActiveSolutionPath();
+        string? drift = TargetDrift.Check(session.LastSetTarget, solution, target.TargetNetId);
+        if (drift is not null)
+            return new ActivationOutcome(
+                $"[Error] {drift} Nothing was activated. Check the target and call twincat_set_target again, then activate.",
+                Restarted: false);
+
         ActivateResult result;
         try
         {
@@ -404,15 +413,27 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
                 autoConfirmLogin, loginMode, updateBootProject, allowDownloadFallback,
                 ActivationWait.ClampDeadline(runTimeoutSeconds));
         }
-        catch (Exception ex) { return new ActivationOutcome($"[Error] {ex.Message}", Restarted: false); }
+        catch (Exception ex) { return new ActivationOutcome($"[Error] {ex.Message}{TargetNote(target)}", Restarted: false); }
+
+        // Issue #155: the XAE may change the target while it activates (its NetId prompt); then say so.
+        string? after = ReadProjectTargetOrUnknown().TargetNetId;
+        string? changed = AmsNetIdText.IsLiteral(target.TargetNetId) && AmsNetIdText.IsLiteral(after)
+                          && !string.Equals(target.TargetNetId.Trim(), after.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? $" [Warn] The project's target changed during the activation: it was {target.TargetNetId.Trim()}, it is now " +
+              $"{after.Trim()}. Check it (twincat_get_active_project) before the next activation."
+            : string.Empty;
 
         if (!result.Success)
-            return new ActivationOutcome($"[Error] Activation failed: {result.Message}", Restarted: false);
+            return new ActivationOutcome($"[Error] Activation failed: {result.Message}{TargetNote(target)}{changed}", Restarted: false);
 
-        string platformNote = target.Platform is null ? string.Empty : $" {target.Describe()}";
+        string platformNote = target.Platform is null ? TargetNote(target) : $" {target.Describe()}";
         string warn = fit.Kind == PlatformFitKind.Warn ? $" [Warn] {fit.Message}" : string.Empty;
-        return new ActivationOutcome($"Activated: {result.Message}{platformNote}{warn}", result.Restarted);
+        return new ActivationOutcome($"Activated: {result.Message}{platformNote}{warn}{changed}", result.Restarted);
     }
+
+    // Which target the activation went to (issue #155), when the XAE said.
+    private static string TargetNote(ProjectTargetInfo target) =>
+        string.IsNullOrWhiteSpace(target.TargetNetId) ? string.Empty : $" Target: {target.TargetNetId.Trim()}.";
 
     // The platform report must never turn an activation into a failure: a read that fails says nothing.
     private ProjectTargetInfo ReadProjectTargetOrUnknown()

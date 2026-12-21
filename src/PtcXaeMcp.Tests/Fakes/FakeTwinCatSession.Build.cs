@@ -10,6 +10,9 @@ internal sealed partial class FakeTwinCatSession
         new BuildResult(true, 0, Array.Empty<BuildError>());
     public BuildResult FakeBuildSolutionResult { get; set; } =
         new BuildResult(true, 0, Array.Empty<BuildError>());
+    /// <summary>Runs inside ActivateConfig before it returns (e.g. to let the XAE "change" the target meanwhile).</summary>
+    public Action? OnActivateConfig { get; set; }
+
     public ActivateResult FakeActivateResult { get; set; } =
         new ActivateResult(true, "Activated successfully.");
     public Exception? BuildThrows { get; set; }
@@ -57,6 +60,7 @@ internal sealed partial class FakeTwinCatSession
                     $"downloadFallback={allowDownloadFallback}, " +
                     $"runTimeout={(runTimeout is null ? "default" : runTimeout.Value.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture))})");
         if (ActivateThrows is not null) throw ActivateThrows;
+        OnActivateConfig?.Invoke();
         return FakeActivateResult;
     }
 

@@ -20,6 +20,8 @@ internal sealed partial class TwinCatComSession
     private static readonly TimeSpan BroadcastTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RouteTimeout = TimeSpan.FromSeconds(15);
 
+    public SessionTarget? LastSetTarget { get; private set; }
+
     // Broadcast discovery is inherently a *local-network* operation: the TIRR
     // ConsumeXml route search is only serviced when the active project target
     // is the local system — and specifically the local-system AmsNetId, NOT
@@ -108,10 +110,43 @@ internal sealed partial class TwinCatComSession
             }
             finally
             {
-                if (swapped)
-                    try { sysMan.SetTargetNetId(originalNetId); } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { /* best effort restore */ }
+                // Issue #155: the restore waits out a busy XAE in its own scope. A busy escaping from here made the
+                // outer retry run the search again, which then read the swapped local NetId as the "original" one
+                // and left the project's target on the local system for good. A restore that does not land is
+                // reported, never swallowed.
+                if (swapped) RestoreTargetOrThrow(sysObj, originalNetId!, local.Describe());
             }
         }, BroadcastTimeout);
+
+    private static void RestoreTargetOrThrow(object sysObj, string originalNetId, string localDescription)
+    {
+        string? problem;
+        try
+        {
+            problem = ComBusyRetry.Run(() =>
+            {
+                ((dynamic)sysObj).SetTargetNetId(originalNetId);
+                string? back = ComCall.ReadProp(() => (string?)((dynamic)sysObj).GetTargetNetId(), null);
+                return back is null || !AmsNetIdText.IsLiteral(back) || !AmsNetIdText.IsLiteral(originalNetId)
+                       || string.Equals(back.Trim(), originalNetId.Trim(), StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : $"GetTargetNetId reads back '{back}'";
+            }, OpenTimeout);
+        }
+        catch (XaeBlockedException ex)   // still busy after the wait: reported with the original target named
+        {
+            problem = ex.Message;
+        }
+        catch (Exception ex) when (ComCall.NotBusy(ex))
+        {
+            problem = ex.Message;
+        }
+        if (problem is not null)
+            throw new InvalidOperationException(
+                $"The broadcast search switched the project's target to the local system {localDescription} and could not " +
+                $"switch it back to '{originalNetId}' ({problem}). The target is now wrong: call twincat_set_target " +
+                $"with '{originalNetId}' before activating anything.");
+    }
 
     public string AddRoute(string netId, string? ipAddr, string? hostName, string? userName, string? password, bool projectRoute) =>
         ComBusyRetry.Run(() =>
@@ -150,6 +185,9 @@ internal sealed partial class TwinCatComSession
                 !string.Equals(readBack.Trim(), netId.Trim(), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
                     $"SetTargetNetId('{netId}') did not land: GetTargetNetId reads back '{readBack}'.");
+            // Issue #155: remembered so an activation can see that the XAE changed the target since.
+            string? solution = ComCall.ReadProp(() => (string?)(string)dte.Solution.FullName, null);
+            if (!string.IsNullOrWhiteSpace(solution)) LastSetTarget = new SessionTarget(solution, netId.Trim());
             string confirmed = readBack is null ? " (read-back unavailable on this XAE)"
                 : IsLiteralNetId(readBack) && IsLiteralNetId(netId) ? " (read-back confirmed)"
                 : $" (reads back as '{readBack}')";

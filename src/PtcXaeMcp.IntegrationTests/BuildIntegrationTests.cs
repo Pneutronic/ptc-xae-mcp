@@ -253,8 +253,9 @@ public class BuildIntegrationTests : IAsyncLifetime
                 "{warning 'probe178 warning'}\nghost := 1;");
             var save = await _client!.CallToolAsync("twincat_save_project", new Dictionary<string, object?>());
             Assert.False(save.IsError == true, $"save before rebuild failed: {GetText(save)}");
-            // Start from an empty Error List: with ~1500 rows left by earlier tests (device-description
-            // messages) the XAE did not list the pragma warning of the rebuild at all (seen live).
+            // Start from an empty Error List, so only this rebuild's rows are judged. (The pragma warning
+            // that once went missing here was lost by a build the server replayed after a busy XAE,
+            // not by a full list; MaterialiseBuildResult now waits such reads out instead.)
             var clear = await _client.CallToolAsync("twincat_clear_error_list", new Dictionary<string, object?>());
             Assert.False(clear.IsError == true, $"clearing the error list failed: {GetText(clear)}");
             // Rebuild, not build: an incremental build does not re-emit pragma warnings (seen live).

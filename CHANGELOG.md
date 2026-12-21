@@ -12,6 +12,9 @@ pull-request numbers refer to those.
 
 ### Fixed
 - `twincat_build_plc`, `twincat_rebuild_plc`, `twincat_build_solution` and `twincat_rebuild_solution` no longer run the build again when the XAE answers "busy" while the result is read afterwards (Output window, build status, compile artifact). That busy used to reach the retry around the whole call, which replayed Clean and Build: seen live, one PLC rebuild ran about 20 times in a row, took a minute instead of seconds, and the Error List of the last run lacked the compiler's pragma warning. Each read now waits for the XAE on its own; when the XAE stays busy, the call reports it as blocked instead of building again.
+- `twincat_set_device_disabled` names the XAE's Simulation Mode of the device when the saved project has it on (`SimulationMode="true"`): enabling then answers `[Warn]` instead of a plain "enabled", disabling adds a note. Disabled does not change that switch, and the Automation Interface cannot read or write it, so it is read from the saved `.tsproj` / `.xti` (#154).
+- `twincat_activate_config` refuses, with nothing activated, when the project's target is no longer the one `twincat_set_target` set in this session (the XAE can put it back on the local system, e.g. after its prompt "Update NetIds of I/O devices"). The result names the target, and warns when the target changed during the activation (#155).
+- `twincat_broadcast_search` waits out a busy XAE while it switches the target back after the search, and reports a target it could not restore. A busy there used to replay the search, which then took the local NetId for the original one and left the target on the local system (#155).
 
 ## [4.11.1] - 2026-12-20
 

@@ -278,6 +278,41 @@ public class IoMappingCoordinatorTests
         Assert.Contains("SetDeviceDisabled(TIID^Device 1, False)", fake.CallLog);
     }
 
+    // Issue #154: enabling a device whose XAE Simulation Mode is on must not read as plain "enabled".
+    [Fact]
+    public void SetDeviceDisabled_Enable_SimulationModeOn_Warns()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = true, SolutionOpen = true, DeviceSimulationModeResult = true };
+
+        var result = new IoMappingCoordinator(fake).SetDeviceDisabled("TIID^Device 1", false);
+
+        Assert.StartsWith("[Warn] Device 'TIID^Device 1' enabled, but its Simulation Mode is on", result);
+        Assert.Contains("SimulationMode=\"true\"", result);
+        Assert.Contains("SetDeviceDisabled(TIID^Device 1, False)", fake.CallLog);
+    }
+
+    [Fact]
+    public void SetDeviceDisabled_Disable_SimulationModeOn_Notes()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = true, SolutionOpen = true, DeviceSimulationModeResult = true };
+
+        var result = new IoMappingCoordinator(fake).SetDeviceDisabled("TIID^Device 1", true);
+
+        Assert.StartsWith("Device 'TIID^Device 1' disabled. Note: its Simulation Mode is on", result);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void SetDeviceDisabled_Enable_SimulationModeOffOrUnknown_PlainResult(bool? simulation)
+    {
+        var fake = new FakeTwinCatSession { IsConnected = true, SolutionOpen = true, DeviceSimulationModeResult = simulation };
+
+        var result = new IoMappingCoordinator(fake).SetDeviceDisabled("TIID^Device 1", false);
+
+        Assert.Equal("Device 'TIID^Device 1' enabled.", result);
+    }
+
     [Fact]
     public void SetDeviceDisabled_SessionThrows_ReturnsError()
     {

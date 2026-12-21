@@ -122,4 +122,14 @@ internal sealed partial class TwinCatComSession
                     $"Setting Disabled={(disabled ? 1 : 0)} on '{treePath}' did not land: the read-back shows {now.Value}. Nothing was saved.");
             SaveAllAfterMutation(dte);
         }, OpenTimeout);
+
+    // Read from the saved files: the Automation Interface does not expose the Simulation Mode (issue #154).
+    public bool? DeviceSimulationMode(string treePath)
+    {
+        string? deviceName = DeviceSimulationModeFile.TopLevelDeviceName(treePath);
+        if (deviceName is null) return null;
+        string? slnPath = ActiveSolutionPath();
+        string? tsprojPath = slnPath is null ? null : HostSelection.TsprojLocator.FindForSolution(slnPath);
+        return tsprojPath is null ? null : DeviceSimulationModeFile.Read(tsprojPath, deviceName);
+    }
 }

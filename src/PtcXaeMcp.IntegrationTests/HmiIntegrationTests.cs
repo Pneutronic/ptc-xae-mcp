@@ -127,7 +127,16 @@ public class HmiIntegrationTests(HmiFixture fx)
             ["confirmTimeoutSeconds"] = 10,
         }, TimeSpan.FromMinutes(1));
 
-        if (HmiFixture.ExpectAutoConfirm)
+        // Human confirmation "off" in the host's access policy wins over the TEMP seam: nothing is asked at all.
+        bool confirmOff = (await fx.CallAsync("twincat_get_status", new()))
+            .Contains("human confirmation: off", StringComparison.Ordinal);
+        if (confirmOff)
+        {
+            Assert.StartsWith($"Wrote {before} to 'UserSelectType'", text);
+            Assert.Contains("not asked (human confirmation is off", text);
+            Assert.Contains("verified by read-back", text);
+        }
+        else if (HmiFixture.ExpectAutoConfirm)
         {
             Assert.StartsWith($"Wrote {before} to 'UserSelectType'", text);
             Assert.Contains("auto-confirmed (TEMP fixture", text);

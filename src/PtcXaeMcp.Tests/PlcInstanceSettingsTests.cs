@@ -53,6 +53,79 @@ public sealed class PlcInstanceSettingsTests
 
     private static PlcInstanceSettingsCoordinator Coordinator(FakeTwinCatSession fake) => new(fake);
 
+    // ---- AMS port (#159) -----------------------------------------------------------------
+
+    private static string PortXml(int port) =>
+        $"<TreeItem><ItemType>56</ItemType><PlcProjectDef><AdsPort>{port}</AdsPort></PlcProjectDef></TreeItem>";
+
+    // FakePlc on 851, Plc2 on 852, a task on 350.
+    private static FakeTwinCatSession PortFake()
+    {
+        var fake = OpenFake();
+        fake.AddTask("TIRT^PlcTask", 20, 350, 100000, image: false);
+        fake.TreeChildren["TIPC"] = [new TreeChildInfo("FakePlc", 56), new TreeChildInfo("Plc2", 56)];
+        fake.TreeItemXml[Project] = PortXml(851);
+        fake.TreeItemXml["TIPC^Plc2"] = PortXml(852);
+        return fake;
+    }
+
+    [Fact]
+    public void AmsPort_WithoutAValue_OnlyReads()
+    {
+        var fake = PortFake();
+
+        Coordinator(fake).AmsPort("Plc2", null).Should().Be("PLC project 'TIPC^Plc2': AMS port 852.");
+        fake.ConsumedXml.Should().BeEmpty();
+        fake.CallLog.Should().NotContain("LogoutPlc()").And.NotContain("SaveAll()");
+    }
+
+    [Fact]
+    public void AmsPort_IsWritten_ReadBack_AndSaved()
+    {
+        var fake = PortFake();
+
+        string result = Coordinator(fake).AmsPort("FakePlc", 853);
+
+        result.Should().StartWith("PLC project 'TIPC^FakePlc': AMS port 853 (was 851). read-back: 853; saved.");
+        fake.ConsumedXml.Should().ContainSingle().Which.Xml.Should().Be("<TreeItem><PlcProjectDef><AdsPort>853</AdsPort></PlcProjectDef></TreeItem>");
+        fake.CallLog.Should().ContainInOrder("LogoutPlc()", "ConsumeTreeItemXml(TIPC^FakePlc)", "SaveAll()");
+    }
+
+    [Theory]
+    [InlineData(0, "[Error] amsPort 0 is outside 1..65535")]
+    [InlineData(70000, "[Error] amsPort 70000 is outside 1..65535")]
+    [InlineData(852, "[Error] AMS port 852 is already used by PLC project 'Plc2'")]
+    [InlineData(350, "[Error] AMS port 350 is already used by task 'PlcTask'")]
+    [InlineData(851, "PLC project 'TIPC^FakePlc' already has AMS port 851")]
+    public void AmsPort_InvalidUsedOrUnchanged_WritesNothing(int port, string expected)
+    {
+        var fake = PortFake();
+
+        Coordinator(fake).AmsPort("FakePlc", port).Should().StartWith(expected).And.Contain("Nothing was changed.");
+        fake.ConsumedXml.Should().BeEmpty();
+        fake.CallLog.Should().NotContain("LogoutPlc()").And.NotContain("SaveAll()");
+    }
+
+    [Fact]
+    public void AmsPort_NotTakenByTheXae_IsAnErrorAndNotSaved()
+    {
+        var fake = PortFake();
+        fake.ConsumeXmlApplier = null;
+
+        Coordinator(fake).AmsPort("FakePlc", 853).Should().StartWith("[Error] The XAE did not take AMS port 853: read-back is 851");
+        fake.CallLog.Should().NotContain("SaveAll()");
+    }
+
+    [Fact]
+    public void AmsPort_OtherPlcUnreadable_WritesNothing()
+    {
+        var fake = PortFake();
+        fake.TreeItemXml.Remove("TIPC^Plc2");
+
+        Coordinator(fake).AmsPort("FakePlc", 853).Should().StartWith("[Error]").And.Contain("Whether port 853 is free could not be checked");
+        fake.ConsumedXml.Should().BeEmpty();
+    }
+
     // ---- XML: init symbols ---------------------------------------------------------------
 
     [Fact]

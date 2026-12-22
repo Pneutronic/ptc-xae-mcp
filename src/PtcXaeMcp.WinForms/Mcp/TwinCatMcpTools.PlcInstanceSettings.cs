@@ -42,6 +42,18 @@ internal sealed partial class TwinCatMcpTools
             bridge.Dispatcher.Run(() =>
                 new PlcInstanceSettingsCoordinator(bridge.Dispatcher.Session).ReadRetainConfig(plcProjectName)), cancellationToken);
 
+    [McpServerTool(Name = "twincat_plc_ams_port", ReadOnly = false, Destructive = false)]
+    [Description("Read or set the AMS (ADS) port of a PLC project's instance, e.g. 851. Without amsPort it only reads. Setting " +
+                 "refuses a port another PLC project or a task has, logs the XAE out, reads the port back and saves. Effective " +
+                 "with the next twincat_activate_config. For a task's port use twincat_task_configure.")]
+    public string PlcAmsPort(
+        [Description("PLC project under TIPC; optional when there is exactly one.")] string? plcProjectName = null,
+        [Description("New port, 1..65535; omit to read.")] int? amsPort = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_plc_ams_port", new { plcProjectName, amsPort }, () =>
+            bridge.Dispatcher.Run(() =>
+                new PlcInstanceSettingsCoordinator(bridge.Dispatcher.Session).AmsPort(plcProjectName, amsPort)), cancellationToken);
+
     [McpServerTool(Name = "twincat_get_type_file_generation", ReadOnly = true)]
     [Description("Read whether the PLC project generates its .tmc and .tpy type files at build.")]
     public string GetTypeFileGeneration(

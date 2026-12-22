@@ -50,7 +50,7 @@ internal static class PlcDeletePolicy
     // the generic "not a deletable PLC source object" message).
     private static string? Describe(int itemType) => itemType switch
     {
-        PlcItemType.PlcApp => "the PLC project root",
+        PlcItemType.PlcApp => "the PLC project root (twincat_plc_project_remove takes a PLC project out of the solution)",
         PlcItemType.Folder => "a folder",
         617                => "the References (library manager) node",
         _                  => null,

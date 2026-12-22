@@ -38,6 +38,19 @@ internal sealed partial class TwinCatMcpTools
                 ?? new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).AddExisting(path, mode, name),
                 afterSuccess: () => host.RequestEnvironmentRefresh("After PlcProjectAddExisting")), cancellationToken);
 
+    [McpServerTool(Name = "twincat_plc_project_remove", ReadOnly = false, Destructive = true)]
+    [Description("Remove a PLC project from the open solution; its files stay on disk. The XAE's \"Remove\". Its instance " +
+                 "settings go with it: AMS port, variable links, task assignment, init values, and its own .xti file if it has " +
+                 "one. Saves before and after, logs the XAE out first. Undo: twincat_plc_project_add_existing mode=IN_PLACE, " +
+                 "without the instance settings.")]
+    public string PlcProjectRemove(
+        [Description("Name of the PLC project under TIPC, e.g. 'FixturePlc'.")] string plcProjectName,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_plc_project_remove", new { plcProjectName }, () =>
+            bridge.Dispatcher.Run(() =>
+                new PlcProjectLifecycleCoordinator(bridge.Dispatcher.Session).Remove(plcProjectName),
+                afterSuccess: () => host.RequestEnvironmentRefresh("After PlcProjectRemove")), cancellationToken);
+
     [McpServerTool(Name = "twincat_plc_project_export", ReadOnly = false, Destructive = true)]
     [Description("Export one PLC project of the open solution as a .tpzip archive. The target directory must exist; an existing " +
                  "file is overwritten. Verified by the written file. Counterpart: twincat_plc_project_import.")]

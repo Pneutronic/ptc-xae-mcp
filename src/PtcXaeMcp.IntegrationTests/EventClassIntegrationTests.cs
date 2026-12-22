@@ -170,21 +170,98 @@ public class EventClassIntegrationTests : IAsyncLifetime
                 }
                 await CallAsync("twincat_save_project", new(), expectError: null);
             }
-            if (File.Exists(externalTypes))
-            {
-                await CallAsync("twincat_close_project", new() { ["saveFirst"] = true }, expectError: null);
-                File.Delete(externalTypes);
-                var doc = XDocument.Load(plcproj, LoadOptions.PreserveWhitespace);
-                foreach (var item in doc.Descendants().Where(e => (string?)e.Attribute("Include") == "ExternalTypes.tmc").ToList())
-                {
-                    var group = item.Parent;
-                    item.Remove();
-                    if (group is not null && !group.Elements().Any()) group.Remove();
-                }
-                doc.Save(plcproj);
-                await CallAsync("twincat_open_project", new() { ["slnPath"] = _fixtureSln, ["closeCurrentFirst"] = true }, expectError: null);
-                await PlcProjectReadiness.AwaitAsync(_client!);
-            }
+            await RemovePinFilesAsync(plcproj, externalTypes);
         }
+    }
+
+    [Trait("Description", "Event-Klasse, die nur in ExternalTypes.tmc steht, mit unveränderter GUID ins .tsproj übernehmen (#161), danach ändern; nach Schliessen/Öffnen noch vorhanden.")]
+    [SkippableFact(Timeout = 900_000)]
+    public async Task TakeOver_ClassThatOnlyExternalTypesDefines()
+    {
+        LiveXae.GuardReady(_ready);
+        string stamp = DateTimeOffset.UtcNow.ToString("HHmmssfff", System.Globalization.CultureInfo.InvariantCulture);
+        string cls = $"EvTo_{stamp}";
+        string guid = "{" + Guid.NewGuid().ToString().ToUpperInvariant() + "}";
+        string plcproj = Directory.EnumerateFiles(Path.GetDirectoryName(_fixtureSln)!, "*.plcproj", SearchOption.AllDirectories).Single();
+        string externalTypes = Path.Combine(Path.GetDirectoryName(plcproj)!, "ExternalTypes.tmc");
+        string tsproj = Directory.EnumerateFiles(Path.GetDirectoryName(_fixtureSln)!, "*.tsproj", SearchOption.AllDirectories).Single();
+        Assert.False(File.Exists(externalTypes), "the fixture copy must start without ExternalTypes.tmc");
+
+        await CallAsync("twincat_open_project", new() { ["slnPath"] = _fixtureSln, ["closeCurrentFirst"] = true });
+        await PlcProjectReadiness.AwaitAsync(_client!);
+        try
+        {
+            // Arrange with the solution closed: the class is in ExternalTypes.tmc only, without PersistentType.
+            await CallAsync("twincat_close_project", new() { ["saveFirst"] = true });
+            File.WriteAllText(externalTypes,
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<TcModuleClass xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" " +
+                "xsi:noNamespaceSchemaLocation=\"http://www.beckhoff.com/schemas/2009/05/TcModuleClass\" GeneratedBy=\"TwinCAT XAE Plc\"><DataTypes>" +
+                $"<DataType><Name GUID=\"{guid}\">{cls}</Name><DisplayName TxtId=\"\"><![CDATA[Taken]]></DisplayName>" +
+                "<EventId><Name Id=\"1\">Started</Name><DisplayName TxtId=\"\"><![CDATA[Started {0}]]></DisplayName><Severity>Info</Severity></EventId>" +
+                "<EventId><Name Id=\"7\">Failed</Name><DisplayName TxtId=\"\"><![CDATA[Failed]]></DisplayName><Severity>Error</Severity></EventId>" +
+                "</DataType></DataTypes></TcModuleClass>");
+            string proj = File.ReadAllText(plcproj);
+            int at = proj.IndexOf("<ProjectExtensions>", StringComparison.Ordinal);
+            Assert.True(at > 0, "no ProjectExtensions in the fixture's .plcproj");
+            File.WriteAllText(plcproj, proj.Insert(at,
+                "<ItemGroup><None Include=\"ExternalTypes.tmc\"><SubType>Content</SubType></None></ItemGroup>"));
+            await CallAsync("twincat_open_project", new() { ["slnPath"] = _fixtureSln });
+            await PlcProjectReadiness.AwaitAsync(_client!);
+            using (var read = JsonDocument.Parse(await CallAsync("twincat_event_class_read", new() { ["name"] = cls })))
+                Assert.StartsWith("TMC file", read.RootElement.GetProperty("origin").GetString());
+
+            string text = await CallAsync("twincat_event_class_take_over", new() { ["names"] = new[] { cls } });
+            Assert.Contains($"Took event class '{cls}' {guid} (GUID kept)", text);
+            Assert.Contains($"Pinned event class '{cls}'", text);
+            Assert.DoesNotContain("[Error]", text);
+            Assert.DoesNotContain("[Warn]", text);
+            await PlcProjectReadiness.AwaitAsync(_client!);
+
+            // The tool reopened the solution: this is what the saved files give.
+            Assert.Contains(guid, File.ReadAllText(tsproj), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(guid, File.ReadAllText(externalTypes), StringComparison.OrdinalIgnoreCase);
+            using (var read = JsonDocument.Parse(await CallAsync("twincat_event_class_read", new() { ["name"] = cls })))
+            {
+                Assert.Equal("project (.tsproj)", read.RootElement.GetProperty("origin").GetString());
+                Assert.Equal(guid, read.RootElement.GetProperty("guid").GetString());
+                Assert.Equal(2, read.RootElement.GetProperty("events").GetArrayLength());
+                Assert.True(read.RootElement.GetProperty("pinnedIn")[0].GetProperty("upToDate").GetBoolean());
+            }
+            Assert.Contains("Check all objects: no errors", await CallAsync("twincat_plc_check_all_objects", new()));
+
+            text = await CallAsync("twincat_event_class_update", new() { ["name"] = cls, ["displayText"] = "Taken v2" });
+            Assert.Contains($"{guid} (GUID kept)", text);
+            await PlcProjectReadiness.AwaitAsync(_client!);
+        }
+        finally
+        {
+            await CallAsync("twincat_open_project", new() { ["slnPath"] = _fixtureSln, ["closeCurrentFirst"] = true }, expectError: null);
+            await PlcProjectReadiness.AwaitAsync(_client!);
+            try { Console.WriteLine($"[event_class] cleanup: {EventClassXae.DeleteType(cls)}"); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or MissingMemberException)
+            {
+                Console.WriteLine($"[event_class] cleanup failed: {ex.Message}");
+            }
+            await CallAsync("twincat_save_project", new(), expectError: null);
+            await RemovePinFilesAsync(plcproj, externalTypes);
+        }
+    }
+
+    // Drops ExternalTypes.tmc and its .plcproj entry from the fixture copy, with a close and reopen.
+    private async Task RemovePinFilesAsync(string plcproj, string externalTypes)
+    {
+        if (!File.Exists(externalTypes)) return;
+        await CallAsync("twincat_close_project", new() { ["saveFirst"] = true }, expectError: null);
+        File.Delete(externalTypes);
+        var doc = XDocument.Load(plcproj, LoadOptions.PreserveWhitespace);
+        foreach (var item in doc.Descendants().Where(e => (string?)e.Attribute("Include") == "ExternalTypes.tmc").ToList())
+        {
+            var group = item.Parent;
+            item.Remove();
+            if (group is not null && !group.Elements().Any()) group.Remove();
+        }
+        doc.Save(plcproj);
+        await CallAsync("twincat_open_project", new() { ["slnPath"] = _fixtureSln, ["closeCurrentFirst"] = true }, expectError: null);
+        await PlcProjectReadiness.AwaitAsync(_client!);
     }
 }

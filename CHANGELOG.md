@@ -10,6 +10,15 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.12.0] - 2026-12-22
+
+Fixes #159, #160, #161.
+
+### Added
+- New tool `twincat_plc_ams_port`: reads or sets the AMS port of a PLC project's instance, reads it back and saves. The XAE takes any value without an error (70000 is stored as 4464, a port another PLC or a task has is accepted), so a value outside 1..65535 and a port in use are refused before anything is written. `twincat_plc_project_create`, `_add_existing` and `_import` name the port the XAE assigned (#159).
+- New tool `twincat_plc_project_remove`: removes a PLC project from the open solution and keeps its files on disk (the XAE's "Remove"). The result names the `.plcproj` that stays, the instance file (`.xti`) the XAE deletes with the project, and the instance settings that are lost (#160).
+- New tool `twincat_event_class_take_over`: takes event classes that exist only in a PLC project's `ExternalTypes.tmc` over into the `.tsproj` type system, with GUID and content unchanged; the entry in `ExternalTypes.tmc` stays as the pin. A `guid` parameter on `twincat_event_class_create` would not do: the XAE's `CreateType` returns without an error for a GUID it already knows and changes nothing (#161).
+
 ## [4.11.2] - 2026-12-21
 
 Fixes #154, #155.
@@ -1286,7 +1295,10 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.11.0...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.12.0...HEAD
+[4.12.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.12.0
+[4.11.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.11.2
+[4.11.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.11.1
 [4.11.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.11.0
 [4.10.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.10.0
 [4.9.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.9.0

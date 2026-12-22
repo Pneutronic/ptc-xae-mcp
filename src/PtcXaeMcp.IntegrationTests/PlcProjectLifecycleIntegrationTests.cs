@@ -110,7 +110,34 @@ public sealed class PlcProjectLifecycleIntegrationTests : IAsyncLifetime
         Assert.Contains("LcImp", text);
         Assert.Equal(PouFiles(Path.Combine(dest, "LcStd")), PouFiles(Path.Combine(dest, "LcImp")));
 
-        // 6. A .tmc whose module name is already a TIPC child is refused before the XAE (live: it would duplicate it).
+        // 6. AMS port: read, set (saved in the .tsproj), refused when another PLC or a task has it (#159).
+        string tsproj = Directory.GetFiles(dest, "*.tsproj", SearchOption.AllDirectories).Single();
+        text = await Call("twincat_plc_ams_port", new() { ["plcProjectName"] = "LcImp", ["amsPort"] = 860 });
+        Assert.Contains("AMS port 860 (was", text);
+        Assert.Contains("read-back: 860; saved", text);
+        Assert.Contains("AmsPort=\"860\"", File.ReadAllText(tsproj));
+        text = await Call("twincat_plc_ams_port", new() { ["plcProjectName"] = "LcStd", ["amsPort"] = 860 }, expectError: true);
+        Assert.Contains("already used by PLC project 'LcImp'", text);
+        text = await Call("twincat_plc_ams_port", new() { ["plcProjectName"] = "LcStd", ["amsPort"] = 350 }, expectError: true);
+        Assert.Contains("already used by task", text);
+
+        // 7. Remove a PLC project: gone from the solution, its files stay; it can be added again in place (#160).
+        string impDir = Path.Combine(dest, "LcImp");
+        string[] pousBefore = PouFiles(impDir);
+        text = await Call("twincat_plc_project_remove", new() { ["plcProjectName"] = "LcImp" });
+        Assert.StartsWith("Removed PLC project 'LcImp'", text);
+        Assert.DoesNotContain("[Warn]", text);
+        Assert.DoesNotContain("LcImp", File.ReadAllText(tsproj));
+        Assert.Equal(pousBefore, PouFiles(impDir));
+        text = await Call("twincat_plc_project_remove", new() { ["plcProjectName"] = "LcImp" }, expectError: true);
+        Assert.Contains("No PLC project 'LcImp'", text);
+        text = await Call("twincat_plc_project_add_existing", new()
+        {
+            ["path"] = Directory.GetFiles(impDir, "*.plcproj").Single(), ["mode"] = "IN_PLACE",
+        });
+        Assert.Contains("assigned by the XAE", text);
+
+        // 8. A .tmc whose module name is already a TIPC child is refused before the XAE (live: it would duplicate it).
         string tmc = Directory.GetFiles(dest, "*.tmc", SearchOption.AllDirectories)
             .First(f => Path.GetFileName(Path.GetDirectoryName(f)!) == FixtureLayout.PlcName);
         text = await Call("twincat_plc_instance_from_tmc", new() { ["tmcPath"] = tmc }, expectError: true);

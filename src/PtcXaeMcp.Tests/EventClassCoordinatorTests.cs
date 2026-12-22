@@ -187,6 +187,104 @@ public sealed class EventClassCoordinatorTests
             .And.NotContain("TcSystemEventClass");
     }
 
+    // ---- take over (#161) -----------------------------------------------------------------------
+
+    private const string TmcGuid = "{E9FD4BA4-0DA2-44D6-B26C-5E46503FE62A}";
+    private const string TmcGuid2 = "{E9FD4BA4-0DA2-44D6-B26C-5E46503FE62B}";
+
+    private static string TmcClass(string name, string guid, string text = "a") =>
+        $"<DataType><Name GUID=\"{guid}\">{name}</Name><DisplayName TxtId=\"\"><![CDATA[x]]></DisplayName>" +
+        $"<EventId><Name Id=\"1\">A</Name><DisplayName TxtId=\"\"><![CDATA[{text}]]></DisplayName><DescriptionText>keep me</DescriptionText><Severity>Info</Severity></EventId></DataType>";
+
+    // Classes that only ExternalTypes.tmc defines: the type system lists them without PersistentType.
+    private static FakeTwinCatSession WithExternalClasses(params (string Name, string Guid)[] classes)
+    {
+        var fake = OpenFake();
+        string? tmc = null;
+        foreach (var (name, guid) in classes)
+        {
+            fake.TypeSystem.Add(TmcClass(name, guid));
+            tmc = EventClassXml.UpsertIntoTmc(tmc, TmcClass(name, guid));
+        }
+        fake.Files[ExternalTypes] = tmc!;
+        fake.Files[Plcproj] = EventClassXml.EnsureExternalTypesItem(PlcprojText);
+        return fake;
+    }
+
+    [Fact]
+    public void TakeOver_All_KeepsGuidAndContent_MakesPersistent_AndPinsAgain()
+    {
+        var fake = WithExternalClasses(("FromTmc", TmcGuid), ("Second", TmcGuid2));
+
+        string result = Coordinator(fake).TakeOver(null);
+
+        result.Should().Contain($"Took event class 'FromTmc' {TmcGuid} (GUID kept)").And.Contain($"Took event class 'Second' {TmcGuid2} (GUID kept)")
+            .And.Contain("Pinned event class 'FromTmc'").And.Contain("Pinned event class 'Second'").And.NotContain("dependency")
+            .And.NotContain("[Error]").And.NotContain("[Warn]");
+        fake.CallLog.Should().ContainInOrder("LogoutPlc()", $"ReplaceTypeSystemType({TmcGuid},FromTmc)", $"ReplaceTypeSystemType({TmcGuid2},Second)",
+            "SaveAll()", "EditFilesWithSolutionClosed(ExternalTypes.tmc,Plc.plcproj)");
+        foreach (string xml in fake.TypeSystem.TakeLast(2))
+        {
+            EventClassXml.Parse(xml)!.Persistent.Should().BeTrue();
+            xml.Should().Contain("keep me");
+        }
+        EventClassXml.EventClassesInTmc(fake.Files[ExternalTypes]).Select(c => c.Guid).Should().BeEquivalentTo(TmcGuid, TmcGuid2);
+    }
+
+    [Fact]
+    public void TakeOver_One_LeavesTheOtherClassAsItWas()
+    {
+        var fake = WithExternalClasses(("FromTmc", TmcGuid), ("Second", TmcGuid2));
+
+        Coordinator(fake).TakeOver(["fromtmc"]).Should().Contain("Took event class 'FromTmc'").And.NotContain("Took event class 'Second'").And.NotContain("[Error]");
+
+        EventClassXml.Parse(fake.TypeSystem.Single(x => x.Contains("Second", StringComparison.Ordinal)))!.Persistent.Should().BeFalse();
+        EventClassXml.EventClassesInTmc(fake.Files[ExternalTypes]).Select(c => c.Name).Should().BeEquivalentTo("FromTmc", "Second");
+    }
+
+    [Fact]
+    public void TakeOver_NothingToDo_ChangesNothing()
+    {
+        var fake = WithClass();
+        Coordinator(fake).TakeOver(null).Should().StartWith("No event class exists only in an ExternalTypes.tmc");
+        Coordinator(fake).TakeOver(["MyEvents"]).Should().Contain("is already persistent").And.Contain("Nothing was changed.");
+        Changed(fake).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("Nope", "[Error] No event class 'Nope'")]
+    [InlineData("TcSystemEventClass", "[Error] 'TcSystemEventClass' is a built-in")]
+    [InlineData("OtherTmc", "[Error] 'OtherTmc'")]
+    [InlineData("a b", "[Error]")]
+    public void TakeOver_UnknownBuiltInOrFromAnotherTmc_IsRefused(string name, string expected)
+    {
+        var fake = WithExternalClasses(("FromTmc", TmcGuid));
+        fake.TypeSystem.Add(TmcClass("OtherTmc", TmcGuid2));
+
+        Coordinator(fake).TakeOver(["FromTmc", name]).Should().StartWith(expected).And.Contain("Nothing was changed.");
+        Changed(fake).Should().BeFalse();
+    }
+
+    [Fact]
+    public void TakeOver_DifferentDefinitionInExternalTypes_IsRefused()
+    {
+        var fake = WithExternalClasses(("FromTmc", TmcGuid));
+        fake.Files[ExternalTypes] = EventClassXml.UpsertIntoTmc(null, TmcClass("FromTmc", TmcGuid, "other text"));
+
+        Coordinator(fake).TakeOver(null).Should().StartWith("[Error] 'FromTmc'").And.Contain("reads differently").And.Contain(ExternalTypes);
+        Changed(fake).Should().BeFalse();
+    }
+
+    [Fact]
+    public void TakeOver_ReplaceFails_SavesNothing()
+    {
+        var fake = WithExternalClasses(("FromTmc", TmcGuid));
+        fake.ReplaceTypeSystemTypeThrows = new InvalidOperationException("refused");
+
+        Coordinator(fake).TakeOver(null).Should().StartWith("[Error]").And.Contain("Nothing was saved");
+        fake.CallLog.Should().NotContain("SaveAll()").And.NotContain(c => c.StartsWith("EditFiles", StringComparison.Ordinal));
+    }
+
     // ---- update -------------------------------------------------------------------------------
 
     [Fact]

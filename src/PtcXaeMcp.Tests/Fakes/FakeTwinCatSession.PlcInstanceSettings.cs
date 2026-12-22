@@ -66,6 +66,8 @@ internal sealed partial class FakeTwinCatSession
         foreach (var flag in input.Descendants("PlcProjectDef").Elements())
         {
             if (def is null) break;
+            // The XAE keeps the low 16 bits of any number (live 2026-12-22: 70000 -> 4464).
+            if (flag.Name == "AdsPort") { def.SetElementValue("AdsPort", int.Parse(flag.Value, System.Globalization.CultureInfo.InvariantCulture) & 0xFFFF); continue; }
             bool on = string.Equals(flag.Value, "true", StringComparison.OrdinalIgnoreCase);
             if (flag.Name == "TmcFileCopy")
             {

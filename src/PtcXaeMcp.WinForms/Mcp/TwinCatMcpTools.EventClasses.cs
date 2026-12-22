@@ -43,7 +43,7 @@ internal sealed partial class TwinCatMcpTools
                  "with a kept id; ids missing from the new list are removed. Pins in PLC projects (ExternalTypes.tmc) are " +
                  "rewritten with the new content while the solution is saved, closed and reopened. Refused with [Error] before " +
                  "anything changes: invalid arguments as in twincat_event_class_create, an unknown or built-in class, a class " +
-                 "from a TMC file (change it in that file).")]
+                 "from a TMC file (one from ExternalTypes.tmc: twincat_event_class_take_over first).")]
     public string EventClassUpdate(
         [Description("Name of the event class to change.")] string name,
         [Description("The complete new event list [{id, name, severity, text}], replacing the old one. Omit to keep the events.")] EventClassEventInput[]? events = null,
@@ -52,6 +52,19 @@ internal sealed partial class TwinCatMcpTools
         => bridge.Activity.Trace("twincat_event_class_update", new { name, events = events?.Length, displayText }, () =>
             bridge.Dispatcher.Run(() =>
                 new EventClassCoordinator(bridge.Dispatcher.Session).Update(name, displayText, events)), cancellationToken);
+
+    [McpServerTool(Name = "twincat_event_class_take_over", ReadOnly = false, Destructive = false)]
+    [Description("Take event classes from ExternalTypes.tmc over into the .tsproj, GUID kept. " +
+                 "For classes that only a PLC project's ExternalTypes.tmc defines; their content stays unchanged. Afterwards twincat_event_class_update can change them. The entry in " +
+                 "ExternalTypes.tmc stays as the pin of the class. Logs out of the PLC first; the solution is saved, closed and " +
+                 "reopened. Refused with [Error] before anything changes: an unknown or built-in class, a class from another TMC " +
+                 "file, a class whose ExternalTypes.tmc copies differ.")]
+    public string EventClassTakeOver(
+        [Description("Names of the event classes. Omit for all that exist only in an ExternalTypes.tmc.")] string[]? names = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_event_class_take_over", new { names }, () =>
+            bridge.Dispatcher.Run(() =>
+                new EventClassCoordinator(bridge.Dispatcher.Session).TakeOver(names)), cancellationToken);
 
     [McpServerTool(Name = "twincat_plc_add_global_data_type", ReadOnly = false, Destructive = false)]
     [Description("Pin a project data type or event class into a PLC project. " +

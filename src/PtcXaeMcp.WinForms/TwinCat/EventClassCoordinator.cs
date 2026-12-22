@@ -172,7 +172,8 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
         if (!old.Persistent)
             return $"[Error] '{old.Name}' {old.Guid} is not kept in the .tsproj: it comes from a TMC file (an AdditionalTmcFile of the " +
                    "type system, a C++ module or a library). Change it there — replacing it here would leave two definitions with " +
-                   "the same GUID (\"A different data type … with same GUID exists already\"). Nothing was changed.";
+                   "the same GUID (\"A different data type … with same GUID exists already\"). A class from a PLC project's " +
+                   "ExternalTypes.tmc can be taken into the .tsproj first: twincat_event_class_take_over. Nothing was changed.";
         if (old.Guid.Length == 0 || !Guid.TryParse(old.Guid, out _))
             return $"[Error] The GUID of '{old.Name}' is not readable ('{old.Guid}'). Nothing was changed.";
 
@@ -212,8 +213,118 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
                 GlobalDataTypeXml.DataTypesInTmc(p.Info.ExternalTypesXml)
                     .Where(k => !GlobalDataTypeXml.SameType(k, type) && !string.Equals(k.Name, type.Name, StringComparison.OrdinalIgnoreCase))
                     .ToList())).ToList();
-            lines.AddRange(Repin(plans, type, "the update dropped the pin"));
+            lines.AddRange(Repin(plans, [type], "the update dropped the pin"));
         }
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    // ---- take over from ExternalTypes.tmc ------------------------------------------------------
+
+    /// <summary>
+    /// Brings event classes that only a PLC project's ExternalTypes.tmc defines into the .tsproj, GUID and content kept
+    /// (issue #161). CreateType with a GUID the type system already has returns without an error and changes nothing (live
+    /// 2026-12-22, 4026.22), so the type is deleted and created again as persistent, like an update. The XAE then drops the
+    /// class from ExternalTypes.tmc on save; it is written back with the same content, which is an ordinary pin.
+    /// </summary>
+    public string TakeOver(IReadOnlyList<string>? names)
+    {
+        var wanted = new List<string>();
+        foreach (string? n in names ?? [])
+        {
+            var nameError = IecIdentifier.Validate(n, "Event class name");
+            if (nameError is not null) return nameError + " Nothing was changed.";
+            if (!wanted.Contains(n!.Trim(), StringComparer.OrdinalIgnoreCase)) wanted.Add(n.Trim());
+        }
+
+        var error = SessionGuards.RequireOpenSolution(session);
+        if (error is not null) return error;
+
+        List<Known> classes;
+        IReadOnlyList<PlcExternalTypesInfo> plcs;
+        try
+        {
+            classes = ReadClasses();
+            plcs = session.ReadPlcExternalTypes();
+        }
+        catch (Exception ex) { return McpErrors.EnsureError(ComCall.Describe(ex)); }
+
+        bool InExternalTypes(EventClassInfo c) => c.Guid.Length > 0 && plcs.Any(p => EventClassXml.EventClassesInTmc(p.ExternalTypesXml)
+            .Any(x => string.Equals(x.Guid, c.Guid, StringComparison.OrdinalIgnoreCase)));
+
+        var lines = new List<string>();
+        var take = new List<Known>();
+        if (wanted.Count == 0)
+        {
+            take.AddRange(classes.Where(c => !c.Info.BuiltIn && !c.Info.Persistent && InExternalTypes(c.Info)));
+            if (take.Count == 0)
+                return "No event class exists only in an ExternalTypes.tmc of the PLC projects. Nothing was changed.";
+        }
+        foreach (string name in wanted)
+        {
+            var found = classes.FirstOrDefault(c => string.Equals(c.Info.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (found is null)
+                return $"[Error] No event class '{name}' in the type system (event classes of the project: " +
+                       $"{Join(classes.Where(c => !c.Info.BuiltIn).Select(c => c.Info.Name))}). Nothing was changed.";
+            if (found.Info.BuiltIn)
+                return $"[Error] '{found.Info.Name}' is a built-in TwinCAT event class; there is nothing to take over. Nothing was changed.";
+            if (found.Info.Persistent)
+            {
+                lines.Add($"Event class '{found.Info.Name}' {found.Info.Guid} is already persistent: the .tsproj keeps it with the next save.");
+                continue;
+            }
+            if (!InExternalTypes(found.Info))
+                return $"[Error] '{found.Info.Name}' {found.Info.Guid} is not in the ExternalTypes.tmc of a PLC project; it comes from another " +
+                       "TMC file (AdditionalTmcFile, C++ module or library), which keeps defining it. Nothing was changed.";
+            take.Add(found);
+        }
+        if (take.Count == 0) return string.Join(Environment.NewLine, lines) + " Nothing was changed.";
+
+        foreach (var c in take)
+        {
+            if (!Guid.TryParse(c.Info.Guid, out _))
+                return $"[Error] The GUID of '{c.Info.Name}' is not readable ('{c.Info.Guid}'). Nothing was changed.";
+            var differing = PinStates(c.Info, plcs).Where(p => !p.UpToDate).Select(p => p.Path).ToList();
+            if (differing.Count > 0)
+                return $"[Error] '{c.Info.Name}' {c.Info.Guid} reads differently in the type system and in {Join(differing)}. " +
+                       "Which definition counts cannot be told; make them equal first. Nothing was changed.";
+        }
+
+        error = SessionGuards.EnsureOfflineForWrite(session);
+        if (error is not null) return error;
+
+        var taken = new List<TypeSystemType>();
+        foreach (var c in take)
+        {
+            string readBack;
+            try
+            {
+                readBack = session.ReplaceTypeSystemType(c.Info.Guid, c.Info.Name, EventClassXml.ApplyUpdate(c.Xml, null, null),
+                    EventClassXml.DataTypeElement(c.Xml) ?? c.Xml);
+            }
+            catch (Exception ex)
+            {
+                return McpErrors.EnsureError(ComCall.Describe(ex)) + $" Taking over '{c.Info.Name}' failed. Nothing was saved; " +
+                       "close the solution without saving to return to the saved state.";
+            }
+            var now = EventClassXml.Parse(readBack);
+            if (now is null || !now.Persistent || !SameContent(c.Info, now)
+                || !string.Equals(now.Guid, c.Info.Guid, StringComparison.OrdinalIgnoreCase))
+                return $"[Error] '{c.Info.Name}' {c.Info.Guid} does not read back as the same persistent class: {Shorten(readBack)}. " +
+                       "Nothing was saved; close the solution without saving to return to the saved state.";
+            taken.Add(GlobalDataTypeXml.Parse(readBack, now.Name)!);
+            lines.Add($"Took event class '{now.Name}' {now.Guid} (GUID kept) into the type system of the project: {Describe(now)}.");
+        }
+        lines.Add(Save("The .tsproj keeps them (PersistentType)"));
+
+        var plans = new List<PinPlan>();
+        foreach (var plc in plcs)
+        {
+            var inFile = GlobalDataTypeXml.DataTypesInTmc(plc.ExternalTypesXml);
+            var pinned = taken.Where(t => inFile.Any(p => GlobalDataTypeXml.SameType(p, t))).ToList();
+            if (pinned.Count == 0) continue;
+            plans.Add(new PinPlan(plc, pinned, inFile.Where(p => !pinned.Any(t => GlobalDataTypeXml.SameType(p, t))).ToList()));
+        }
+        lines.AddRange(Repin(plans, taken, "the takeover dropped the pin"));
         return string.Join(Environment.NewLine, lines);
     }
 
@@ -288,7 +399,7 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
         if (error is not null) return error;
 
         var lines = new List<string>();
-        lines.AddRange(Repin([new PinPlan(plc, closure.Types, [])], found, null));
+        lines.AddRange(Repin([new PinPlan(plc, closure.Types, [])], [found], null));
         if (closure.Types.Count > 1)
             lines.Add($"Dependencies taken along: {Join(closure.Dependencies.Select(d => d.Label))}.");
         foreach (var s in closure.Skipped)
@@ -377,8 +488,9 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
 
     // Writes the types into ExternalTypes.tmc (+ the .plcproj item) of each PLC while the solution is closed, then reads
     // every pinned type back: its node under ExternalTypes.tmc in the tree and its DataType in the file.
-    private List<string> Repin(IReadOnlyList<PinPlan> plans, TypeSystemType target, string? why)
+    private List<string> Repin(IReadOnlyList<PinPlan> plans, IReadOnlyList<TypeSystemType> targets, string? why)
     {
+        string targetNames = Join(targets.Select(t => $"'{t.Name}'"));
         var lines = new List<string>();
         var edits = new List<SolutionFileEdit>();
         foreach (var plan in plans)
@@ -397,7 +509,7 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
         catch (Exception ex)
         {
             lines.Add(McpErrors.EnsureError(ComCall.Describe(ex)) +
-                      $" Pinning '{target.Name}' into PLC {names} did not complete{because}: check ExternalTypes.tmc " +
+                      $" Pinning {targetNames} into PLC {names} did not complete{because}: check ExternalTypes.tmc " +
                       "next to the .plcproj and the solution state (twincat_get_active_project), or pin it again with twincat_plc_add_global_data_type.");
             return lines;
         }
@@ -431,7 +543,7 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
                 }
                 if (kept) continue;
                 string content = SameDefinition(type, inFile) ? "." : " — [Warn] but its content differs from the type system.";
-                lines.Add(ReferenceEquals(type, target) || type.Name == target.Name
+                lines.Add(targets.Any(t => t.Name == type.Name)
                     ? $"Pinned {type.Kind} '{type.Name}' {type.Guid} into PLC '{plc.PlcName}' (\"Add Global Data Type\"): " +
                       $"{plc.ExternalTypesPath} and its .plcproj entry; the tree shows ExternalTypes.tmc^{node}{content}"
                     : $"Pinned its dependency {type.Label} into PLC '{plc.PlcName}' too; the tree shows ExternalTypes.tmc^{node}{content}");
@@ -441,8 +553,8 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
                           "the tree or the file does not show them. Pin them again with twincat_plc_add_global_data_type.");
         }
         lines.Add($"The solution was saved, closed and reopened for this{because}. " +
-                  (target.IsEventClass
-                      ? $"A library saved from that PLC project carries the class (externaltypes.auxiliary), so projects using the library get TC_EVENTS.{target.Name}."
+                  (targets.All(t => t.IsEventClass)
+                      ? $"A library saved from that PLC project carries the class (externaltypes.auxiliary), so projects using the library get {string.Join(", ", targets.Select(t => $"TC_EVENTS.{t.Name}"))}."
                       : "A library saved from that PLC project carries the pinned types (externaltypes.auxiliary)."));
         return lines;
     }

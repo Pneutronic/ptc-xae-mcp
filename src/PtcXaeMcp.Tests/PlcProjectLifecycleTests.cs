@@ -124,6 +124,95 @@ public sealed class PlcProjectLifecycleTests : IDisposable
         PlcProjectLifecycleArgs.TmcModuleName(tmc).Should().BeNull();
     }
 
+    // ---- remove (#160) ---------------------------------------------------------------------
+
+    private string WithPlcOnDisk(FakeTwinCatSession fake)
+    {
+        string plcproj = Path.Combine(_dir, "Sln", "FakePlc", "FakePlc.plcproj");
+        Directory.CreateDirectory(Path.GetDirectoryName(plcproj)!);
+        File.WriteAllText(plcproj, "<Project/>");
+        fake.ActiveSlnPath = Path.Combine(_dir, "Sln", "S.sln");
+        File.WriteAllText(fake.ActiveSlnPath, "sln");
+        fake.TreeItemXml["TIPC^FakePlc"] = $"<TreeItem><PlcProjectDef><ProjectPath>{plcproj}</ProjectPath><AdsPort>852</AdsPort></PlcProjectDef></TreeItem>";
+        return plcproj;
+    }
+
+    [Fact]
+    public void Remove_DeletesTheTipcChild_KeepsTheFiles_AndSaves()
+    {
+        var fake = OpenFake();
+        fake.PlcProjects.Add("Other");
+        string plcproj = WithPlcOnDisk(fake);
+
+        string result = Coordinator(fake).Remove("fakeplc");
+
+        result.Should().StartWith("Removed PLC project 'FakePlc' from the solution. read-back: TIPC lists Other; saved.")
+            .And.Contain($"Its files stay on disk: {plcproj}").And.NotContain("[Warn]");
+        fake.CallLog.Should().ContainInOrder("LogoutPlc()", "SaveAll()", "DeleteTreeChild(TIPC,FakePlc)", "ListPlcProjectNames()", "SaveAll()");
+        File.Exists(plcproj).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Remove_ReportsTheInstanceFileTheXaeDeleted()
+    {
+        var fake = OpenFake();
+        WithPlcOnDisk(fake);
+        string xti = Path.Combine(_dir, "Sln", "_Config", "PLC", "FakePlc.xti");
+        Directory.CreateDirectory(Path.GetDirectoryName(xti)!);
+        File.WriteAllText(xti, "<x/>");
+        fake.OnDeleteTreeChild = () => File.Delete(xti);
+
+        Coordinator(fake).Remove("FakePlc").Should().Contain($"The XAE deleted its instance file: {xti}.");
+    }
+
+    [Fact]
+    public void Remove_WarnsWhenTheProjectFileIsGone()
+    {
+        var fake = OpenFake();
+        string plcproj = WithPlcOnDisk(fake);
+        fake.OnDeleteTreeChild = () => File.Delete(plcproj);
+
+        Coordinator(fake).Remove("FakePlc").Should().Contain($"[Warn] {plcproj} is no longer on disk");
+    }
+
+    [Theory]
+    [InlineData("Nope", "[Error] No PLC project 'Nope' under TIPC. Present: FakePlc.")]
+    [InlineData(" ", "[Error] plcProjectName is required.")]
+    public void Remove_UnknownName_ChangesNothing(string name, string expected)
+    {
+        var fake = OpenFake();
+
+        Coordinator(fake).Remove(name).Should().StartWith(expected);
+        fake.CallLog.Should().NotContain(c => c.StartsWith("DeleteTreeChild", StringComparison.Ordinal) || c == "LogoutPlc()" || c == "SaveAll()");
+    }
+
+    [Fact]
+    public void Remove_WithoutEffect_IsAnError()
+    {
+        var fake = OpenFake();
+        fake.NoOpMutations.Add(nameof(FakeTwinCatSession.DeleteTreeChild));
+
+        Coordinator(fake).Remove("FakePlc").Should().StartWith("[Error] DeleteChild returned, but TIPC still lists 'FakePlc'");
+    }
+
+    [Fact]
+    public void Remove_ThrowsAfterItRemovedTheProject_IsASuccess()
+    {
+        var fake = OpenFake();
+        fake.OnDeleteTreeChild = () => throw new InvalidOperationException("late");
+
+        Coordinator(fake).Remove("FakePlc").Should().StartWith("Removed PLC project 'FakePlc'").And.Contain("TIPC lists <none>");
+    }
+
+    [Fact]
+    public void Create_NamesTheAmsPortTheXaeAssigned()
+    {
+        var fake = OpenFake();
+        fake.TreeItemXml["TIPC^Plc2"] = "<TreeItem><PlcProjectDef><AdsPort>852</AdsPort></PlcProjectDef></TreeItem>";
+
+        Coordinator(fake).CreateProject("Plc2", null).Should().Contain("AMS port 852, assigned by the XAE").And.Contain("twincat_plc_ams_port");
+    }
+
     // ---- create ----------------------------------------------------------------------------
 
     [Fact]

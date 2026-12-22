@@ -246,7 +246,96 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
             next: "link its I/O and activate the configuration (an instance from a .tmc has no PLC source to build)");
     }
 
+    // ---- twincat_plc_project_remove ------------------------------------------------
+
+    /// <summary>
+    /// The XAE's "Remove" on a PLC project (issue #160): <c>TIPC.DeleteChild</c>. Live (2026-12-22, 4026.22) it shows no
+    /// dialog and leaves the project folder on disk; the project's own instance file (_Config\PLC\&lt;name&gt;.xti,
+    /// "Save in own file") is deleted by the XAE itself.
+    /// </summary>
+    public string Remove(string plcProjectName)
+    {
+        var error = SessionGuards.RequireOpenSolution(session);
+        if (error is not null) return error;
+        if (string.IsNullOrWhiteSpace(plcProjectName)) return "[Error] plcProjectName is required.";
+
+        if (!TryListNames(out var before, out error)) return error!;
+        var matches = before.Where(n => string.Equals(n, plcProjectName.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count == 0)
+            return $"[Error] No PLC project '{plcProjectName}' under TIPC. Present: {Join(before)}. Nothing was changed.";
+        if (matches.Count > 1)
+            return $"[Error] TIPC lists '{matches[0]}' {matches.Count} times — which one is meant cannot be told apart. Remove it by hand in the XAE. Nothing was changed.";
+        string name = matches[0];
+
+        error = SessionGuards.EnsureOfflineForWrite(session);
+        if (error is not null) return error;
+
+        string? plcproj = ReadProjectXml(name) is { } xml ? PlcInstanceSettingsXml.ParseProjectPath(xml) : null;
+        bool existed = plcproj is not null && File.Exists(plcproj);
+        // The files stay, so they must hold what the editors hold.
+        try { session.SaveAll(); }
+        catch (Exception ex) { return McpErrors.EnsureError(ComCall.Describe(ex)) + $" '{name}' was not removed."; }
+        var ownFiles = OwnInstanceFiles(name);
+
+        string? deleteError = null;
+        try { session.DeleteTreeChild("TIPC", name); }
+        catch (Exception ex) { deleteError = ComCall.Describe(ex); }
+
+        if (!TryListNames(out var after, out error))
+            return $"{error} (after removing '{name}'; check the PLC node in the XAE, the solution was not saved)";
+        if (after.Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
+            return deleteError is not null
+                ? McpErrors.EnsureError(deleteError) + $" TIPC still lists '{name}'."
+                : $"[Error] DeleteChild returned, but TIPC still lists '{name}'. TIPC: {Join(after)}.";
+
+        string save;
+        try { session.SaveAll(); save = "saved"; }
+        catch (Exception ex) { save = $"[Warn] save failed: {ComCall.Describe(ex)} — call twincat_save_project"; }
+
+        var lines = new List<string>
+        {
+            $"Removed PLC project '{name}' from the solution. read-back: TIPC lists {Join(after)}; {save}.",
+        };
+        if (plcproj is null)
+            lines.Add("The tree named no .plcproj for it (e.g. an instance created from a .tmc).");
+        else if (File.Exists(plcproj))
+            lines.Add($"Its files stay on disk: {plcproj}. Add it again with twincat_plc_project_add_existing mode=IN_PLACE.");
+        else
+            lines.Add(existed
+                ? $"[Warn] {plcproj} is no longer on disk after the removal."
+                : $"[Warn] {plcproj} was not on disk before the removal either.");
+        var deleted = ownFiles.Where(f => !File.Exists(f)).ToList();
+        var left = ownFiles.Where(File.Exists).ToList();
+        if (deleted.Count > 0) lines.Add($"The XAE deleted its instance file: {string.Join(", ", deleted)}.");
+        if (left.Count > 0) lines.Add($"Its instance file is still there: {string.Join(", ", left)}.");
+        lines.Add("Its instance settings in the solution (AMS port, variable links, task assignment, init values) are gone with it; adding the project again does not bring them back.");
+        return string.Join(Environment.NewLine, lines);
+    }
+
     // ---- helpers ---------------------------------------------------------------------
+
+    private string? ReadProjectXml(string name)
+    {
+        try { return session.ProduceTreeItemXml($"TIPC^{name}"); }
+        catch (Exception) { return null; } // only feeds the result text
+    }
+
+    /// <summary>" AMS port 851 …" of a project that was just added, empty when it cannot be read.</summary>
+    private string DescribePort(string name)
+    {
+        try
+        {
+            return ReadProjectXml(name) is { } xml && PlcInstanceSettingsXml.ParseAdsPort(xml) is int port
+                ? $" AMS port {port}, assigned by the XAE (a port from another solution is not taken over; change it with twincat_plc_ams_port)."
+                : string.Empty;
+        }
+        catch (InvalidOperationException) { return string.Empty; }
+    }
+
+    /// <summary>The project's independent file (_Config\PLC\&lt;name&gt;.xti) in the solution's directories and their direct subfolders.</summary>
+    private IReadOnlyList<string> OwnInstanceFiles(string name) =>
+        ProjectFolderCandidates(name).Select(d => Path.Combine(Path.GetDirectoryName(d)!, "_Config", "PLC", name + ".xti"))
+            .Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     private static string? Err(string? reason) => reason is null ? null : $"[Error] {reason}";
 
@@ -277,7 +366,7 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
         try { session.SaveAll(); save = "saved"; }
         catch (Exception ex) { save = $"save failed: {ComCall.Describe(ex)} — call twincat_save_project"; }
 
-        return $"{message} read-back: TIPC lists {Join(after)}; {save}. Next: {next}.";
+        return $"{message} read-back: TIPC lists {Join(after)}; {save}.{DescribePort(expected)} Next: {next}.";
     }
 
     private static string? FileWrittenSince(string path, DateTime startedUtc, string operation)

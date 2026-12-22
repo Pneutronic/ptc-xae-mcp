@@ -151,6 +151,28 @@ internal static class PlcInstanceSettingsXml
         return new XElement("TreeItem", def).ToString(SaveOptions.DisableFormatting);
     }
 
+    // ---- AMS port ------------------------------------------------------------------------
+
+    /// <summary><c>PlcProjectDef/AdsPort</c>, the AMS port of the PLC instance; null when the node has none.</summary>
+    public static int? ParseAdsPort(string projectXml) =>
+        Int(Parse(projectXml).Descendants("PlcProjectDef").FirstOrDefault()?.Element("AdsPort"));
+
+    /// <summary>The .plcproj the project node names (<c>PlcProjectDef/ProjectPath</c>); null when it names none or the XML is not readable.</summary>
+    public static string? ParseProjectPath(string projectXml)
+    {
+        try
+        {
+            string? path = Parse(projectXml).Descendants("PlcProjectDef").FirstOrDefault()?.Element("ProjectPath")?.Value.Trim();
+            return string.IsNullOrEmpty(path) ? null : path;
+        }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    /// <summary>ConsumeXml payload that sets the AMS port.</summary>
+    public static string BuildAdsPortXml(int port) =>
+        new XElement("TreeItem", new XElement("PlcProjectDef",
+            new XElement("AdsPort", port.ToString(CultureInfo.InvariantCulture)))).ToString(SaveOptions.DisableFormatting);
+
     // ---- helpers -----------------------------------------------------------------------
 
     private static XElement Parse(string xml)

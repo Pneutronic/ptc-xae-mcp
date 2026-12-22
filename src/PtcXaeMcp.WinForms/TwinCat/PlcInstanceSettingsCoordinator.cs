@@ -154,6 +154,78 @@ internal sealed class PlcInstanceSettingsCoordinator(ITwinCatSession session)
                "Takes effect at the next build (twincat_build_plc).";
     }
 
+    // ---- twincat_plc_ams_port ------------------------------------------------------------
+
+    /// <summary>
+    /// Reads or sets the AMS port of the PLC instance (issue #159). Live (2026-12-22, 4026.22) the XAE takes any value without
+    /// an error: 70000 is stored as 4464, 0 as 851, and a port another PLC or a task already has is accepted — so range
+    /// and collisions are checked here, before the write.
+    /// </summary>
+    public string AmsPort(string? plcProjectName, int? amsPort)
+    {
+        if (amsPort is int wanted && wanted is < TaskCoordinator.MinAmsPort or > TaskCoordinator.MaxAmsPort)
+            return $"[Error] amsPort {amsPort} is outside {TaskCoordinator.MinAmsPort}..{TaskCoordinator.MaxAmsPort}. Nothing was changed.";
+        var error = SessionGuards.RequireOpenSolution(session);
+        if (error is not null) return error;
+        if (!TryResolveProject(plcProjectName, out var target, out error)) return error!;
+        if (!TryReadPort(target.ProjectPath, out int before, out error)) return error!;
+        if (amsPort is not int port)
+            return $"PLC project '{target.ProjectPath}': AMS port {before}.";
+        if (port == before)
+            return $"PLC project '{target.ProjectPath}' already has AMS port {port}. Nothing was changed.";
+
+        if (!TryPortUsers(target, port, out var users, out error)) return error!;
+        if (users.Count > 0)
+            return $"[Error] AMS port {port} is already used by {Join(users)}. Nothing was changed.";
+
+        error = SessionGuards.EnsureOfflineForWrite(session);
+        if (error is not null) return error;
+        if (!TryConsume(target.ProjectPath, PlcInstanceSettingsXml.BuildAdsPortXml(port), out error)) return error!;
+        if (!TryReadPort(target.ProjectPath, out int after, out error)) return $"{error} (after the write; the project was not saved)";
+        if (after != port)
+            return $"[Error] The XAE did not take AMS port {port}: read-back is {after} (before: {before}). The project was not saved.";
+
+        string save = Save();
+        return $"PLC project '{target.ProjectPath}': AMS port {after} (was {before}). read-back: {after}; {save}. " +
+               "Takes effect with the next Activate Configuration (twincat_activate_config); this tool does not activate. " +
+               $"ADS clients that address port {before} (HMI, Scope, other controllers) must be changed too.";
+    }
+
+    private bool TryReadPort(string projectPath, out int port, out string? error)
+    {
+        port = 0;
+        if (!TryProduce(projectPath, out string xml, out error)) return false;
+        int? parsed;
+        try { parsed = PlcInstanceSettingsXml.ParseAdsPort(xml); }
+        catch (InvalidOperationException ex) { error = McpErrors.EnsureError(ex.Message); return false; }
+        if (parsed is null) { error = $"[Error] '{projectPath}' names no AMS port (PlcProjectDef/AdsPort)."; return false; }
+        port = parsed.Value;
+        return true;
+    }
+
+    // The other PLC projects and the tasks that have the port. Something unreadable refuses the write: the XAE would not.
+    private bool TryPortUsers(PlcTarget target, int port, out List<string> users, out string? error)
+    {
+        users = [];
+        try
+        {
+            foreach (var plc in session.ListTreeChildren("TIPC").Where(c => c.ItemType == PlcInstanceSettingsXml.PlcProjectItemType))
+            {
+                string path = $"TIPC^{plc.Name}";
+                if (string.Equals(path, target.ProjectPath, StringComparison.OrdinalIgnoreCase)) continue;
+                if (PlcInstanceSettingsXml.ParseAdsPort(session.ProduceTreeItemXml(path)) == port) users.Add($"PLC project '{plc.Name}'");
+            }
+            users.AddRange(new TaskCoordinator(session).ReadAll([]).Where(t => t.Settings.AmsPort == port).Select(t => $"task '{t.Settings.Name}'"));
+        }
+        catch (Exception ex)
+        {
+            error = McpErrors.EnsureError(ComCall.Describe(ex)) + $" Whether port {port} is free could not be checked. Nothing was changed.";
+            return false;
+        }
+        error = null;
+        return true;
+    }
+
     private bool TryResolveProject(string? plcProjectName, out PlcTarget target, out string? error) =>
         TryResolve(plcProjectName, out target, out error, requireInstance: false);
 

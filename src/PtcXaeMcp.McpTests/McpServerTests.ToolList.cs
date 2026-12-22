@@ -77,10 +77,13 @@ public partial class McpServerTests
         Assert.Contains("twincat_plc_project_import", names);
         Assert.Contains("twincat_plc_project_export", names);
         Assert.Contains("twincat_plc_project_add_existing", names);
+        Assert.Contains("twincat_plc_project_remove", names);
+        Assert.Contains("twincat_plc_ams_port", names);
         Assert.Contains("twincat_plc_task_create", names);
         Assert.Contains("twincat_event_class_create", names);
         Assert.Contains("twincat_event_class_read", names);
         Assert.Contains("twincat_event_class_update", names);
+        Assert.Contains("twincat_event_class_take_over", names);
         Assert.Contains("twincat_plc_add_global_data_type", names);
         Assert.Contains("twincat_task_list", names);
         Assert.Contains("twincat_task_configure", names);

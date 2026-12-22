@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-260 tools, generated from the source attributes — one section per
+263 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -20,7 +20,7 @@
 - [Doctor](#doctor) (1)
 - [EditorNavigation](#editornavigation) (2)
 - [EtherCat](#ethercat) (8)
-- [EventClasses](#eventclasses) (4)
+- [EventClasses](#eventclasses) (5)
 - [EventLogger](#eventlogger) (2)
 - [Fieldbus](#fieldbus) (3)
 - [Hmi](#hmi) (8)
@@ -40,11 +40,11 @@
 - [PersistentSnapshot](#persistentsnapshot) (5)
 - [PlcControl](#plccontrol) (4)
 - [PlcEntries](#plcentries) (2)
-- [PlcInstanceSettings](#plcinstancesettings) (5)
+- [PlcInstanceSettings](#plcinstancesettings) (6)
 - [PlcObjects](#plcobjects) (7)
 - [PlcOnlineStatus](#plconlinestatus) (1)
 - [PlcProjectInfo](#plcprojectinfo) (1)
-- [PlcProjectLifecycle](#plcprojectlifecycle) (7)
+- [PlcProjectLifecycle](#plcprojectlifecycle) (8)
 - [PlcSearch](#plcsearch) (2)
 - [PlcTasks](#plctasks) (1)
 - [PouMembers](#poumembers) (2)
@@ -552,13 +552,21 @@ Read the EventLogger event classes of the type system as JSON. Without name: eve
 
 ### `twincat_event_class_update`
 
-Change an event class of the project: display text and/or event list. Only classes kept in the .tsproj. Logs out of the PLC first. The GUID stays, the PLC's TC_EVENTS follows at once and the project is saved. Events are matched by id: unmanaged details (cause/remedy, description) stay with a kept id; ids missing from the new list are removed. Pins in PLC projects (ExternalTypes.tmc) are rewritten with the new content while the solution is saved, closed and reopened. Refused with [Error] before anything changes: invalid arguments as in twincat_event_class_create, an unknown or built-in class, a class from a TMC file (change it in that file).
+Change an event class of the project: display text and/or event list. Only classes kept in the .tsproj. Logs out of the PLC first. The GUID stays, the PLC's TC_EVENTS follows at once and the project is saved. Events are matched by id: unmanaged details (cause/remedy, description) stay with a kept id; ids missing from the new list are removed. Pins in PLC projects (ExternalTypes.tmc) are rewritten with the new content while the solution is saved, closed and reopened. Refused with [Error] before anything changes: invalid arguments as in twincat_event_class_create, an unknown or built-in class, a class from a TMC file (one from ExternalTypes.tmc: twincat_event_class_take_over first).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `name` | `string` |  | Name of the event class to change. |
 | `events` | `EventClassEventInput[]?` | `null` | The complete new event list [{id, name, severity, text}], replacing the old one. Omit to keep the events. |
 | `displayText` | `string?` | `null` | New display text of the class. Omit to keep it. |
+
+### `twincat_event_class_take_over`
+
+Take event classes from ExternalTypes.tmc over into the .tsproj, GUID kept. For classes that only a PLC project's ExternalTypes.tmc defines; their content stays unchanged. Afterwards twincat_event_class_update can change them. The entry in ExternalTypes.tmc stays as the pin of the class. Logs out of the PLC first; the solution is saved, closed and reopened. Refused with [Error] before anything changes: an unknown or built-in class, a class from another TMC file, a class whose ExternalTypes.tmc copies differ.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `names` | `string[]?` | `null` | Names of the event classes. Omit for all that exist only in an ExternalTypes.tmc. |
 
 ### `twincat_plc_add_global_data_type`
 
@@ -1229,7 +1237,7 @@ Export all variable mappings (links) as VarLinks XML to a file. Overwrites an ex
 
 ### `twincat_set_device_disabled`
 
-Enable or disable a TwinCAT I/O device by its tree path and save the project. Needs an open solution.
+Enable or disable a TwinCAT I/O device by its tree path and save the project. Needs an open solution. The XAE's Simulation Mode of the device is a separate switch this tool does not change; when the saved project has it on, enabling answers [Warn].
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1720,6 +1728,15 @@ Read the retain configuration (RetainSrc data areas) of the PLC instance. Lists 
 |---|---|---|---|
 | `plcProjectName` | `string?` | `null` | PLC project under TIPC; optional when there is exactly one. |
 
+### `twincat_plc_ams_port`
+
+Read or set the AMS (ADS) port of a PLC project's instance, e.g. 851. Without amsPort it only reads. Setting refuses a port another PLC project or a task has, logs the XAE out, reads the port back and saves. Effective with the next twincat_activate_config. For a task's port use twincat_task_configure.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `plcProjectName` | `string?` | `null` | PLC project under TIPC; optional when there is exactly one. |
+| `amsPort` | `int?` | `null` | New port, 1..65535; omit to read. |
+
 ### `twincat_get_type_file_generation`
 
 Read whether the PLC project generates its .tmc and .tpy type files at build.
@@ -1870,6 +1887,14 @@ Add an existing PLC project (.plcproj or .tpzip) to the open solution. A .plcpro
 | `path` | `string` |  | Absolute path of the .plcproj or .tpzip. |
 | `mode` | `string` |  | COPY (copy the project folder next to the solution; source unchanged), MOVE (move it there; the source folder is gone) or IN_PLACE (reference it where it is). |
 | `name` | `string?` | `null` | Optional for a .plcproj (must equal its own name); required for a .tpzip. |
+
+### `twincat_plc_project_remove`
+
+Remove a PLC project from the open solution; its files stay on disk. The XAE's "Remove". Its instance settings go with it: AMS port, variable links, task assignment, init values, and its own .xti file if it has one. Saves before and after, logs the XAE out first. Undo: twincat_plc_project_add_existing mode=IN_PLACE, without the instance settings.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `plcProjectName` | `string` |  | Name of the PLC project under TIPC, e.g. 'FixturePlc'. |
 
 ### `twincat_plc_project_export`
 

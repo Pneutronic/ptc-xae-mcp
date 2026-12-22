@@ -104,9 +104,15 @@ internal sealed partial class FakeTwinCatSession
         File.WriteAllText(filePath, xml);
     }
 
+    /// <summary>Runs after DeleteTreeChild removed the child (a file the XAE deletes with it, or an exception it still throws).</summary>
+    public Action? OnDeleteTreeChild { get; set; }
+
     public void DeleteTreeChild(string parentPath, string childName)
     {
         CallLog.Add($"DeleteTreeChild({parentPath},{childName})");
+        if (NoOpMutations.Contains(nameof(DeleteTreeChild))) return;
+        if (parentPath == "TIPC") PlcProjects.RemoveAll(n => string.Equals(n, childName, StringComparison.OrdinalIgnoreCase));
+        OnDeleteTreeChild?.Invoke();
         if (TreeChildren.TryGetValue(parentPath, out var siblings))
             siblings.RemoveAll(c => string.Equals(c.Name, childName, StringComparison.OrdinalIgnoreCase));
         ExportXml.Remove($"{parentPath}^{childName}");

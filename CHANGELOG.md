@@ -10,6 +10,8 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.12.0] - 2026-12-22
+
 Fixes #159, #160, #161.
 
 ### Added
@@ -1293,7 +1295,10 @@ views instead of 16 tabs.
 ### Added
 - Editor navigation: `twincat_locate_step`, `twincat_goto_line`, `twincat_show_step` (#139).
 
-[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.11.0...HEAD
+[Unreleased]: https://github.com/Pneutronic/ptc-xae-mcp/compare/v4.12.0...HEAD
+[4.12.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.12.0
+[4.11.2]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.11.2
+[4.11.1]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.11.1
 [4.11.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.11.0
 [4.10.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.10.0
 [4.9.0]: https://github.com/Pneutronic/ptc-xae-mcp/releases/tag/v4.9.0

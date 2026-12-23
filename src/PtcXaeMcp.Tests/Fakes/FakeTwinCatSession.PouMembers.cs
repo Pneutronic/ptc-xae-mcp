@@ -15,8 +15,6 @@ internal sealed partial class FakeTwinCatSession
     public Exception? WritePouMemberThrows { get; set; }
     public Exception? DeletePlcObjectThrows { get; set; }
     public Exception? RenamePlcObjectThrows { get; set; }
-    public Exception? PlcOpenExportThrows { get; set; }
-    public Exception? PlcOpenImportThrows { get; set; }
 
     public IReadOnlyList<PouMemberEntry> ListPouMembers(string pouPath)
     {
@@ -156,13 +154,6 @@ internal sealed partial class FakeTwinCatSession
         return new PlcRenameResult(newPath, RenameRefactoringPrompt, RenameRefactoringPromptFailed);
     }
 
-    public string PlcOpenExport(string filePath, string selector)
-    {
-        CallLog.Add($"PlcOpenExport({filePath}, {selector})");
-        if (PlcOpenExportThrows is not null) throw PlcOpenExportThrows;
-        return filePath;
-    }
-
     /// <summary>What <see cref="PlcOpenExportFrom"/> writes into the export file.</summary>
     public string PlcOpenExportXml { get; set; } = "<project />";
     public Exception? PlcOpenExportFromThrows { get; set; }
@@ -180,27 +171,25 @@ internal sealed partial class FakeTwinCatSession
         File.WriteAllText(filePath, PlcOpenExportXml);
     }
 
-    public void PlcOpenImportInto(string plcProjectPath, string filePath)
+    /// <summary>The XAE creates "&lt;Name&gt;_1" copies whatever the conflict mode says.</summary>
+    public bool PlcOpenImportAlwaysCopies { get; set; }
+
+    public void PlcOpenImportInto(string plcProjectPath, string filePath, int conflictMode = PlcOpenConflict.None)
     {
-        CallLog.Add($"PlcOpenImportInto({plcProjectPath}, {Path.GetFileName(filePath)})");
+        string mode = conflictMode == PlcOpenConflict.None ? "" : $", mode {conflictMode}";
+        CallLog.Add($"PlcOpenImportInto({plcProjectPath}, {Path.GetFileName(filePath)}{mode})");
         if (PlcOpenImportIntoThrows.Count > 0) throw PlcOpenImportIntoThrows.Dequeue();
         PlcTreeMutated = true;
         string xml = File.ReadAllText(filePath);
         PlcOpenImportedXml.Add(xml);
         OnPlcOpenImportInto?.Invoke(xml);
-    }
-
-    public string PlcOpenImport(string filePath, int conflictMode)
-    {
-        CallLog.Add($"PlcOpenImport({filePath}, {conflictMode})");
-        if (PlcOpenImportThrows is not null) throw PlcOpenImportThrows;
-        if (NoOpMutations.Contains(nameof(PlcOpenImport))) return filePath;
-        foreach (string name in PlcOpenImportCheck.ObjectNames(File.ReadAllText(filePath)))
+        if (NoOpMutations.Contains(nameof(PlcOpenImportInto))) return;
+        foreach (string name in PlcOpenImportCheck.ObjectNames(xml))
         {
-            bool exists = Pous.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
-            string? add = !exists ? name : conflictMode == 1 ? name + "_1" : null;
-            if (add is not null) Pous.Add(new PouEntry("^POUs^" + add, add, PouKind.Pou, "ST"));
+            bool exists = Pous.Any(p => p.Path.StartsWith(plcProjectPath + "^", StringComparison.OrdinalIgnoreCase)
+                                        && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            string? add = !exists ? name : PlcOpenImportAlwaysCopies || conflictMode == PlcOpenConflict.Rename ? name + "_1" : null;
+            if (add is not null) Pous.Add(new PouEntry($"{plcProjectPath}^{add}", add, PouKind.Pou, "ST"));
         }
-        return filePath;
     }
 }

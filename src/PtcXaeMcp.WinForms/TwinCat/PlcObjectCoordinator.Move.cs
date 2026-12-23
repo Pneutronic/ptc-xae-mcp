@@ -472,12 +472,12 @@ internal sealed partial class PlcObjectCoordinator
     }
 
     // The export is UTF-8; the rewritten file keeps whether it had a byte-order mark.
-    private static (string Text, bool Bom) ReadXml(string file)
+    internal static (string Text, bool Bom) ReadXml(string file)
     {
         byte[] bytes = File.ReadAllBytes(file);
         bool bom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
         return (Encoding.UTF8.GetString(bytes, bom ? 3 : 0, bytes.Length - (bom ? 3 : 0)), bom);
     }
 
-    private static void WriteXml(string file, string text, bool bom) => File.WriteAllText(file, text, new UTF8Encoding(bom));
+    internal static void WriteXml(string file, string text, bool bom) => File.WriteAllText(file, text, new UTF8Encoding(bom));
 }

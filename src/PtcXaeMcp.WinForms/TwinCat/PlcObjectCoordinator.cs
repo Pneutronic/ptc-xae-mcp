@@ -161,7 +161,7 @@ internal sealed partial class PlcObjectCoordinator(ITwinCatSession session)
             }
             else
             {
-                entries = session.ListPlcElements()
+                entries = session.ListPlcElements(parentPath)
                     .Select(p => ToEntry(p.Path, p.Name, p.Kind, p.ItemType, p.Language))
                     .ToList();
             }

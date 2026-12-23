@@ -40,7 +40,7 @@ internal sealed class EditorNavigationCoordinator(ITwinCatSession session)
             if (!r.Found && r.LabelsSeen.Count > 0)
             {
                 // Issue #87: ENUM labels. Read the ENUM's declaration and match the member whose value is the step.
-                var (declaration, note) = FindStepEnum(r.LabelsSeen, body.Declaration, selector);
+                var (declaration, note) = FindStepEnum(treePath, r.LabelsSeen, body.Declaration, selector);
                 if (declaration is not null)
                 {
                     var byEnum = StepLocator.Locate(body.Implementation, step, selector, declaration.LabelValues());
@@ -65,12 +65,12 @@ internal sealed class EditorNavigationCoordinator(ITwinCatSession session)
     }
 
     // The ENUM the labels belong to, read from the project's DUTs; a note says why none was used.
-    private (EnumDeclaration? Declaration, string? Note) FindStepEnum(IReadOnlyList<string> labelsSeen, string pouDeclaration, string selector)
+    private (EnumDeclaration? Declaration, string? Note) FindStepEnum(string treePath, IReadOnlyList<string> labelsSeen, string pouDeclaration, string selector)
     {
         var candidates = EnumStepLabels.CandidateTypes(labelsSeen, pouDeclaration, selector);
         if (candidates.Count == 0) return (null, null);
         IReadOnlyList<PouEntry> duts;
-        try { duts = session.ListPous().Where(p => string.Equals(p.Kind, PouKind.Dut, StringComparison.OrdinalIgnoreCase)).ToList(); }
+        try { duts = session.ListPous(treePath).Where(p => string.Equals(p.Kind, PouKind.Dut, StringComparison.OrdinalIgnoreCase)).ToList(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return (null, $"The DUTs could not be listed to resolve ENUM labels: {ex.Message}."); }
 
         foreach (string candidate in candidates)

@@ -246,12 +246,18 @@ internal interface ITwinCatSession : IDisposable
     /// <summary>Set/override a box's upstream PreviousPort (A/B/C/D) and save.</summary>
     string SetEtherCatPreviousPort(string treePath, string port);
 
-    IReadOnlyList<PouEntry> ListPous();
+    /// <summary>Every PLC project of the open solution, in tree order.</summary>
+    IReadOnlyList<PlcProjectRef> ListPlcProjects();
+    /// <summary>
+    /// The POUs, GVLs, DUTs, INTERFACEs and folders of every PLC project of the solution; with <paramref name="underPath"/>
+    /// only of the PLC project that tree path belongs to.
+    /// </summary>
+    IReadOnlyList<PouEntry> ListPous(string? underPath = null);
     /// <summary>
     /// As <see cref="ListPous"/>, but with every element of the plc_* catalog (text lists, image pools, visualisations,
     /// recipes, UML diagrams, task references …) and not only POU/GVL/DUT/INTERFACE/FOLDER.
     /// </summary>
-    IReadOnlyList<PouEntry> ListPlcElements();
+    IReadOnlyList<PouEntry> ListPlcElements(string? underPath = null);
     PouBody ReadPou(string treePath);
     string ReadGvl(string treePath);
     /// <summary>
@@ -359,19 +365,17 @@ internal interface ITwinCatSession : IDisposable
     /// "Ja" when <paramref name="updateReferences"/> is true, else "Nein" (see <see cref="RenameRefactoringDialog"/>).
     /// </summary>
     PlcRenameResult RenamePlcObject(string treePath, string newName, bool updateReferences = false);
-    string PlcOpenExport(string filePath, string selector);
-    string PlcOpenImport(string filePath, int conflictMode);
     /// <summary>
-    /// PlcOpenExport on the PLC project node at <paramref name="plcProjectPath"/> (not the first PLC project, as
-    /// <see cref="PlcOpenExport"/>). <paramref name="selector"/> is the dotted path of a top-level object relative to
-    /// that project ("POUs.Target.FB_Foo"); a member cannot be exported on its own. An existing file is replaced.
+    /// PlcOpenExport on the PLC project node at <paramref name="plcProjectPath"/>.
+    /// <paramref name="selector"/> is the dotted path of a top-level object relative to that project ("POUs.Target.FB_Foo"); a member cannot be exported on its own. An existing file is replaced.
     /// </summary>
     void PlcOpenExportFrom(string plcProjectPath, string filePath, string selector);
     /// <summary>
-    /// PlcOpenImport(file, 0 = no conflict handling, "", true) on the PLC project node at <paramref name="plcProjectPath"/>.
+    /// PlcOpenImport(file, <paramref name="conflictMode"/>, "", true) on the PLC project node at <paramref name="plcProjectPath"/>
+    /// (a <see cref="PlcOpenConflict"/> value; default: a name conflict is an error).
     /// The objects land where the file's project structure puts them; folder nodes do not offer the import.
     /// </summary>
-    void PlcOpenImportInto(string plcProjectPath, string filePath);
+    void PlcOpenImportInto(string plcProjectPath, string filePath, int conflictMode = PlcOpenConflict.None);
 
     void LinkVariables(string v1, string v2, int offs1 = 0, int offs2 = 0, int size = 0);
     void UnlinkVariables(string v1, string v2 = "");

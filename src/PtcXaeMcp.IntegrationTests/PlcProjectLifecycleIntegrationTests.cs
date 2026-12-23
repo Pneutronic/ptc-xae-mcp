@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
@@ -101,6 +102,56 @@ public sealed class PlcProjectLifecycleIntegrationTests : IAsyncLifetime
         text = await Call("twincat_build_plc", new() { ["plcProjectName"] = "LcStd" });
         Assert.Contains("Build succeeded", text, StringComparison.OrdinalIgnoreCase);
 
+        // 4b. Search and list cover both PLC projects; a prefix selects one, an unknown one is refused (#164).
+        string stdRoot = Regex.Match(await Call("twincat_plc_list", new() { ["kind"] = "POU" }), @"TIPC\^LcStd\^[^\^\r\n]+").Value;
+        Assert.NotEmpty(stdRoot);
+        text = await Call("twincat_plc_search", new() { ["pattern"] = "PROGRAM MAIN", ["scope"] = "declaration" });
+        Assert.Contains(FixtureLayout.PlcName + "^", text);
+        Assert.Contains(stdRoot + "^POUs^MAIN", text);
+        text = await Call("twincat_plc_search", new() { ["pattern"] = "PROGRAM MAIN", ["pathPrefix"] = stdRoot + "^POUs" });
+        Assert.StartsWith("Found 1 match", text);
+        Assert.Contains("in PLC project LcStd", text);
+        text = await Call("twincat_plc_search", new() { ["pattern"] = "x", ["pathPrefix"] = "TIPC^Nope^DUTs" }, expectError: true);
+        Assert.Contains(stdRoot, text);
+
+        // 4c. PLCopen from one PLC project into the other: new objects land in their folders, Replace replaces them there,
+        // Rename makes a copy, and the first PLC project stays as it is (#163).
+        string xml = Path.Combine(_work, "objects.xml");
+        string fb = stdRoot + "^POUs^FB_StepChain", dut = stdRoot + "^DUTs^ST_FixtureRecord";
+        await Call("twincat_plcopen_export", new()
+        {
+            ["filePath"] = xml, ["selector"] = "POUs.FB_StepChain;DUTs.ST_FixtureRecord", ["plcProjectName"] = FixtureLayout.PlcName,
+        });
+        text = await Call("twincat_plcopen_import", new() { ["filePath"] = xml, ["plcProjectName"] = "LcStd" });
+        Assert.Contains("added 2", text);
+        string original = await ReadText(fb, "POU");
+        await ReadText(dut, "DUT");
+
+        await Call("twincat_plc_replace_text", new()
+        {
+            ["path"] = fb, ["kind"] = "POU", ["section"] = "declaration", ["oldText"] = "FUNCTION_BLOCK FB_StepChain",
+            ["newText"] = "// changed here\r\nFUNCTION_BLOCK FB_StepChain",
+        });
+        Assert.Contains("changed here", await ReadText(fb, "POU"));
+        text = await Call("twincat_plcopen_import", new() { ["filePath"] = xml, ["conflictMode"] = "None", ["plcProjectName"] = "LcStd" }, expectError: true);
+        Assert.Contains("already exist", text);
+        text = await Call("twincat_plcopen_import", new() { ["filePath"] = xml, ["conflictMode"] = "Skip", ["plcProjectName"] = "LcStd" });
+        Assert.Contains("skipped 2", text);
+        Assert.Contains("changed here", await ReadText(fb, "POU"));
+        text = await Call("twincat_plcopen_import", new() { ["filePath"] = xml, ["conflictMode"] = "Replace", ["plcProjectName"] = "LcStd" });
+        Assert.Contains("replaced 2", text);
+        Assert.DoesNotContain("moved", text);
+        Assert.Equal(original, await ReadText(fb, "POU"));
+        text = await Call("twincat_plc_list", new() { ["parentPath"] = stdRoot });
+        Assert.DoesNotContain("FB_StepChain_1", text);
+        Assert.DoesNotContain("ST_FixtureRecord_1", text);
+
+        text = await Call("twincat_plcopen_import", new() { ["filePath"] = xml, ["conflictMode"] = "Rename", ["plcProjectName"] = "LcStd" });
+        Assert.Contains("renamed 2", text);
+        Assert.Equal(original, await ReadText(fb, "POU"));
+        await Call("twincat_plc_delete", new() { ["path"] = fb + "_1", ["kind"] = "POU" });
+        await Call("twincat_plc_delete", new() { ["path"] = dut + "_1", ["kind"] = "DUT" });
+
         // 5. Export → import under a new name: same POU files.
         string tpzip = Path.Combine(_work, "LcStd.tpzip");
         text = await Call("twincat_plc_project_export", new() { ["plcProjectName"] = "LcStd", ["tpzipPath"] = tpzip });
@@ -149,6 +200,8 @@ public sealed class PlcProjectLifecycleIntegrationTests : IAsyncLifetime
             .Select(f => Path.GetRelativePath(projectDir, f))
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+
+    private Task<string> ReadText(string path, string kind) => Call("twincat_plc_read", new() { ["path"] = path, ["kind"] = kind });
 
     private async Task<string> Call(string tool, Dictionary<string, object?> args, bool expectError = false)
     {

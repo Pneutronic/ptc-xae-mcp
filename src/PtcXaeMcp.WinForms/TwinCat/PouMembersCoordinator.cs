@@ -313,7 +313,32 @@ internal sealed class PouMembersCoordinator(ITwinCatSession session)
 
     private static string PromptSuffix(string? prompt) => prompt is null ? "" : $" (refactoring prompt: {prompt})";
 
-    public string PlcOpenExport(string filePath, string selector)
+    // The PLC project named by the caller, or the first one. The result names it when the solution has several.
+    private (PlcProjectRef? Project, string Note, string? Error) TargetProject(string? plcProjectName)
+    {
+        try
+        {
+            var projects = session.ListPlcProjects();
+            if (projects.Count == 0) return (null, "", "[Error] No PLC project is loaded in the open solution.");
+            string? name = string.IsNullOrWhiteSpace(plcProjectName) ? null : plcProjectName.Trim();
+            bool Is(string wanted, string actual) => string.Equals(wanted, actual, StringComparison.OrdinalIgnoreCase);
+            var project = name is null
+                ? projects[0]
+                : projects.FirstOrDefault(p => Is(name, p.Name) || Is(name, p.ProjectName));
+            if (project is null)
+            {
+                // The .plcproj name may differ from the PLC's name.
+                string instance = session.ResolvePlcProject(name!).InstanceName;
+                project = projects.FirstOrDefault(p => Is(instance, p.Name));
+            }
+            if (project is null)
+                return (null, "", $"[Error] No PLC project '{name}' in the open solution (PLCs: {string.Join(", ", projects.Select(p => p.Name))}).");
+            return (project, projects.Count > 1 ? $" PLC project: {project.Name}." : "", null);
+        }
+        catch (Exception ex) { return (null, "", McpErrors.EnsureError(ComCall.IsBusy(ex) ? ComCall.Describe(ex) : ex.Message)); }
+    }
+
+    public string PlcOpenExport(string filePath, string selector, string? plcProjectName = null)
     {
         if (string.IsNullOrWhiteSpace(filePath))
             return "[Error] filePath is required.";
@@ -322,35 +347,65 @@ internal sealed class PouMembersCoordinator(ITwinCatSession session)
 
         var error = SessionGuards.RequireOpenSolution(session);
         if (error is not null) return error;
+        var (project, note, projectError) = TargetProject(plcProjectName);
+        if (project is null) return projectError!;
 
+        // Exported next to the target: a failed export leaves an existing file as it was.
+        string raw = $"{filePath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            var written = session.PlcOpenExport(filePath, selector.Trim());
-            return $"Exported PLCopen XML for '{selector}' to {written}.";
+            session.PlcOpenExportFrom(project.Path, raw, selector.Trim());
+            var (xml, bom) = PlcObjectCoordinator.ReadXml(raw);
+
+            // The XAE leaves the parent folders out of the file; without them an import puts new objects at the project root.
+            var paths = PathsByName(session.ListPous(project.Path));
+            var (placed, structureError) = PlcOpenStructure.Place(xml, n => paths.TryGetValue(n, out string? p) ? project.FoldersOf(p) : null);
+            PlcObjectCoordinator.WriteXml(raw, placed ?? xml, bom);
+            File.Move(raw, filePath, overwrite: true);
+
+            var incomplete = PlcOpenImportCheck.IncompleteData(xml);
+            if (incomplete.Count > 0)
+                return $"[Error] {filePath} was written, but it cannot be imported: the XAE exported no content for {string.Join(", ", incomplete)}. " +
+                       "Export without the object(s) named, or transfer them with twincat_plc_read / twincat_plc_write." + note;
+            return $"Exported PLCopen XML for '{selector}' to {filePath}.{note}" +
+                   (structureError is null ? "" : $"\n[Warn] The folders of the objects are not in the file ({structureError}): an import puts new objects at the project root.");
         }
         catch (Exception ex)
         {
-            return $"[Error] {ex.Message}";
+            return McpErrors.EnsureError(ComCall.IsBusy(ex) ? ComCall.Describe(ex) : ex.Message);
+        }
+        finally
+        {
+            try { File.Delete(raw); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* only a leftover temporary file */ }
         }
     }
 
-    // Maps the conflictMode string to the numeric option PlcOpenImport expects.
+    private static Dictionary<string, string> PathsByName(IEnumerable<PouEntry> entries)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in entries)
+            if (e.Kind != PouKind.Folder) map.TryAdd(e.Name, e.Path);
+        return map;
+    }
+
+    // Maps the conflictMode string to the numeric option PlcOpenImport expects (PlcOpenConflict).
     // Default is Skip (3) — non-destructive — when the caller omits the mode.
     public static (bool Ok, int Code, string? Error) MapConflictMode(string? mode)
     {
-        if (string.IsNullOrWhiteSpace(mode)) return (true, 3, null);
+        if (string.IsNullOrWhiteSpace(mode)) return (true, PlcOpenConflict.Skip, null);
         return mode.Trim().ToUpperInvariant() switch
         {
-            "NONE"    => (true, 0, null),
-            "RENAME"  => (true, 1, null),
-            "REPLACE" => (true, 2, null),
-            "SKIP"    => (true, 3, null),
+            "NONE"    => (true, PlcOpenConflict.None, null),
+            "RENAME"  => (true, PlcOpenConflict.Rename, null),
+            "REPLACE" => (true, PlcOpenConflict.Replace, null),
+            "SKIP"    => (true, PlcOpenConflict.Skip, null),
             _ => (false, -1,
                 $"[Error] Unknown conflictMode '{mode}'. Expected None, Rename, Replace, or Skip."),
         };
     }
 
-    public string PlcOpenImport(string filePath, string? conflictMode)
+    public string PlcOpenImport(string filePath, string? conflictMode, string? plcProjectName = null)
     {
         if (string.IsNullOrWhiteSpace(filePath))
             return "[Error] filePath is required.";
@@ -362,48 +417,103 @@ internal sealed class PouMembersCoordinator(ITwinCatSession session)
 
         // B-14 (issue #152): the objects the file carries, read before anything is touched — an
         // unreadable file or one without importable objects costs no logout.
-        IReadOnlyList<string> fileObjects;
-        try { fileObjects = PlcOpenImportCheck.ObjectNames(File.ReadAllText(filePath)); }
+        IReadOnlyList<string> fileObjects, incomplete;
+        string xml;
+        bool bom;
+        try
+        {
+            (xml, bom) = PlcObjectCoordinator.ReadXml(filePath);
+            fileObjects = PlcOpenImportCheck.ObjectNames(xml);
+            incomplete = PlcOpenImportCheck.IncompleteData(xml);
+        }
         catch (Exception ex) when (ex is System.Xml.XmlException or IOException or UnauthorizedAccessException)
         {
             return $"[Error] '{filePath}' is not a readable PLCopen XML file: {ex.Message}";
         }
         if (fileObjects.Count == 0)
             return $"[Error] '{filePath}' contains no POU, DUT, GVL or INTERFACE — nothing to import.";
+        if (incomplete.Count > 0)
+            return $"[Error] '{filePath}' cannot be imported: it has no content for {string.Join(", ", incomplete)}, and the XAE refuses " +
+                   "the whole file for that. Nothing was changed. Export again without the object(s) named.";
 
         var error = SessionGuards.RequireOpenSolution(session);
         if (error is not null) return error;
 
+        var (project, note, projectError) = TargetProject(plcProjectName);
+        if (project is null) return projectError!;
+
         IReadOnlyList<PouEntry> before;
-        try { before = session.ListPous().ToList(); }
+        try { before = session.ListPous(project.Path).ToList(); }
         catch (Exception ex) { return McpErrors.EnsureError(ComCall.Describe(ex)); }
+
+        var existing = PathsByName(before);
+        var conflicts = fileObjects.Where(existing.ContainsKey).ToList();
+        if (code == PlcOpenConflict.None && conflicts.Count > 0)
+            return $"[Error] {conflicts.Count} object(s) of the file already exist: {string.Join(", ", conflicts)}. Nothing was changed. " +
+                   $"Choose conflictMode Replace, Rename or Skip.{note}";
+
+        // An existing object is replaced (or gets its copy) where it is; a new one goes where the file's structure puts it.
+        string importXml = xml;
+        if (code is PlcOpenConflict.Replace or PlcOpenConflict.Rename && conflicts.Count > 0)
+        {
+            var (placed, structureError) = PlcOpenStructure.Place(xml, n => existing.TryGetValue(n, out string? p) ? project.FoldersOf(p) : null);
+            if (placed is not null) importXml = placed;
+            else if (code == PlcOpenConflict.Replace && conflicts.Any(n => project.FoldersOf(existing[n]) is not { Count: 0 }))
+                return $"[Error] '{filePath}' cannot replace objects in their folders: {structureError}. The XAE would move them to the " +
+                       $"project root. Nothing was changed.{note}";
+        }
 
         error = SessionGuards.EnsureOfflineForWrite(session);
         if (error is not null) return error;
 
-        string imported;
-        try { imported = session.PlcOpenImport(filePath, code); }
-        catch (Exception ex) { return $"[Error] {ex.Message}"; }
+        string importFile = Path.Combine(Path.GetTempPath(), $"ptc-xae-mcp-import-{Guid.NewGuid():N}.xml");
+        try
+        {
+            PlcObjectCoordinator.WriteXml(importFile, importXml, bom);
+            session.PlcOpenImportInto(project.Path, importFile, code);
+        }
+        catch (Exception ex)
+        {
+            return McpErrors.EnsureError($"PLCopen import from {filePath} failed: {(ComCall.IsBusy(ex) ? ComCall.Describe(ex) : ex.Message)}{note}");
+        }
+        finally
+        {
+            try { File.Delete(importFile); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* only a leftover temporary file */ }
+        }
 
         // The imported objects appear in a separate tree walk only after a settle lag (live, TC 4026.22:
         // the renamed copies of conflictMode=Rename were missing from the first re-read) — poll.
         PlcOpenImportCheck.Outcome outcome;
         var deadline = DateTime.UtcNow + ImportSettleTimeout;
+        HashSet<string>? lastPaths = null;
         while (true)
         {
             IReadOnlyList<PouEntry> after;
-            try { after = session.ListPous().ToList(); }
+            try { after = session.ListPous(project.Path).ToList(); }
             catch (Exception ex)
             {
-                return McpErrors.EnsureError($"PLCopen import from {imported} was sent, but the PLC tree could not be " +
+                return McpErrors.EnsureError($"PLCopen import from {filePath} was sent, but the PLC tree could not be " +
                                              $"re-read to confirm it: {ComCall.Describe(ex)}");
             }
             outcome = PlcOpenImportCheck.Evaluate(fileObjects, before, after, code);
-            if (outcome.Settled || DateTime.UtcNow >= deadline) break;
+            // Settled is only believed once two reads agree: an unwanted copy may appear after the first one.
+            var paths = after.Select(e => e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool stable = lastPaths is not null && lastPaths.SetEquals(paths);
+            lastPaths = paths;
+            if ((outcome.Settled && stable) || DateTime.UtcNow >= deadline) break;
             Thread.Sleep(500);
         }
         return outcome.Error is not null
-            ? $"[Error] PLCopen import from {imported} did not land as expected: {outcome.Error} ({outcome.Summary})"
-            : $"Imported PLCopen XML from {imported} (conflictMode={code}): {outcome.Summary} (read-back: PLC tree before/after).";
+            ? $"[Error] PLCopen import from {filePath} did not land as expected: {outcome.Error} ({outcome.Summary}){note}"
+            : $"Imported PLCopen XML from {filePath} (conflictMode={ModeName(code)}): {outcome.Summary} (read-back: PLC tree before/after).{note}";
     }
+
+    private static string ModeName(int code) => code switch
+    {
+        PlcOpenConflict.None => "None",
+        PlcOpenConflict.Replace => "Replace",
+        PlcOpenConflict.Rename => "Rename",
+        _ => "Skip",
+    };
 }

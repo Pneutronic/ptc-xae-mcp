@@ -81,6 +81,68 @@ public class PlcCodeSearchCoordinatorTests
         r.Page!.Total.Should().Be(4);
     }
 
+    // ---- several PLC projects (issue #164) ----------------------------------------------
+
+    private const string TestRoot = "TIPC^Plc_Test^Plc_Test Project";
+    private const string TestDut = TestRoot + "^DUTs^ST_Point";
+
+    private static FakeTwinCatSession OpenFakeWithTwoPlcs()
+    {
+        var fake = OpenFake();
+        fake.PlcTreeProjects.Add(new PlcProjectRef("Plc", "Plc Project", Root));
+        fake.PlcTreeProjects.Add(new PlcProjectRef("Plc_Test", "Plc_Test Project", TestRoot));
+        fake.Pous.Add(new PouEntry(TestDut, "ST_Point", PlcKind.Dut, null, PlcItemType.DutStruct));
+        fake.PlcNodeItemTypes[TestDut] = PlcItemType.DutStruct;
+        fake.GvlDeclarationsByPath[TestDut] = "TYPE ST_Point :\nSTRUCT\nEND_STRUCT\nEND_TYPE\n";
+        return fake;
+    }
+
+    [Fact]
+    public void Search_CoversEveryPlcProject_AndNamesThem()
+    {
+        var r = Coord(OpenFakeWithTwoPlcs()).Search("ST_Point :");
+
+        r.Matches.Select(m => m.Path).Should().Equal(Dut, TestDut);
+        r.Summary.Should().Contain("in PLC projects Plc, Plc_Test");
+    }
+
+    [Theory]
+    [InlineData("TIPC^Plc_Test")]
+    [InlineData(TestRoot)]
+    [InlineData(TestRoot + "^DUTs")]
+    public void Search_PathPrefixInTheSecondPlc_SearchesOnlyThatOne(string prefix)
+    {
+        var r = Coord(OpenFakeWithTwoPlcs()).Search("ST_Point :", pathPrefix: prefix);
+
+        r.Matches.Select(m => m.Path).Should().Equal(TestDut);
+        r.Summary.Should().Contain("1 element searched in PLC project Plc_Test");
+    }
+
+    [Fact]
+    public void Search_PathPrefixInNoPlcProject_IsAnErrorThatNamesTheProjects()
+    {
+        Coord(OpenFakeWithTwoPlcs()).Search("x", pathPrefix: "TIPC^Other^DUTs").Summary.Should().StartWith("[Error]")
+            .And.Contain(Root).And.Contain(TestRoot).And.Contain("Nothing was searched");
+    }
+
+    [Fact]
+    public void Search_PathPrefixThatDoesNotExist_IsAnError()
+    {
+        var fake = OpenFake();
+        fake.MissingPlcPaths.Add(Root + "^Nope");
+
+        Coord(fake).Search("x", pathPrefix: Root + "^Nope").Summary.Should().StartWith("[Error] pathPrefix not found");
+    }
+
+    [Fact]
+    public void List_CoversEveryPlcProject_OrOnlyTheOneOfParentPath()
+    {
+        var coord = Coord(OpenFakeWithTwoPlcs());
+
+        coord.List("DUT", null).Entries.Select(e => e.Path).Should().Equal(Dut, TestDut);
+        coord.List("DUT", TestRoot).Entries.Select(e => e.Path).Should().Equal(TestDut);
+    }
+
     // ---- INTERFACE property accessors (issue #66) ----------------------------------
     // Reading the DeclarationText of an interface Get/Set crashed TcXaeShell, so no plc_* tool may ask for it.
 

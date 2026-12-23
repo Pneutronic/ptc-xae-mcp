@@ -12,6 +12,38 @@ internal static class PouKind
     public const string Folder    = "FOLDER";
 }
 
+/// <summary>
+/// One PLC project of the open solution: the PLC's name under TIPC ("PLC"), the name of its project node ("PLC Projekt",
+/// localized) and that node's tree path ("TIPC^PLC^PLC Projekt").
+/// </summary>
+internal sealed record PlcProjectRef(string Name, string ProjectName, string Path)
+{
+    /// <summary>
+    /// Whether <paramref name="treePath"/> belongs to this PLC (null = no restriction). Compared by the PLC's name only: the
+    /// label of the project node below it depends on the XAE's language.
+    /// </summary>
+    public bool Covers(string? treePath)
+    {
+        if (string.IsNullOrWhiteSpace(treePath)) return true;
+        string[] wanted = treePath.Trim().TrimEnd('^').Split('^');
+        string[] own = Path.Split('^');
+        for (int i = 0; i < Math.Min(2, Math.Min(wanted.Length, own.Length)); i++)
+            if (!string.Equals(wanted[i], own[i], StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="treePath"/> is this project's node, something below it, or a node above it.</summary>
+    public bool Overlaps(string treePath) =>
+        (treePath + "^").StartsWith(Path + "^", StringComparison.OrdinalIgnoreCase)
+        || (Path + "^").StartsWith(treePath + "^", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The folders between the project node and the element at <paramref name="elementPath"/>; null when it is not below the project.</summary>
+    public IReadOnlyList<string>? FoldersOf(string elementPath) =>
+        elementPath.StartsWith(Path + "^", StringComparison.OrdinalIgnoreCase)
+            ? elementPath[(Path.Length + 1)..].Split('^')[..^1]
+            : null;
+}
+
 // ItemType is the TREEITEMTYPES value of the node (null when not read); the plc_* tools derive the subtype from it.
 internal sealed record PouEntry(
     string Path,

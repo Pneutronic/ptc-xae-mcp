@@ -11,7 +11,7 @@ namespace PtcXaeMcp.WinForms;
 internal sealed partial class TwinCatMcpTools
 {
     [McpServerTool(Name = "twincat_plc_search", ReadOnly = true)]
-    [Description("Search declarations and implementations across the open PLC project(s). Covers every POU, METHOD, PROPERTY " +
+    [Description("Search declarations and implementations in all PLC projects of the solution. Covers every POU, METHOD, PROPERTY " +
                  "(Get/Set), ACTION, TRANSITION, INTERFACE, DUT and GVL, with unsaved editor changes. Each hit: kind and tree path, section, " +
                  "line:column (as in twincat_plc_read), the element's revision (expectedRevision for twincat_plc_replace_text / " +
                  "twincat_plc_write) and an excerpt with hit lines marked '>'. Graphical implementations (SFC/FBD/LD/CFC) are not searched " +
@@ -22,7 +22,7 @@ internal sealed partial class TwinCatMcpTools
         [Description("True: match case exactly. Default false.")] bool caseSensitive = false,
         [Description("True: skip hits inside longer identifiers. Default false.")] bool wholeWord = false,
         [Description("declaration, implementation or both (default).")] string? scope = null,
-        [Description("Optional caret-separated tree path: only this element and below (a folder, or a POU with its members).")] string? pathPrefix = null,
+        [Description("Optional caret-separated tree path: only this element and below (a PLC project, a folder, or a POU with its members). Unknown path = [Error].")] string? pathPrefix = null,
         [Description("Optional kind filter: POU, INTERFACE, DUT, GVL or MEMBER.")] string? kind = null,
         [Description("Context lines before and after each hit, 0–10. Default 1.")] int contextLines = 1,
         [Description("Hits per page: default 100, max 1000 (0 = 1000).")] int? limit = null,

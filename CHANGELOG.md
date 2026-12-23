@@ -10,6 +10,19 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.12.1] - 2026-12-23
+
+Fixes #163, #164.
+
+### Added
+- `twincat_plcopen_export` and `twincat_plcopen_import` take `plcProjectName`; the result names the PLC project when the solution has several (#164).
+
+### Fixed
+- `twincat_plcopen_import`: `Replace` and `Rename` were swapped (the type library numbers them 1 and 2). `Replace` therefore left the existing objects alone, created `<Name>_1` copies in the project root and reported them as replaced; `Rename` imported over the existing objects. `Replace` now replaces an object in the folder it is in. A `<Name>_1` copy that was not asked for is an `[Error]` that names it, and so is a `Rename` that made no copy (#163).
+- `twincat_plcopen_import` with `conflictMode=None` refuses a file with existing objects before the logout and names them, instead of handing it to the XAE (#163).
+- `twincat_plcopen_export` writes the folders of the objects into the file (the XAE leaves them out), so an import creates new objects in the same folders and not in the project root. An object the XAE exported without content (an empty `data` element, seen for a PROPERTY) is reported as `[Error]`; the import refuses such a file with the object's name. A failed export keeps an existing file (#163).
+- `twincat_plc_search` and `twincat_plc_list` cover every PLC project of the solution, not only the first. The search result names the PLC projects searched when there are several, and a `pathPrefix` that is in no PLC project or does not exist is an `[Error]` instead of "0 elements searched". `twincat_locate_step` reads ENUM labels from the PLC project of the POU (#164).
+
 ## [4.12.0] - 2026-12-22
 
 Fixes #159, #160, #161.

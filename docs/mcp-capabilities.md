@@ -1946,7 +1946,7 @@ Create a PLC instance (I/O image only, no source) from a .tmc file under TIPC. I
 
 ### `twincat_plc_search`
 
-Search declarations and implementations across the open PLC project(s). Covers every POU, METHOD, PROPERTY (Get/Set), ACTION, TRANSITION, INTERFACE, DUT and GVL, with unsaved editor changes. Each hit: kind and tree path, section, line:column (as in twincat_plc_read), the element's revision (expectedRevision for twincat_plc_replace_text / twincat_plc_write) and an excerpt with hit lines marked '>'. Graphical implementations (SFC/FBD/LD/CFC) are not searched and listed as skipped; their declarations are. Paged with limit/offset (last line: total, has_more, next_offset).
+Search declarations and implementations in all PLC projects of the solution. Covers every POU, METHOD, PROPERTY (Get/Set), ACTION, TRANSITION, INTERFACE, DUT and GVL, with unsaved editor changes. Each hit: kind and tree path, section, line:column (as in twincat_plc_read), the element's revision (expectedRevision for twincat_plc_replace_text / twincat_plc_write) and an excerpt with hit lines marked '>'. Graphical implementations (SFC/FBD/LD/CFC) are not searched and listed as skipped; their declarations are. Paged with limit/offset (last line: total, has_more, next_offset).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1955,7 +1955,7 @@ Search declarations and implementations across the open PLC project(s). Covers e
 | `caseSensitive` | `bool` | `false` | True: match case exactly. Default false. |
 | `wholeWord` | `bool` | `false` | True: skip hits inside longer identifiers. Default false. |
 | `scope` | `string?` | `null` | declaration, implementation or both (default). |
-| `pathPrefix` | `string?` | `null` | Optional caret-separated tree path: only this element and below (a folder, or a POU with its members). |
+| `pathPrefix` | `string?` | `null` | Optional caret-separated tree path: only this element and below (a PLC project, a folder, or a POU with its members). Unknown path = [Error]. |
 | `kind` | `string?` | `null` | Optional kind filter: POU, INTERFACE, DUT, GVL or MEMBER. |
 | `contextLines` | `int` | `1` | Context lines before and after each hit, 0–10. Default 1. |
 | `limit` | `int?` | `null` | Hits per page: default 100, max 1000 (0 = 1000). |
@@ -1993,21 +1993,23 @@ Create a real-time task for a PLC and link it to the PLC project. Creates the ta
 
 ### `twincat_plcopen_export`
 
-Export one or more PLC objects to a PLCopen XML file.
+Export one or more PLC objects to a PLCopen XML file. The file keeps their folders in the PLC project. An [Error] names objects the XAE exported without content (such a file cannot be imported).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `filePath` | `string` |  | Absolute path of the XML file to write. |
 | `selector` | `string` |  | ';'-separated dotted object names relative to the PLC project, e.g. "POUs.FB_Foo;POUs.MAIN" (a bare name without its container fails). |
+| `plcProjectName` | `string?` | `null` |  |
 
 ### `twincat_plcopen_import`
 
-Import objects from a PLCopen XML file into the PLC project. Logs the XAE out first (refused if that fails).
+Import objects from a PLCopen XML file into a PLC project. Existing objects are replaced where they are; new ones go into the folder the file names (project root if it names none). Logs the XAE out first (refused if that fails). Verified against the PLC tree: an object that did not arrive or a "<Name>_1" copy that was not asked for is an [Error].
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `filePath` | `string` |  | Absolute path of the XML file to read. |
-| `conflictMode` | `string?` | `null` | On a name conflict: None, Rename, Replace or Skip (default, non-destructive). |
+| `conflictMode` | `string?` | `null` | On a name conflict: None (refuse), Rename (import as <Name>_1), Replace or Skip (default, non-destructive). |
+| `plcProjectName` | `string?` | `null` |  |
 
 ## Profinet
 

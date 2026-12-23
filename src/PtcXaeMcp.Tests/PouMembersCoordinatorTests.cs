@@ -416,8 +416,8 @@ public class PouMembersCoordinatorTests
     [InlineData(null, 3)]   // default = Skip (non-destructive)
     [InlineData("", 3)]
     [InlineData("none", 0)]
-    [InlineData("Rename", 1)]
-    [InlineData("REPLACE", 2)]
+    [InlineData("Rename", 2)]
+    [InlineData("REPLACE", 1)]
     [InlineData("skip", 3)]
     public void MapConflictMode_KnownValues_MapToExpectedCode(string? mode, int expected)
     {
@@ -452,11 +452,15 @@ public class PouMembersCoordinatorTests
     public void PlcOpenExport_Ok_Delegates()
     {
         var fake = OpenFake();
-        var summary = new PouMembersCoordinator(fake)
-            .PlcOpenExport(@"C:\tmp\out.xml", "POUs.FB_Foo");
+        string file = Path.GetTempFileName();
+        try
+        {
+            var summary = new PouMembersCoordinator(fake).PlcOpenExport(file, "POUs.FB_Foo");
 
-        Assert.DoesNotContain("[Error]", summary);
-        Assert.Contains(fake.CallLog, c => c.StartsWith("PlcOpenExport", StringComparison.Ordinal));
+            Assert.DoesNotContain("[Error]", summary);
+            Assert.Contains(fake.CallLog, c => c.StartsWith("PlcOpenExportFrom", StringComparison.Ordinal));
+        }
+        finally { File.Delete(file); }
     }
 
     [Fact]
@@ -494,7 +498,7 @@ public class PouMembersCoordinatorTests
             var summary = new PouMembersCoordinator(fake).PlcOpenImport(file, null);
 
             Assert.DoesNotContain("[Error]", summary);
-            Assert.Contains(fake.CallLog, c => c.Contains($"PlcOpenImport({file}, 3)"));
+            Assert.Contains(fake.CallLog, c => c.StartsWith("PlcOpenImportInto(", StringComparison.Ordinal) && c.EndsWith(", mode 3)", StringComparison.Ordinal));
         }
         finally { File.Delete(file); }
     }

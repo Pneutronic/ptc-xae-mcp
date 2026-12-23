@@ -4,10 +4,8 @@ namespace PtcXaeMcp.WinForms.TwinCat;
 internal sealed partial class TwinCatComSession
 {
     // ===================================================================
-    // twincat_plc_move: PLCopen export/import on a given PLC project node.
-    // The legacy PlcOpenExport/PlcOpenImport work on the FIRST PLC project;
-    // a move exports from and imports into the project that holds the
-    // element. Verified live 2026-11-05 (TC 3.1.4026.22): the export of a
+    // PLCopen export/import on a given PLC project node (twincat_plc_move,
+    // twincat_plcopen_export / _import). Verified live 2026-11-05 (TC 3.1.4026.22): the export of a
     // top-level object (a member alone is refused: "Couldn't create
     // ExportObjects"), PlcOpenImport(file, 0, "", true) on the PLC project
     // node (folder nodes do not offer it) places the object by the file's
@@ -36,7 +34,7 @@ internal sealed partial class TwinCatComSession
         return null;
     }, OpenTimeout);
 
-    public void PlcOpenImportInto(string plcProjectPath, string filePath) => ComBusyRetry.Run<object?>(() =>
+    public void PlcOpenImportInto(string plcProjectPath, string filePath, int conflictMode = PlcOpenConflict.None) => ComBusyRetry.Run<object?>(() =>
     {
         if (string.IsNullOrWhiteSpace(filePath))
             throw new InvalidOperationException("filePath is required.");
@@ -44,7 +42,7 @@ internal sealed partial class TwinCatComSession
             throw new InvalidOperationException($"PLCopen file not found: {filePath}");
 
         dynamic project = RequirePlcProjectNode(plcProjectPath);
-        try { project.PlcOpenImport(filePath, 0, "", true); }
+        try { project.PlcOpenImport(filePath, conflictMode, "", true); }
         catch (Exception ex) when (ComCall.NotBusy(ex))
         {
             throw new InvalidOperationException(

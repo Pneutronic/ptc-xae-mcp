@@ -80,11 +80,55 @@ internal static class PlcOpenStructure
             content = new XElement(ns + "Folder", new XAttribute("Name", folders[i]), content);
         placeholder.ReplaceWith(content);
 
+        return (xml[..start] + WithLineEndsOf(fragment, structure) + xml[end..], null);
+    }
+
+    /// <summary>
+    /// Puts every top-level object for which <paramref name="folderOf"/> names a folder chain (from the PLC project root)
+    /// into that chain; null leaves the object where the file has it. An export leaves the parent folders out, and the
+    /// import then takes the project root (issue #163). Returns the new XML or the reason why not.
+    /// </summary>
+    public static (string? Xml, string? Error) Place(string xml, Func<string, IReadOnlyList<string>?> folderOf)
+    {
+        var (start, end, error) = Locate(xml);
+        if (error is not null) return (null, error);
+        string fragment = xml[start..end];
+
+        XElement structure;
+        try { structure = XElement.Parse(fragment, LoadOptions.PreserveWhitespace); }
+        catch (XmlException ex) { return (null, $"the project structure of the file is not readable XML: {ex.Message}"); }
+        XNamespace ns = structure.Name.Namespace;
+
+        foreach (XElement obj in TopLevelObjects(structure))
+        {
+            if (folderOf(NameOf(obj)) is not { } folders) continue;
+            var current = obj.Ancestors().TakeWhile(a => a != structure).Select(NameOf).Reverse();
+            if (current.SequenceEqual(folders, StringComparer.OrdinalIgnoreCase)) continue;
+
+            XElement? parent = obj.Parent;
+            RemoveWithLeadingWhitespace(obj);
+            // A folder this empties would be created by the import for nothing.
+            while (parent is not null && parent != structure && !parent.HasElements)
+            {
+                XElement? up = parent.Parent;
+                RemoveWithLeadingWhitespace(parent);
+                parent = up;
+            }
+            XElement content = obj;
+            for (int i = folders.Count - 1; i >= 0; i--)
+                content = new XElement(ns + "Folder", new XAttribute("Name", folders[i]), content);
+            structure.Add(content);
+        }
+        return (xml[..start] + WithLineEndsOf(fragment, structure) + xml[end..], null);
+    }
+
+    // The parser turned CRLF in the whitespace into LF; give the file its own line ends back.
+    private static string WithLineEndsOf(string fragment, XElement structure)
+    {
         string text = structure.ToString(SaveOptions.DisableFormatting);
-        // The parser turned CRLF in the whitespace into LF; give the file its own line ends back.
-        if (fragment.Contains("\r\n", StringComparison.Ordinal))
-            text = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal);
-        return (xml[..start] + text + xml[end..], null);
+        return fragment.Contains("\r\n", StringComparison.Ordinal)
+            ? text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal)
+            : text;
     }
 
     /// <summary>

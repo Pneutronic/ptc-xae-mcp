@@ -29,27 +29,41 @@ internal sealed partial class TwinCatComSession
         return sb.ToString();
     }, OpenTimeout);
 
-    public IReadOnlyList<PouEntry> ListPous() => ComBusyRetry.Run(() =>
+    public IReadOnlyList<PlcProjectRef> ListPlcProjects() => ComBusyRetry.Run(() =>
     {
         dynamic dte = GetActiveTcDte();
-        dynamic? plcProj = FindPlcSourceProjectNode(dte);
-        if (plcProj is null) return (IReadOnlyList<PouEntry>)Array.Empty<PouEntry>();
-
-        var results = new List<PouEntry>();
-        WalkPlcTree(plcProj!, results, depth: 0, maxDepth: 12);
-        return results;
+        return (IReadOnlyList<PlcProjectRef>)PlcProjectNodes((object)dte).Select(p => p.Ref).ToList();
     }, OpenTimeout);
 
-    public IReadOnlyList<PouEntry> ListPlcElements() => ComBusyRetry.Run(() =>
+    public IReadOnlyList<PouEntry> ListPous(string? underPath = null) => WalkPlcProjects(underPath, allKinds: false);
+
+    public IReadOnlyList<PouEntry> ListPlcElements(string? underPath = null) => WalkPlcProjects(underPath, allKinds: true);
+
+    // Issue #164: every PLC project of the solution, not only the first one.
+    private static IReadOnlyList<PouEntry> WalkPlcProjects(string? underPath, bool allKinds) => ComBusyRetry.Run(() =>
     {
         dynamic dte = GetActiveTcDte();
-        dynamic? plcProj = FindPlcSourceProjectNode(dte);
-        if (plcProj is null) return (IReadOnlyList<PouEntry>)Array.Empty<PouEntry>();
-
         var results = new List<PouEntry>();
-        WalkPlcTree(plcProj!, results, depth: 0, maxDepth: 12, allKinds: true);
-        return results;
+        foreach (var (project, nested) in PlcProjectNodes((object)dte))
+            if (project.Covers(underPath))
+                WalkPlcTree((dynamic)nested, results, depth: 0, maxDepth: 12, allKinds: allKinds);
+        return (IReadOnlyList<PouEntry>)results;
     }, OpenTimeout);
+
+    // The same path twice (two TwinCAT projects in one solution with a PLC of the same name) is listed once: a path resolves to one node.
+    private static List<(PlcProjectRef Ref, object Nested)> PlcProjectNodes(object dte)
+    {
+        var nodes = new List<(PlcProjectRef Ref, object Nested)>();
+        List<PlcSourceProject> projects = EnumeratePlcSourceProjects((dynamic)dte);
+        foreach (var p in projects)
+        {
+            string path = ComCall.ReadProp(() => (string?)((dynamic)p.Nested).PathName ?? "", "");
+            if (path.Length == 0) path = $"{p.Path}^{p.ProjectName}";
+            if (!nodes.Any(n => string.Equals(n.Ref.Path, path, StringComparison.OrdinalIgnoreCase)))
+                nodes.Add((new PlcProjectRef(p.Name, p.ProjectName, path), p.Nested));
+        }
+        return nodes;
+    }
 
     public PouBody ReadPou(string treePath) => ComBusyRetry.Run(() =>
     {

@@ -1,6 +1,19 @@
+using System.Text.RegularExpressions;
 using System.Xml;
 
 namespace PtcXaeMcp.WinForms.TwinCat;
+
+/// <summary>
+/// The options PlcOpenImport takes, as numbered in the type library (TCatSysManagerLib, PLCIMPORTOPTIONS). Replace and
+/// Rename were swapped here until issue #163: "Replace" then created "&lt;Name&gt;_1" copies.
+/// </summary>
+internal static class PlcOpenConflict
+{
+    public const int None = 0;
+    public const int Replace = 1;
+    public const int Rename = 2;
+    public const int Skip = 3;
+}
 
 /// <summary>
 /// Read-back for twincat_plcopen_import (issue #152, B-14). The import call itself reports nothing
@@ -46,11 +59,35 @@ internal static class PlcOpenImportCheck
     }
 
     /// <summary>
+    /// The PLCopen "data" elements without content, each as "object: data name". The schema requires one element inside, so
+    /// the XAE refuses the whole file (issue #163: a PROPERTY it exported as an empty element).
+    /// </summary>
+    public static IReadOnlyList<string> IncompleteData(string xml)
+    {
+        var doc = new XmlDocument { XmlResolver = null };
+        using (var reader = XmlReader.Create(new StringReader(xml),
+                   new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
+            doc.Load(reader);
+
+        var found = new List<string>();
+        foreach (XmlElement data in doc.GetElementsByTagName("data", "*").OfType<XmlElement>())
+        {
+            if (data.ParentNode?.LocalName != "addData" || data.ChildNodes.OfType<XmlElement>().Any()) continue;
+            string owner = "the file";
+            for (XmlNode? n = data.ParentNode; n is XmlElement e; n = n.ParentNode)
+                if (ObjectElements.Contains(e.LocalName) && e.GetAttribute("name") is { Length: > 0 } name) { owner = name; break; }
+            string kind = data.GetAttribute("name");
+            found.Add($"{owner}: {kind[(kind.LastIndexOf('/') + 1)..]}");
+        }
+        return found;
+    }
+
+    /// <summary>
     /// Compares the file's objects with the PLC tree (non-folder entries) before and after the import.
-    /// <paramref name="conflictMode"/>: 0=None, 1=Rename, 2=Replace, 3=Skip. An object from the file that
-    /// is not in the tree afterwards, or a pre-existing object that is gone, is an error. Objects whose
-    /// tree path changed are reported as moved (live, TC 4026.22: imported objects land at the PLC
-    /// project root, and a Replace/Rename of an object in a folder leaves it at the root).
+    /// <paramref name="conflictMode"/>: a <see cref="PlcOpenConflict"/> value. An object from the file that
+    /// is not in the tree afterwards, or a pre-existing object that is gone, is an error; so is a
+    /// "&lt;Name&gt;_1" copy nobody asked for, and a Rename that made no copy. Objects whose tree path changed are
+    /// reported as moved.
     /// </summary>
     public static Outcome Evaluate(IReadOnlyList<string> fileObjects, IReadOnlyList<PouEntry> before,
         IReadOnlyList<PouEntry> after, int conflictMode)
@@ -71,9 +108,13 @@ internal static class PlcOpenImportCheck
             .Select(n => $"{n} ({beforeByName[n]} -> {afterByName[n]})")
             .ToList();
 
-        List<string> replaced = conflictMode == 2 ? conflicts : [];
-        List<string> skipped = conflictMode == 3 ? conflicts : [];
-        List<string> renamedTo = conflictMode == 1 ? otherNew : [];
+        // Every mode but Rename: a "<Name>_1" next to an object of the file means the XAE kept the old one and added a copy.
+        var copies = conflictMode == PlcOpenConflict.Rename ? [] : otherNew.Where(IsCopyOfAFileObject).ToList();
+        var copied = copies.Select(BaseName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        List<string> replaced = conflictMode == PlcOpenConflict.Replace ? conflicts.Where(n => !copied.Contains(n)).ToList() : [];
+        List<string> skipped = conflictMode == PlcOpenConflict.Skip ? conflicts : [];
+        List<string> renamedTo = conflictMode == PlcOpenConflict.Rename ? otherNew : [];
 
         string? error = null;
         if (fileObjects.Count == 0)
@@ -82,22 +123,28 @@ internal static class PlcOpenImportCheck
             error = $"{missing.Count} object(s) from the file are not in the PLC tree after the import: {string.Join(", ", missing)}.";
         else if (lostConflicts.Count > 0)
             error = $"object(s) that existed before are gone after the import: {string.Join(", ", lostConflicts)}.";
+        else if (copies.Count > 0)
+            error = $"the XAE left the existing object(s) unchanged and created {copies.Count} cop{(copies.Count == 1 ? "y" : "ies")} instead: " +
+                    $"{string.Join(", ", copies.Select(c => afterByName[c]))}. Delete the copies with twincat_plc_delete.";
+        else if (conflictMode == PlcOpenConflict.Rename && renamedTo.Count < conflicts.Count)
+            error = $"{conflicts.Count} object(s) already existed but the XAE created only {renamedTo.Count} renamed " +
+                    $"cop{(renamedTo.Count == 1 ? "y" : "ies")}; existing objects may have been imported over: {string.Join(", ", conflicts)}.";
 
         var parts = new List<string> { $"added {added.Count}" };
-        if (conflictMode == 2) parts.Add($"replaced {replaced.Count}");
-        if (conflictMode == 3) parts.Add($"skipped {skipped.Count} (already existed)");
-        if (conflictMode == 1) parts.Add($"renamed {renamedTo.Count}{(renamedTo.Count > 0 ? $" ({string.Join(", ", renamedTo)})" : "")}");
-        if (conflictMode == 0 && conflicts.Count > 0) parts.Add($"{conflicts.Count} already existed (conflictMode=None)");
+        if (conflictMode == PlcOpenConflict.Replace) parts.Add($"replaced {replaced.Count}");
+        if (conflictMode == PlcOpenConflict.Skip) parts.Add($"skipped {skipped.Count} (already existed)");
+        if (conflictMode == PlcOpenConflict.Rename) parts.Add($"renamed {renamedTo.Count}{(renamedTo.Count > 0 ? $" ({string.Join(", ", renamedTo)})" : "")}");
+        if (conflictMode == PlcOpenConflict.None && conflicts.Count > 0) parts.Add($"{conflicts.Count} already existed (conflictMode=None)");
         string summary = string.Join(", ", parts) +
                          (added.Count > 0 ? $" [{string.Join(", ", added)}]" : "") +
-                         (conflictMode == 2 && replaced.Count > 0 ? $"; replaced: {string.Join(", ", replaced)} (present after the import; content not compared)" : "") +
-                         (conflictMode == 1 && conflicts.Count > renamedTo.Count
-                             ? $"; NOTE: {conflicts.Count} object(s) already existed but TwinCAT created only {renamedTo.Count} renamed " +
-                               $"cop{(renamedTo.Count == 1 ? "y" : "ies")} — the existing names were imported over"
-                             : "") +
+                         (conflictMode == PlcOpenConflict.Replace && replaced.Count > 0 ? $"; replaced: {string.Join(", ", replaced)} (present after the import; content not compared)" : "") +
                          (moved.Count > 0 ? $"; moved: {string.Join(", ", moved)}" : "");
-        bool settled = error is null && (conflictMode != 1 || renamedTo.Count >= conflicts.Count);
+        bool settled = error is null;
         return new Outcome(added, replaced, skipped, renamedTo, missing, summary, error, settled);
+
+        bool IsCopyOfAFileObject(string n) => Regex.IsMatch(n, @"_\d+$", RegexOptions.CultureInvariant) && inFile.Contains(BaseName(n));
+
+        static string BaseName(string n) => n[..n.LastIndexOf('_')];
 
         static Dictionary<string, string> ByName(IReadOnlyList<PouEntry> entries)
         {

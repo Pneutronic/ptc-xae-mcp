@@ -21,18 +21,32 @@ internal sealed partial class FakeTwinCatSession
     public Exception? CreateGvlThrows { get; set; }
     public Exception? CreateInterfaceThrows { get; set; }
 
-    public IReadOnlyList<PouEntry> ListPlcElements()
+    /// <summary>The PLC projects of the solution; empty = one project "Plc" that holds every entry of <see cref="Pous"/>.</summary>
+    public List<PlcProjectRef> PlcTreeProjects { get; } = new();
+
+    public IReadOnlyList<PlcProjectRef> ListPlcProjects()
+    {
+        CallLog.Add("ListPlcProjects()");
+        return PlcTreeProjects.Count > 0 ? PlcTreeProjects : [new PlcProjectRef("Plc", "Plc Project", "TIPC^Plc^Plc Project")];
+    }
+
+    // Like the XAE: an element belongs to the PLC project its path starts with.
+    private IReadOnlyList<PouEntry> PousUnder(string? underPath) => PlcTreeProjects.Count == 0
+        ? Pous
+        : Pous.Where(e => PlcTreeProjects.Any(p => p.Covers(underPath) && p.Covers(e.Path))).ToList();
+
+    public IReadOnlyList<PouEntry> ListPlcElements(string? underPath = null)
     {
         CallLog.Add("ListPlcElements()");
         if (ListPousThrows is not null) throw ListPousThrows;
-        return Pous;
+        return PousUnder(underPath);
     }
 
-    public IReadOnlyList<PouEntry> ListPous()
+    public IReadOnlyList<PouEntry> ListPous(string? underPath = null)
     {
         CallLog.Add("ListPous()");
         if (ListPousThrows is not null) throw ListPousThrows;
-        return Pous;
+        return PousUnder(underPath);
     }
 
     /// <summary>Texts the "XAE" holds, keyed "&lt;plcName&gt;|&lt;relative source path&gt;"; a missing key throws like an absent tree node.</summary>

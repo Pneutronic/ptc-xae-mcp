@@ -63,6 +63,16 @@ internal sealed partial class PlcObjectCoordinator
             || path.Equals(prefix, StringComparison.OrdinalIgnoreCase)
             || path.StartsWith(prefix + "^", StringComparison.OrdinalIgnoreCase);
 
+        // Issue #164: a prefix no PLC project holds is refused; "0 elements searched" reads as "not there".
+        IReadOnlyList<PlcProjectRef> projects;
+        try { projects = session.ListPlcProjects(); }
+        catch (Exception ex) { return PlcSearchResult.Error(McpErrors.EnsureError(ComCall.IsBusy(ex) ? ComCall.Describe(ex) : ex.Message)); }
+        var inScopeProjects = prefix is null ? projects : projects.Where(p => p.Overlaps(prefix)).ToList();
+        if (prefix is not null && inScopeProjects.Count == 0)
+            return PlcSearchResult.Error($"[Error] pathPrefix '{prefix}' is in no PLC project of the open solution. " +
+                (projects.Count == 0 ? "It has none that is loaded." : $"PLC projects: {string.Join(", ", projects.Select(p => $"'{p.Path}'"))}.") +
+                " Nothing was searched.");
+
         var matches = new List<PlcSearchMatch>();
         var skipped = new List<PlcSearchSkip>();
         int searched = 0;
@@ -103,7 +113,16 @@ internal sealed partial class PlcObjectCoordinator
         }
 
         string skippedNote = skipped.Count == 0 ? "" : $", {skipped.Count} skipped";
+        if (prefix is not null && searched == 0 && skipped.Count == 0)
+        {
+            bool exists;
+            try { exists = session.ProbePlcNode(prefix).Exists; }
+            catch (Exception ex) { return PlcSearchResult.Error(McpErrors.EnsureError(ComCall.IsBusy(ex) ? ComCall.Describe(ex) : ex.Message)); }
+            if (!exists) return PlcSearchResult.Error($"[Error] pathPrefix not found: {prefix}. Nothing was searched.");
+        }
         string searchedText = $"{searched} element{(searched == 1 ? "" : "s")} searched";
+        if (projects.Count > 1)
+            searchedText += $" in PLC project{(inScopeProjects.Count == 1 ? "" : "s")} {string.Join(", ", inScopeProjects.Select(p => p.Name))}";
         var page = Mcp.McpPaging.Apply(matches, limit, offset, SearchPage);
         if (matches.Count == 0)
             return new($"No match for '{pattern}' in {searchedText}{(skipped.Count == 0 ? "" : $" ({skipped.Count} skipped)")}.",
@@ -122,7 +141,7 @@ internal sealed partial class PlcObjectCoordinator
     // whose content XAE does not hand out are not text elements and are passed over silently.
     private IEnumerable<(string Path, PlcCatalogEntry Entry)> TextElements(string? prefix, Func<string, bool> inScope, List<PlcSearchSkip> skipped)
     {
-        foreach (var top in session.ListPlcElements())
+        foreach (var top in session.ListPlcElements(prefix))
         {
             var entry = CatalogOf(top.Path, top.ItemType, skipped);
             if (entry is null || !(entry.HasDeclaration || entry.HasImplementation)) continue;

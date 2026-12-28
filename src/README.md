@@ -19,7 +19,7 @@ Two log sinks live under `%LOCALAPPDATA%\ptc-xae-mcp\`:
 | File | Content | Rolls | Retention |
 |---|---|---|---|
 | `host-<yyyyMMdd>.log` | Global exception handlers (`AppDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`, `Application.ThreadException`), server start/stop, port-binding failures, shutdown requests (tool vs GUI), session connect/sweep, and Warning+ from ASP.NET/Kestrel/the MCP SDK | Once per UTC day | Newest N days (`PTC_XAE_MCP_LOG_KEEP_DAYS`, default 30) |
-| `activity-<yyyyMMdd-HHmmss-fff>.log` | Per-run JSON-lines trace of every MCP tool call (`McpActivityJsonLog`) | Once per test run (`StartNewRun`) | Newest N runs or M days, whichever is smaller (`PTC_XAE_MCP_LOG_KEEP_RUNS` default 50 / `PTC_XAE_MCP_LOG_KEEP_DAYS` default 30) |
+| `activity-<yyyyMMdd-HHmmss-fff>.log` | Per-run JSON-lines trace of every MCP tool call (`McpActivityJsonLog`) | At the first tool call after the start, and on *Clear* in the Activity view (`StartNewRun`) | Newest N runs or M days, whichever is smaller (`PTC_XAE_MCP_LOG_KEEP_RUNS` default 50 / `PTC_XAE_MCP_LOG_KEEP_DAYS` default 30) |
 
 Both sinks are best-effort and never throw into a caller. `GET /health` on port 5010 reports the exact current-file paths (`hostLog`, `activityLog`) alongside the usual status fields.
 

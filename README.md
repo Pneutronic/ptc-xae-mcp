@@ -330,16 +330,23 @@ by itself; to run it again on purpose, use a new key. The same key with other ar
 `twincat_receipt_get` shows the receipt. Receipts are kept for seven days in
 `%LOCALAPPDATA%\ptc-xae-mcp\receipts.jsonl` (no tool can read or write that file). Without a key everything works as before.
 
-**No telemetry.** The server makes no network connections of its own: no
-usage statistics, no license check, nothing is sent to Pneutronic or anyone
-else. The only outbound traffic is ADS to the TwinCAT targets you address
-through the tools (and, when you configure it, the ADS-over-MQTT broker of
-your TwinCAT router). The one exception is the **update check**, which is off
-by default and only ever runs when you switch it on in *Settings…* or click
-*Menu → Check for updates…*; it sends a single request to github.com with the
-product name and version and downloads nothing (see
-[SECURITY.md](SECURITY.md#update-check-opt-in)). Logs stay in
-`%LOCALAPPDATA%\ptc-xae-mcp\` on your machine.
+**No telemetry.** No usage statistics, no crash reports, no license check:
+nothing is sent to Pneutronic. The app connects to the systems you address
+through the tools: TwinCAT targets over ADS (and, when you configure it, the
+ADS-over-MQTT broker of your TwinCAT router), a TwinCAT HMI server, and the web
+page given to `twincat_hmi_check_liveview`. The only other connection is the
+**update check**, which is off by default and only ever runs when you switch it
+on in *Settings…* or click *Menu → Check for updates…*; it sends a single
+request to github.com with the product name and version and downloads nothing
+(see [SECURITY.md](SECURITY.md#update-check-opt-in)).
+
+## Privacy
+
+Tool results go to the MCP client you connect, and the client may send them to
+its AI provider. The logs stay on your machine; the activity log contains tool
+arguments and results in plain text, including PLC source and variable values.
+What is stored where, for how long, how to delete it and which connections the
+app opens: [PRIVACY.md](PRIVACY.md).
 
 ## Logs
 
@@ -348,11 +355,11 @@ Two rolling log sinks live under `%LOCALAPPDATA%\ptc-xae-mcp\`:
 | File | Content |
 |---|---|
 | `host-<yyyyMMdd>.log` | Global exceptions, server start/stop, session connects, warnings from ASP.NET/Kestrel/the MCP SDK |
-| `activity-<yyyyMMdd-HHmmss-fff>.log` | Per-run JSON-lines trace of every MCP tool call |
+| `activity-<yyyyMMdd-HHmmss-fff>.log` | Per-run JSON-lines trace of every MCP tool call with arguments and result |
 
 See [src/README.md](src/README.md#logs) for retention
-settings and environment variables. `/health` reports the exact current file
-paths.
+settings and environment variables, and [PRIVACY.md](PRIVACY.md) for every other file
+the app writes. `/health` reports the exact current file paths.
 
 ## License and trademarks
 

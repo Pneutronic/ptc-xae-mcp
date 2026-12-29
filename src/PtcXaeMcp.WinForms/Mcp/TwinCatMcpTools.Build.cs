@@ -42,6 +42,8 @@ internal sealed partial class TwinCatMcpTools
                  "overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. " +
                  "With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only " +
                  "objects a task's program reaches are compiled). " +
+                 "After a successful build, [Warn] when a PLC declares AT %I*/%Q* variables but its instance shows no " +
+                 "process-image nodes (call twincat_plc_refresh_contexts). " +
                  "The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.")]
     public string BuildPlc(
         RequestContext<CallToolRequestParams> context,
@@ -77,6 +79,8 @@ internal sealed partial class TwinCatMcpTools
                  "overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. " +
                  "With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only " +
                  "objects a task's program reaches are compiled). " +
+                 "After a successful build, [Warn] when a PLC declares AT %I*/%Q* variables but its instance shows no " +
+                 "process-image nodes (call twincat_plc_refresh_contexts). " +
                  "The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.")]
     public string BuildSolution(
         RequestContext<CallToolRequestParams> context,

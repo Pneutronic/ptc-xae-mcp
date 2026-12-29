@@ -75,6 +75,9 @@ internal sealed class RealtimeCoordinator(ITwinCatSession session)
         var target = ResolveCpu(settings, cpu, out error);
         if (target is null) return error!;
 
+        foreach (var t in tasks.Where(t => t.Settings.CycleTime100ns is null))
+            warnings.Add($"[Warn] The cycle time of task '{t.Settings.Name}' is unreadable; whether the base time divides it was not checked.");
+
         var inexact = InexactTasks(tasks, ticks);
         if (inexact.Count > 0)
             return $"[Error] Base time {RealtimeSettingsXml.Describe(ticks)} does not divide the cycle time of {string.Join(", ", inexact)}. " +

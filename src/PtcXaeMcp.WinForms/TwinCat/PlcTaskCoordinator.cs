@@ -158,6 +158,10 @@ internal sealed class PlcTaskCoordinator(ITwinCatSession session)
             $"Project {save}. Takes effect with the next Activate Configuration (twincat_activate_config).",
         };
         lines.AddRange(warnings);
+        lines.AddRange(save == "saved"
+            ? PlcTaskObjectCheck.Compare(session.ActiveSolutionPath(),
+                [new PlcTaskLink(context.PlcName, link.Name, link.Path, link.LinkedTask)], timing.CycleTime100ns, timing.Priority)
+            : ["[Warn] The project was not saved, so the PLC task object (.TcTTO) was not compared with the task."]);
         return string.Join(Environment.NewLine, lines);
     }
 

@@ -54,7 +54,10 @@ internal sealed partial class TwinCatComSession
             dynamic? parent = LookupTreeItemOrNull(sysMan, prefix);
             if (parent is null) continue;
             var children = new List<string>();
-            int count = ChildCountOf(parent);
+            // Child(i) leaves out process-image folders; under TIPC they decide which hint the message gives.
+            if (prefix.StartsWith("TIPC^", StringComparison.OrdinalIgnoreCase))
+                foreach (object child in (List<object>)AllChildren((object)parent)) children.Add((string)NameOf(child));
+            int count = children.Count == 0 ? ChildCountOf(parent) : 0;
             for (int i = 1; i <= count && children.Count <= LinkFailureDiagnosis.MaxChildrenListed; i++)
             {
                 dynamic? child = ChildAt(parent, i);

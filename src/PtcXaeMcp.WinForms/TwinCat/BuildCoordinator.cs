@@ -168,28 +168,28 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
         CheckedBuild(null, allProjects: true, ignoreStaleFiles, expectSymbols, () =>
         {
             var r = session.BuildSolution();
-            return (FormatBuildResult(r), r.Log);
+            return (PlcProcessImageCheck.Append(session, FormatBuildResult(r), r.Success, null), r.Log);
         });
 
     public BuildOutcome BuildPlcDetailed(string? plcProjectName, bool ignoreStaleFiles = false, IEnumerable<string>? expectSymbols = null) =>
         CheckedBuild(plcProjectName, allProjects: false, ignoreStaleFiles, expectSymbols, () =>
         {
             var r = session.BuildPlc(plcProjectName);
-            return (FormatBuildResult(r), r.Log);
+            return (PlcProcessImageCheck.Append(session, FormatBuildResult(r), r.Success, plcProjectName), r.Log);
         });
 
     public BuildOutcome RebuildSolutionDetailed(bool ignoreStaleFiles = false, IEnumerable<string>? expectSymbols = null) =>
         CheckedBuild(null, allProjects: true, ignoreStaleFiles, expectSymbols, () =>
         {
             var r = session.RebuildSolution();
-            return (FormatRebuildResult(r), r.Log);
+            return (PlcProcessImageCheck.Append(session, FormatRebuildResult(r), r.Success, null), r.Log);
         });
 
     public BuildOutcome RebuildPlcDetailed(string? plcProjectName, bool ignoreStaleFiles = false, IEnumerable<string>? expectSymbols = null) =>
         CheckedBuild(plcProjectName, allProjects: false, ignoreStaleFiles, expectSymbols, () =>
         {
             var r = session.RebuildPlc(plcProjectName);
-            return (FormatRebuildResult(r), r.Log);
+            return (PlcProcessImageCheck.Append(session, FormatRebuildResult(r), r.Success, plcProjectName), r.Log);
         });
 
     /// <summary>"Check all objects" of a PLC project, with the same preflights as a build.</summary>

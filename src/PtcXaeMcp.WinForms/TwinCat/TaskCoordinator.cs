@@ -23,8 +23,9 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
     };
 
     /// <summary>One task as the list reports it.</summary>
-    internal sealed record TaskEntry(TaskSettings Settings, bool HasImage, bool PlcLinked)
+    internal sealed record TaskEntry(TaskSettings Settings, bool HasImage, IReadOnlyList<PlcTaskLink> References)
     {
+        public bool PlcLinked => References.Count > 0;
         public string Kind => TaskKind.Of(Settings.Path, HasImage, PlcLinked);
     }
 
@@ -145,12 +146,27 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
         // The PLC instance keeps its own copy of the cycle time; it is brought in line before the save.
         var contextLines = new List<string>();
         bool cycleLanded = ticks is not null && after.CycleTime100ns == ticks;
+        bool priorityLanded = priority is not null && after.Priority == priority;
         if (cycleLanded && resolved.PlcLinked)
             SyncPlcContexts(target.Name, PlcInstanceContextXml.ObjectIdOf(afterXml), ticks!.Value, contextLines);
+        else if (cycleLanded && target.Path.StartsWith("TIRT^", StringComparison.OrdinalIgnoreCase))
+            contextLines.Add((resolved.HasImage ? "" : "[Warn] ") +
+                             $"No PLC task reference is seen to link '{target.Name}': the task context of the PLC instances and the PLC " +
+                             "task object (.TcTTO) were neither updated nor checked.");
 
         string save;
         try { session.SaveAll(); save = "saved"; }
         catch (Exception ex) { save = $"save failed: {ComCall.Describe(ex)} — call twincat_save_project"; }
+
+        // The PLC task object in the PLC project is another copy; compared on the files the save has just written.
+        if ((cycleLanded || priorityLanded) && resolved.PlcLinked)
+        {
+            if (save == "saved")
+                contextLines.AddRange(PlcTaskObjectCheck.Compare(session.ActiveSolutionPath(), resolved.References,
+                    cycleLanded ? ticks : null, priorityLanded ? priority : null));
+            else
+                contextLines.Add("[Warn] The project was not saved, so the PLC task object (.TcTTO) was not compared with the task.");
+        }
 
         var result = new List<string>
         {
@@ -170,8 +186,14 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
     {
         RealtimeSettings? settings;
         try { settings = RealtimeSettingsXml.Parse(session.ProduceTreeItemXml(RealtimeSettingsXml.TreePath)); }
-        catch (Exception ex) when (!ComCall.IsBusy(ex)) { return; }
-        var bases = settings?.Cpus.Where(c => c.BaseTime100ns is > 0).Select(c => c.BaseTime100ns!.Value).Distinct().ToList() ?? [];
+        catch (Exception ex) when (!ComCall.IsBusy(ex)) { settings = null; }
+        if (settings is null || settings.Cpus.Count == 0 || settings.Cpus.Any(c => c.BaseTime100ns is not > 0))
+        {
+            lines.Add($"[Warn] The base time of the real-time settings could not be read; whether {PlcTaskCoordinator.DescribeCycle(ticks)} " +
+                      "is a multiple of it was not checked (twincat_realtime_settings).");
+            return;
+        }
+        var bases = settings.Cpus.Where(c => c.BaseTime100ns is > 0).Select(c => c.BaseTime100ns!.Value).Distinct().ToList();
         if (bases.Count == 1 && ticks % bases[0] != 0)
             lines.Add($"[Warn] The cycle time {PlcTaskCoordinator.DescribeCycle(ticks)} is not a whole multiple of the base time " +
                       $"{RealtimeSettingsXml.Describe(bases[0])} (twincat_realtime_settings); choose a multiple or change the base time with twincat_set_base_time.");
@@ -195,14 +217,23 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
         }
 
         var refresher = new PlcContextRefresher(session);
+        bool anyContext = false;
         foreach (string instance in instances)
         {
             try
             {
                 string before = session.ProduceTreeItemXml(instance);
-                if (PlcInstanceContextXml.BuildCycleUpdate(before, taskName, taskObjectId, wantedNs) is null) continue;
-                string old = Describe(PlcInstanceContextXml.Parse(before, instance)
-                    .FirstOrDefault(c => string.Equals(c.TaskName, taskName, StringComparison.OrdinalIgnoreCase))?.CycleTimeNs);
+                var cycles = PlcInstanceContextXml.CyclesOfTask(before, taskName, taskObjectId);
+                if (cycles.Count == 0) continue;
+                anyContext = true;
+                if (PlcInstanceContextXml.BuildCycleUpdate(before, taskName, taskObjectId, wantedNs) is null)
+                {
+                    if (cycles.Any(c => c is null))
+                        lines.Add($"[Warn] PLC instance '{instance}': the cycle time in the task context of '{taskName}' is unreadable and " +
+                                  "was not checked. Check it in the XAE (PLC instance > Context) before activating.");
+                    continue;
+                }
+                string old = Describe(cycles.FirstOrDefault(c => c != wantedNs));
 
                 var r = refresher.Refresh(instance);
                 if (r.Problem is not null)
@@ -224,8 +255,12 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
             {
                 lines.Add($"[Warn] PLC instance '{instance}': the cycle time of '{taskName}' in its task context could not be updated " +
                           $"({ComCall.Describe(ex).Replace("[Error] ", "")}). Check it in the XAE (PLC instance > Context) before activating.");
+                anyContext = true;
             }
         }
+        if (!anyContext)
+            lines.Add($"[Warn] No PLC instance has a task context of '{taskName}': its copy of the cycle time was not updated. " +
+                      "Build the PLC and check it in the XAE (PLC instance > Context) before activating.");
     }
 
     // Fallback when the XAE did not take the value over by itself: the complete Contexts list with the one value changed.
@@ -354,21 +389,30 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
 
     internal List<TaskEntry> ReadAll(List<string> warnings)
     {
-        var links = new List<string>();
+        var links = new List<PlcTaskLink>();
         try { links.AddRange(session.ListPlcTaskLinks()); }
         catch (Exception ex) when (!ComCall.IsBusy(ex))
         {
             warnings.Add($"[Warn] The PLC task references could not be read ({ComCall.Describe(ex).Replace("[Error] ", "")}); kind 'plc' is not reported.");
         }
 
+        foreach (var reference in links.Where(l => string.IsNullOrWhiteSpace(l.LinkedTask)))
+            warnings.Add($"[Warn] PLC task reference '{reference.Path}': its LinkedTask is empty or unreadable, so the task it belongs " +
+                         "to is not reported as kind 'plc'. Check the reference in the XAE.");
+
         var tasks = new List<TaskEntry>();
         foreach (string path in session.ListTaskPaths())
         {
             var settings = TaskDefXml.Parse(session.ProduceTreeItemXml(path), path);
-            if (settings is null) continue;
+            if (settings is null)
+            {
+                warnings.Add($"[Warn] Task '{path}' carries no readable TaskDef: it is not listed, and its priority and AMS port are " +
+                             "not checked for collisions.");
+                continue;
+            }
             bool image = session.ListAllTreeChildren(path).Any(c => c.ItemType == ImageItemType);
-            bool linked = links.Any(l => LinksTo(l, settings));
-            tasks.Add(new TaskEntry(settings, image, linked));
+            var references = links.Where(l => !string.IsNullOrWhiteSpace(l.LinkedTask) && LinksTo(l.LinkedTask, settings)).ToList();
+            tasks.Add(new TaskEntry(settings, image, references));
         }
         return tasks;
     }

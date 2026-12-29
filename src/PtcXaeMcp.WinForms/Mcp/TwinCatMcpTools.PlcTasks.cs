@@ -14,7 +14,8 @@ internal sealed partial class TwinCatMcpTools
                  "priority outside 1..63 or used by another task under TIRT or TINC (NC SAF/SVB; listed), unknown PLC project or " +
                  "PROGRAM. Logs the XAE out first. The XAE may adjust cycle time or priority silently: the result shows the read-back " +
                  "values and warns on a difference. If a later step fails, the [Error] names what was created and how to finish or " +
-                 "remove it. Saves on success; effective at the next Activate Configuration.")]
+                 "remove it. Saves on success, then compares the PLC project's task object (.TcTTO) with the task ([Warn] when it differs). " +
+                 "Effective at the next Activate Configuration.")]
     public string PlcTaskCreate(
         [Description("New task name (IEC identifier), e.g. 'FastTask'; the PLC task reference gets the same name.")] string name,
         [Description("Cycle time in ms, > 0 and a multiple of 0.0001 ms (100 ns), e.g. 10 or 0.5.")] double cycleTimeMs,

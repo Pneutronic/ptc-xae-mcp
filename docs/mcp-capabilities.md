@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-263 tools, generated from the source attributes — one section per
+264 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -41,7 +41,7 @@
 - [PlcControl](#plccontrol) (4)
 - [PlcEntries](#plcentries) (2)
 - [PlcInstanceSettings](#plcinstancesettings) (6)
-- [PlcObjects](#plcobjects) (7)
+- [PlcObjects](#plcobjects) (8)
 - [PlcOnlineStatus](#plconlinestatus) (1)
 - [PlcProjectInfo](#plcprojectinfo) (1)
 - [PlcProjectLifecycle](#plcprojectlifecycle) (8)
@@ -1784,6 +1784,7 @@ Create a PLC element (POU, DUT, GVL, member, folder, …) under parentPath. kind
 | `implLanguage` | `string?` | `null` | ST, IL, SFC, FBD, CFC or LD (POUs and members). Default ST. |
 | `accessors` | `string?` | `null` | PROPERTY only: GET, SET or BOTH (default). |
 | `implementation` | `string?` | `null` | Optional body written right after creation: ST text, or XAE's XML for SFC/FBD/CFC/LD. |
+| `excludeFromBuild` | `bool?` | `null` | POU, DUT, GVL, INTERFACE only: true excludes the new element from build (see twincat_plc_exclude_from_build). |
 
 ### `twincat_plc_read`
 
@@ -1841,6 +1842,16 @@ Move a PLC element into another folder, keeping its object GUIDs. kind POU, INTE
 | `path` | `string` |  | Caret-separated tree path of the element. |
 | `kind` | `string` |  | Kind the node must have: POU, INTERFACE, DUT, GVL or MEMBER (checked first). |
 | `targetFolderPath` | `string` |  | Caret-separated tree path of the existing target folder or the PLC project node; for MEMBER a folder in the same POU/INTERFACE or that POU/INTERFACE. |
+
+### `twincat_plc_exclude_from_build`
+
+Read or set ExcludeFromBuild of a PLC element that has its own file. POU, DUT, GVL, INTERFACE, …; not a MEMBER or FOLDER. Without exclude it only reads the saved .plcproj. With exclude it saves the whole solution, closes it, edits the element's Compile item in the .plcproj, reopens and reads back; editors and the Error List are lost with the reload. Setting the value it already has changes nothing further. Logs the XAE out first (refused if that fails).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | `string` |  | Caret-separated tree path of the element. |
+| `kind` | `string` |  | Kind the node must have, e.g. POU, DUT, GVL, INTERFACE. |
+| `exclude` | `bool?` | `null` | true excludes, false includes; omit to read. |
 
 ## PlcOnlineStatus
 
@@ -2473,7 +2484,7 @@ Export recorded scope data to a file next to the open solution. Returns the writ
 
 ### `twincat_start_scope_record`
 
-Start a TwinCAT Scope recording. Does not check the current state: call twincat_get_scope_record_state first. [Error] if the start fails or no scope project exists.
+Start a TwinCAT Scope recording. Does not check the current state: call twincat_get_scope_record_state first. [Error] with the XAE Error List text if the XAE refuses (e.g. the project holds a recorded .svdx) or no scope project exists; the result says when the start could not be confirmed.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -2481,7 +2492,7 @@ Start a TwinCAT Scope recording. Does not check the current state: call twincat_
 
 ### `twincat_stop_scope_record`
 
-Stop the active TwinCAT Scope recording. The scope then enters 'Reply' state; save the data with twincat_save_scope_data or twincat_export_scope_data. [Error] if the stop fails.
+Stop the active TwinCAT Scope recording. The scope then enters 'Reply' state; save the data with twincat_save_scope_data or twincat_export_scope_data. [Error] if the stop fails; the result says when it could not be confirmed.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

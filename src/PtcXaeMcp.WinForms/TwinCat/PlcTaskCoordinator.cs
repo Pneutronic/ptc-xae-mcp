@@ -71,6 +71,9 @@ internal sealed class PlcTaskCoordinator(ITwinCatSession session)
                 return $"[Error] PLC '{context.PlcName}' has no PROGRAM '{program}' (PROGRAMs: {Join(context.Programs)}). " +
                        "Create it first (twincat_plc_create kind=POU subtype=PROGRAM) or omit program. Nothing was changed.";
             program = known; // the name as the project spells it
+            if (PlcCompileItems.IsExcludedObject(session.ActiveSolutionPath(), context.PlcName, program))
+                return $"[Error] PROGRAM '{program}' of PLC '{context.PlcName}' is excluded from build; a task cannot call it. " +
+                       "Include it first (twincat_plc_exclude_from_build, exclude=false) or omit program. Nothing was changed.";
         }
 
         var warnings = new List<string>();

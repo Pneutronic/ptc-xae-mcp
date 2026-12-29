@@ -100,7 +100,12 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
 
         // Infosys: IN_PLACE passes an empty name.
         string passName = parsed == PlcProjectAddMode.InPlace ? string.Empty : effective;
-        if (!TryCreate(passName, (int)parsed, path, vInfoNull: false, out string created, out error)) return error!;
+        // COPY/MOVE put a folder named after the file or the project next to the solution.
+        var newFolders = parsed == PlcProjectAddMode.InPlace ? [] : ProjectFolderCandidates(Path.GetFileNameWithoutExtension(path))
+            .Concat(ProjectFolderCandidates(effective)).Distinct(StringComparer.OrdinalIgnoreCase).Where(d => !Directory.Exists(d)).ToList();
+        if (!TryCreate(passName, (int)parsed, path, vInfoNull: false, out string created, out error))
+            return error + (parsed == PlcProjectAddMode.InPlace ? "" : DescribeFailedTakeIn(effective, before, newFolders,
+                movedFrom: parsed == PlcProjectAddMode.Move ? path : null));
 
         string modeText = parsed switch
         {
@@ -149,7 +154,9 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
         if (error is not null) return error;
 
         // Infosys: TIPC.CreateChild(name, 0, null, pfad) — the name IS honoured for a .tpzip (live 2026-10-07).
-        if (!TryCreate(name, 0, tpzipPath, vInfoNull: true, out string created, out error)) return error!;
+        var newFolders = ProjectFolderCandidates(name).Where(d => !Directory.Exists(d)).ToList();
+        if (!TryCreate(name, 0, tpzipPath, vInfoNull: true, out string created, out error))
+            return error + DescribeFailedTakeIn(name, before, newFolders, movedFrom: null);
         return ReadBackNewProject(name, before, created, $"Imported '{tpzipPath}' as PLC project '{name}'.");
     }
 
@@ -403,6 +410,26 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
         // Only feeds the clean-up after a failed create; the XAE call itself reports real failures.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { }
         return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // A failed add_existing/import. Nothing is removed: after a MOVE the new folder may hold the only copy.
+    private string DescribeFailedTakeIn(string name, IReadOnlyList<string> before, IReadOnlyList<string> newFolders, string? movedFrom)
+    {
+        bool read = TryListNames(out var after, out _);
+        if (read && after.Count(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) >
+                    before.Count(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
+            return $" TIPC lists '{name}' now: the project was added despite the error. Check it with twincat_plc_list and save with twincat_save_project.";
+
+        var present = newFolders.Where(Directory.Exists).ToList();
+        string unread = read ? "" : " TIPC could not be read after the failure.";
+        if (movedFrom is null)
+            return present.Count == 0 && read ? "" : unread + DescribeLeftover(newFolders, name);
+
+        bool sourceThere = File.Exists(movedFrom);
+        if (present.Count == 0 && sourceThere && read) return "";
+        string where = present.Count > 0 ? string.Join(", ", present) : $"a new folder next to the solution";
+        string source = sourceThere ? $"{movedFrom} is still there" : $"{movedFrom} is no longer there";
+        return $"{unread} The failed MOVE may have left files in {where} ({source}). They may be the only copy: keep them until you have checked.";
     }
 
     private static string DescribeLeftover(IReadOnlyList<string> newFolders, string name)

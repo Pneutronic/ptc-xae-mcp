@@ -234,6 +234,29 @@ public sealed class PlcMoveCoordinatorTests : IDisposable
         File.ReadAllText(exportFile).Should().Be(ExportXml);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Move_OfAnExcludedPou_WarnsThatTheFlagMayBeLost(bool excluded)
+    {
+        var t = new Tree();
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(Path.Combine(_dir, "Plc.plcproj"),
+            $"<Project><Compile Include=\"POUs\\FB_X.TcPOU\"><ExcludeFromBuild>{(excluded ? "true" : "false")}</ExcludeFromBuild></Compile></Project>");
+        File.WriteAllText(Path.Combine(_dir, "M.tsproj"), "<TcSmProject><Project><Plc><Project Name=\"Plc\" PrjFilePath=\"Plc.plcproj\"/></Plc></Project></TcSmProject>");
+        t.Fake.ActiveSlnPath = Path.Combine(_dir, "S.sln");
+        File.WriteAllText(t.Fake.ActiveSlnPath,
+            "Project(\"{B1E792BE-AA5F-4E3C-8C82-674BF9C0715B}\") = \"M\", \"M.tsproj\", \"{11111111-1111-1111-1111-111111111111}\"\r\nEndProject\r\n");
+        t.Fake.MissingPlcPaths.Add(Target + "^FB_X");
+        t.Fake.OnPlcOpenImportInto = _ => t.MoveNodes(Fb, Target + "^FB_X");
+
+        string result = Coord(t).Move(Fb, "POU", Target);
+
+        result.Should().StartWith("Moved POU");
+        if (excluded) result.Should().Contain("[Warn] 'FB_X' was excluded from build before the move");
+        else result.Should().NotContain("excluded from build");
+    }
+
     [Fact]
     public void Move_MemberIntoNewSubfolderOfItsPou_ReimportsThePouInItsOwnFolder()
     {

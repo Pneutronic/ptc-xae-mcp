@@ -158,7 +158,8 @@ internal static class CompiledSymbolCheck
     /// first line an [Error] — the expectation failed, whatever the compiler said.
     /// </summary>
     internal static string Report(
-        IReadOnlyList<string> expected, IReadOnlyList<TmcSymbolIndex> tmcs, IReadOnlyList<string> tmcProblems, DateTime buildStartedUtc)
+        IReadOnlyList<string> expected, IReadOnlyList<TmcSymbolIndex> tmcs, IReadOnlyList<string> tmcProblems, DateTime buildStartedUtc,
+        IReadOnlySet<string>? excludedObjects = null)
     {
         var sb = new StringBuilder();
         if (tmcs.Count == 0)
@@ -178,9 +179,15 @@ internal static class CompiledSymbolCheck
             else found.Add(tmcs.Count == 1 ? $"{name} ({hit.Where})" : $"{name} ({hit.Where}, {System.IO.Path.GetFileName(hit.Tmc.Path)})");
         }
 
+        // The object a name belongs to is its first segment, without an array index.
+        string? ExcludedObject(string name) =>
+            name.Split('.', '[')[0] is var owner && excludedObjects?.Contains(owner) == true ? owner : null;
+        var described = missing.Select(n => ExcludedObject(n) is { } owner ? $"{n} ({owner} is excluded from build)" : n).ToList();
+        string hint = missing.All(n => ExcludedObject(n) is not null) ? "" : " " + LinkAlwaysHint;
+
         sb.AppendLine(missing.Count == 0
             ? $"Expected symbols: all {expected.Count} found in the compiled PLC."
-            : $"[Error] Expected symbols: {missing.Count} of {expected.Count} missing from the compiled PLC: {string.Join(", ", missing)}. {LinkAlwaysHint}");
+            : $"[Error] Expected symbols: {missing.Count} of {expected.Count} missing from the compiled PLC: {string.Join(", ", described)}.{hint}");
         if (found.Count > 0) sb.AppendLine(CultureInfo.InvariantCulture, $"Found: {string.Join(", ", found)}");
         foreach (var tmc in tmcs)
         {

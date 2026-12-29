@@ -555,6 +555,25 @@ public sealed class PlcProjectLifecycleTests : IDisposable
         fake.CallLog.Should().Contain($"CreatePlcProjectChild(P2,0,{tpzip},vInfoNull=True)");
     }
 
+    [Theory]
+    [InlineData("COPY")]
+    [InlineData("MOVE")]
+    public void AddExisting_Failure_NamesTheLeftoverFolder_AndNeverSuggestsDeletingAfterAMove(string mode)
+    {
+        var fake = OpenFake();
+        fake.ActiveSlnPath = Path.Combine(_dir, "sln", "S.sln");
+        Directory.CreateDirectory(Path.Combine(_dir, "sln"));
+        fake.CreatePlcProjectChildThrows = new InvalidOperationException("Cannot insert project");
+        fake.CreatePlcProjectChildLeavesFolderIn = Path.Combine(_dir, "sln");
+
+        string result = Coordinator(fake).AddExisting(Plcproj("src", "Ext", "Ext"), mode, null);
+
+        result.Should().StartWith("[Error]").And.Contain(Path.Combine(_dir, "sln", "Ext"));
+        if (mode == "MOVE") result.Should().Contain("may be the only copy").And.NotContain("remove it");
+        else result.Should().Contain("remove it by hand");
+        Directory.Exists(Path.Combine(_dir, "sln", "Ext")).Should().BeTrue();
+    }
+
     // ---- export ----------------------------------------------------------------------------
 
     [Fact]

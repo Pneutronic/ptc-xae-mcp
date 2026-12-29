@@ -329,16 +329,32 @@ internal sealed partial class PlcObjectCoordinator(ITwinCatSession session)
     /// <param name="implementation">Written into the new element after it was created (through <see cref="Write"/>, with its
     /// read-back). Before, a body passed to the tool was dropped without a word and the element kept its empty skeleton.</param>
     public string Create(string kind, string? subtype, string parentPath, string name, string? declaration = null,
-        string? returnType = null, string? implLanguage = null, string? accessors = null, string? implementation = null)
+        string? returnType = null, string? implLanguage = null, string? accessors = null, string? implementation = null,
+        bool? excludeFromBuild = null)
     {
+        if (excludeFromBuild is not null && PlcKindResolver.TryParseKind(kind, out string requested, out _)
+            && !ExcludableOnCreate.Contains(requested))
+            return $"[Error] excludeFromBuild does not apply to kind={requested}: only a POU, DUT, GVL or INTERFACE has a file of its own.";
+
         string created = CreateElement(kind, subtype, parentPath, name, declaration, returnType, implLanguage, accessors, implementation,
             out string k, out string? sub);
-        if (implementation is null || created.StartsWith("[Error]", StringComparison.Ordinal)) return created;
+        if (created.StartsWith("[Error]", StringComparison.Ordinal))
+            return excludeFromBuild == true ? $"{created}\nExcludeFromBuild was not set." : created;
 
-        string written = Write(CreatedPath(parentPath, k, sub, name), k, declaration: null, implementation);
-        return written.StartsWith("[Error]", StringComparison.Ordinal)
-            ? $"{created}\n[Error] The element was created, but its implementation was not written: {written["[Error]".Length..].TrimStart()}"
-            : $"{created}\n{written}";
+        string result = created;
+        if (implementation is not null)
+        {
+            string written = Write(CreatedPath(parentPath, k, sub, name), k, declaration: null, implementation);
+            result += written.StartsWith("[Error]", StringComparison.Ordinal)
+                ? $"\n[Error] The element was created, but its implementation was not written: {written["[Error]".Length..].TrimStart()}"
+                : $"\n{written}";
+        }
+        if (excludeFromBuild != true) return result;
+
+        string flag = ExcludeFromBuild(CreatedPath(parentPath, k, sub, name), k, exclude: true);
+        return flag.StartsWith("[Error]", StringComparison.Ordinal)
+            ? $"{result}\n[Error] The element was created, but ExcludeFromBuild was not set: {flag["[Error]".Length..].TrimStart()}"
+            : $"{result}\n{flag}";
     }
 
     private string CreateElement(string kind, string? subtype, string parentPath, string name, string? declaration,
@@ -427,6 +443,9 @@ internal sealed partial class PlcObjectCoordinator(ITwinCatSession session)
         if (!Contentless.TryGetValue((kind, subtype), out var spec))
             return $"[Error] kind={kind}, subtype={subtype} cannot be created through the Automation Interface " +
                    "(CreateChild refused it live 2026-10-07). Create it in XAE.";
+        if (kind == PlcKind.TaskRef && parentPath.Split('^') is { Length: > 1 } segments && SessionGuards.RequireOpenSolution(session) is null
+            && PlcCompileItems.IsExcludedObject(session.ActiveSolutionPath(), segments[1], name.Trim()))
+            return $"[Error] PROGRAM '{name.Trim()}' is excluded from build; a task cannot call it. Include it first ({ExcludeTool}, exclude=false). Nothing was changed.";
         return CreateChildElement(parentPath, name, spec.ItemType, $"{kind} ({subtype})", spec.Parents, spec.ParentText,
             iecName: true, declaration: null);
     }
@@ -603,7 +622,10 @@ internal sealed partial class PlcObjectCoordinator(ITwinCatSession session)
                        "the next build fails. Nothing was changed.";
         }
 
+        bool excluded = WasExcluded(path, k);
         string result = new PouMembersCoordinator(session).RenamePlcObject(path, newName, folderName: k == PlcKind.Folder, updateReferences: updateReferences);
+        if (excluded && !result.StartsWith("[Error]", StringComparison.Ordinal))
+            result += $"\n[Warn] The element was excluded from build before the rename; check that it still is ({ExcludeTool} without exclude, after twincat_save_project).";
         return code && !result.StartsWith("[Error]", StringComparison.Ordinal) ? result + OldNameAssignments(path, k, newName.Trim()) : result;
     }
 

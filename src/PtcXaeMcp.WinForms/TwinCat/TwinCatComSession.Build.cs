@@ -120,7 +120,7 @@ internal sealed partial class TwinCatComSession
         var priorPanes = MeasureOutputPanesWaiting(dte);
         DateTime started = DateTime.UtcNow;
         build.BuildProject(config, uniqueName, true);
-        return MaterialiseBuildResult(dte, build, priorPanes, started, expectsPlcCompile: true);
+        return MaterialiseBuildResult(dte, build, priorPanes, started, expectsPlcCompile: true, builtProject: uniqueName);
     }, BuildTimeout);
 
     internal static readonly TimeSpan AfterFailureQuiet = TimeSpan.FromSeconds(6);
@@ -647,7 +647,7 @@ internal sealed partial class TwinCatComSession
     private static bool SolutionHasPlcProject(dynamic dte) => FindFirstPlcProjectUniqueName(dte) is not null;
 
     private static BuildResult MaterialiseBuildResult(dynamic dte, dynamic build,
-        Dictionary<string, OutputPaneDelta.PaneMark>? priorPanes, DateTime buildStartedUtc, bool expectsPlcCompile)
+        Dictionary<string, OutputPaneDelta.PaneMark>? priorPanes, DateTime buildStartedUtc, bool expectsPlcCompile, string? builtProject = null)
     {
         // Every read below runs AFTER the build, so each one waits out a busy XAE in its own retry scope.
         // A busy escaping from here would reach the caller's ComBusyRetry around the whole build, which
@@ -679,7 +679,7 @@ internal sealed partial class TwinCatComSession
 
         string log = ComBusyRetry.Run(() => (string)CollectBuildLog(dteObj, panes, buildOutput), ErrorReadTimeout);
         string? summary = BuildTruth.ExtractCompilerSummary(buildOutput);
-        BuildArtifactInfo? artifact = ComBusyRetry.Run(() => (BuildArtifactInfo?)FindNewestCompileArtifact(dteObj), ErrorReadTimeout);
+        BuildArtifactInfo? artifact = ComBusyRetry.Run(() => (BuildArtifactInfo?)FindNewestCompileArtifact(dteObj, builtProject), ErrorReadTimeout);
         string? failure = BuildTruth.FailureReason(lastBuildInfo, summary, artifact, buildStartedUtc, expectsPlcCompile);
 
         return new BuildResult(failure is null, lastBuildInfo, errors, log, summary, artifact, failure);
@@ -859,12 +859,15 @@ internal sealed partial class TwinCatComSession
     // evidence and the others are reported for context.
     // The summary extraction itself is BuildTruth.ExtractCompilerSummary (pure, unit-tested).
 
-    private static BuildArtifactInfo? FindNewestCompileArtifact(dynamic dte)
+    private static BuildArtifactInfo? FindNewestCompileArtifact(dynamic dte, string? builtProject)
     {
         string? slnPath = ComCall.ReadProp(() => (string?)dte.Solution.FullName, null);
         if (string.IsNullOrEmpty(slnPath)) return null;
-        // For a .tsproj opened without .sln the solution lives in %TEMP%; the artifacts are next to the project (#86).
-        return CompileArtifacts.FindNewest(SolutionFile.ContentDirectories(slnPath), DateTime.UtcNow);
+        // A build of one PLC project is judged by its own artifacts, a solution build by those of all of them.
+        IReadOnlyList<string> directories = builtProject is null
+            ? PlcSourceFiles.SearchDirectories(slnPath)
+            : PlcSourceFiles.BuildDirectories(slnPath, builtProject);
+        return CompileArtifacts.FindNewest(directories, DateTime.UtcNow);
     }
 
     // Output-window panes accumulate for the whole XAE session — the TwinCAT pane
@@ -1289,7 +1292,7 @@ internal sealed partial class TwinCatComSession
         DateTime started = DateTime.UtcNow;
         build.Clean(true);
         build.BuildProject(config, uniqueName, true);
-        var br = MaterialiseBuildResult(dte, build, priorPanes, started, expectsPlcCompile: true);
+        var br = MaterialiseBuildResult(dte, build, priorPanes, started, expectsPlcCompile: true, builtProject: uniqueName);
         return new RebuildResult(br.Success, br.FailedProjects, br.Errors, br.Log, br.CompilerSummary, br.Artifact, br.FailureReason);
     }, BuildTimeout);
 }

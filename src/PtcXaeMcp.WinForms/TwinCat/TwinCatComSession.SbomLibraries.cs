@@ -82,7 +82,7 @@ $"ITcPlcLibraryManager.Repositories could not be read ({ex.Message})."); }
                 if (refs.Count == 0 && projects.Count == 1)
                 {
                     string? sln = ActiveSolutionPath();
-                    string? plcproj = sln is null ? null : LibraryParsing.FindPlcprojNear(sln);
+                    string? plcproj = sln is null ? null : LibraryParsing.FindPlcprojNear(sln, firstPlcName: p.Name);
                     if (plcproj is not null) refs = LibraryParsing.ListReferencesFromPlcproj(plcproj);
                 }
 

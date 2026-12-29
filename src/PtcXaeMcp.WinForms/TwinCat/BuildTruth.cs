@@ -19,8 +19,10 @@ internal static class BuildTruth
     /// <summary>
     /// C-10: "Build succeeded" used to come from <c>LastBuildInfo == 0</c> alone — also reported
     /// when nothing was translated. A PLC build succeeds only when, in addition, THIS build's output
-    /// has the compiler summary line, that line counts 0 errors, and the newest compile artifact
-    /// was written by this build. Returns null when the build succeeded, otherwise why not.
+    /// has the compiler summary line, that line counts 0 errors, and the newest .compileinfo was
+    /// written by this build. The age of an .app or .tmc proves nothing (they are not rewritten on
+    /// every build), so a project without any .compileinfo is not failed for it.
+    /// Returns null when the build succeeded, otherwise why not.
     /// </summary>
     /// <param name="expectsPlcCompile">False for a solution without a PLC project: then there is no
     /// compiler summary or PLC artifact to demand, and LastBuildInfo decides.</param>
@@ -41,7 +43,8 @@ internal static class BuildTruth
             return $"the compiler reports {compilerSummary}.";
         if (artifact is null)
             return "LastBuildInfo reports success, but no compile artifact (*.compileinfo) was found.";
-        if (artifact.LastWriteUtc < buildStartedUtc - TimestampSlack)
+        if (artifact.Path.EndsWith(".compileinfo", StringComparison.OrdinalIgnoreCase)
+            && artifact.LastWriteUtc < buildStartedUtc - TimestampSlack)
             return $"LastBuildInfo reports success, but the newest compile artifact {artifact.Path} was written " +
                    $"{artifact.LastWriteUtc:yyyy-MM-dd HH:mm:ss}Z, before this build started — it is stale.";
         return null;

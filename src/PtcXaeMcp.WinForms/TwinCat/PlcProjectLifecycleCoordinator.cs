@@ -19,7 +19,7 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
     public string CreateProject(string name, string? template)
     {
         string? templateError = PlcProjectLifecycleArgs.ResolveTemplate(template, TemplateRoots, out string source);
-        var error = SessionGuards.RequireOpenSolution(session)
+        var error = RequireRoomForPlcProject()
             ?? Err(PlcProjectLifecycleArgs.ValidateProjectName(name))
             ?? Err(templateError);
         if (error is not null) return error;
@@ -38,7 +38,7 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
             // the project was created — its folder holds that project's sources and must stay.
             string removed;
             if (!TryListNames(out var after, out _))
-                removed = " TIPC could not be read after the failure, so nothing was removed.";
+                removed = " TIPC could not be read after the failure, so nothing was removed." + DescribeLeftover(newFolders, name);
             else if (after.Count(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) >
                      before.Count(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
                 removed = $" TIPC lists '{name}' now (TIPC: {Join(after)}): the project was created despite the error; nothing was removed. " +
@@ -60,7 +60,7 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
     public string AddExisting(string path, string mode, string? name)
     {
         string? modeError = PlcProjectLifecycleArgs.ParseMode(mode, out var parsed);
-        var error = SessionGuards.RequireOpenSolution(session)
+        var error = RequireRoomForPlcProject()
             ?? Err(PlcProjectLifecycleArgs.RequireExistingFile(path, "path", ".plcproj", ".tpzip"))
             ?? Err(modeError);
         if (error is not null) return error;
@@ -138,7 +138,7 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
 
     public string Import(string tpzipPath, string name)
     {
-        var error = SessionGuards.RequireOpenSolution(session)
+        var error = RequireRoomForPlcProject()
             ?? Err(PlcProjectLifecycleArgs.RequireExistingFile(tpzipPath, "tpzipPath", ".tpzip"))
             ?? Err(PlcProjectLifecycleArgs.ValidateProjectName(name));
         if (error is not null) return error;
@@ -224,7 +224,7 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
 
     public string InstanceFromTmc(string? name, string tmcPath)
     {
-        var error = SessionGuards.RequireOpenSolution(session)
+        var error = RequireRoomForPlcProject()
             ?? Err(PlcProjectLifecycleArgs.RequireExistingFile(tmcPath, "tmcPath", ".tmc"));
         if (error is not null) return error;
 
@@ -337,6 +337,9 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
         ProjectFolderCandidates(name).Select(d => Path.Combine(Path.GetDirectoryName(d)!, "_Config", "PLC", name + ".xti"))
             .Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+    private string? RequireRoomForPlcProject() =>
+        SessionGuards.RequireOpenSolution(session) ?? SessionGuards.RefuseStandalonePlcSolution(session);
+
     private static string? Err(string? reason) => reason is null ? null : $"[Error] {reason}";
 
     private bool TryListNames(out IReadOnlyList<string> names, out string? error)
@@ -400,6 +403,14 @@ internal sealed class PlcProjectLifecycleCoordinator(ITwinCatSession session)
         // Only feeds the clean-up after a failed create; the XAE call itself reports real failures.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) { }
         return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static string DescribeLeftover(IReadOnlyList<string> newFolders, string name)
+    {
+        var present = newFolders.Where(Directory.Exists).ToList();
+        return present.Count == 0
+            ? $" Check for a new folder '{name}' next to the solution."
+            : $" The failed call may have left this behind: {string.Join(", ", present)}. Check it and remove it by hand if no project uses it.";
     }
 
     private static string RemoveLeftoverFolders(IReadOnlyList<string> newFolders, string name)

@@ -72,7 +72,7 @@ internal static class ScopeRecordFlow
 
         if (added.Count > 0)
             return $"[Error] The XAE reported new errors after {method}, so the recording " +
-                   (start ? "was not started" : "may not have been stopped") + "." + Quote(added) + Hint(added) +
+                   (!start ? "may not have been stopped" : state is null && !added.Any(IsRefusal) ? "may not have started" : "was not started") + "." + Quote(added) + Hint(added) +
                    (state is null && !added.Any(IsRefusal)
                        ? " The record state cannot be read; if these errors are not about the Scope, check the Scope view."
                        : "");

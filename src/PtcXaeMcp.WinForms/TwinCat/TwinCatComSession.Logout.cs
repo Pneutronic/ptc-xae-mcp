@@ -158,6 +158,14 @@ internal sealed partial class TwinCatComSession
         return ComBusyRetry.Run(() => LegacyLogout(dteObj), OpenTimeout);
     }
 
+    // "Offline" is said only when it was read; an unreadable state is not an offline one.
+    internal static string LegacyLogoutMessage(string method, bool? isOnlineNow) => isOnlineNow switch
+    {
+        false => $"PLC logged out via {method} — now offline.",
+        true => $"Logout attempted via {method} but PLC is still online.",
+        null => $"Logout sent via {method}, but the online state could not be read, so it is not confirmed.",
+    };
+
     private LogoutPlcResult LegacyLogout(object dteObj)
     {
         dynamic dte = dteObj;
@@ -206,9 +214,7 @@ internal sealed partial class TwinCatComSession
         }
 
         string msg = logoutMethod != "none"
-            ? (isOnlineNow != true
-                ? $"PLC logged out via {logoutMethod} — now offline."
-                : $"Logout attempted via {logoutMethod} but PLC is still online.")
+            ? LegacyLogoutMessage(logoutMethod, isOnlineNow)
             : (wasOnline is null
                 ? "No active PLC login found — likely already offline."
                 : "Could not log out PLC — all methods failed; PLC may still be online.");

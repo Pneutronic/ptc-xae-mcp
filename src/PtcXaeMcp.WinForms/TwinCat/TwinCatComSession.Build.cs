@@ -570,25 +570,19 @@ internal sealed partial class TwinCatComSession
             retryWindow: TimeSpan.FromSeconds(5),
             sleep: Thread.Sleep);
 
-        string opened = outcome.OpenEditorNote is null ? "" : $" (License editor: {outcome.OpenEditorNote})";
-        return outcome.Clicked
-            ? "License Manager opened and 'Aktiviere 7 Tage Testlizenz' button clicked" + opened + ". " +
-              "Call twincat_generate_trial_licenses to handle the confirmation and security-code dialogs."
-            : "License Manager button not found via Win32 child-window search" + opened + ". " +
-              "Open SYSTEM > License manually, click 'Aktiviere 7 Tage Testlizenz', " +
-              "then call twincat_generate_trial_licenses.";
+        return TrialLicenseButtonFlow.Describe(outcome);
     }
 
     // Opens SYSTEM > License in the shared sysman editor: the localized Solution-Explorer names come
     // from ITcSmTreeItem.Name (never hardcoded), then the row is selected and activated via UIAutomation.
     // Never throws — the note says what happened.
-    private string OpenLicenseEditor()
+    private TrialLicenseButtonFlow.EditorOpen OpenLicenseEditor()
     {
         List<string> display;
         IntPtr hwnd;
         try
         {
-            (display, hwnd) = RunOnSta(() =>
+            (display, hwnd) = TrialLicenseButtonFlow.ReadWhenIdle(() => RunOnSta(() =>
             {
                 dynamic dte = GetActiveTcDte();
                 dynamic sysMan = RequireSystemManager(dte)!;
@@ -601,17 +595,17 @@ internal sealed partial class TwinCatComSession
                     names.Add(name!);
                 }
                 return (names, (IntPtr)TryGetXaeMainWindow(dte));
-            });
+            }), OpenTimeout);
         }
         catch (Exception ex) when (ComCall.NotBusy(ex))
         {
-            return $"could not resolve SYSTEM > License: {ex.Message}";
+            return new($"could not resolve SYSTEM > License: {ex.Message}");
         }
 
-        if (hwnd == IntPtr.Zero) return "no XAE main-window handle";
+        if (hwnd == IntPtr.Zero) return new("no XAE main-window handle");
         // The trial flow ends with a person typing the security code into the XAE, so here it is raised on purpose.
-        SolutionExplorerAutomation.TryActivatePath(hwnd, display, bringToFront: true, out string note);
-        return note;
+        SolutionExplorerAutomation.TryActivatePath(hwnd, display, bringToFront: true, out string note, out bool refused);
+        return new(note, refused);
     }
 
     public (string Message, byte[]? ScreenshotPng) GenerateTrialLicenses() =>

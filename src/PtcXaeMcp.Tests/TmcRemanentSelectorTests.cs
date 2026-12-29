@@ -120,4 +120,25 @@ public class TmcRemanentSelectorTests
         TmcRemanentSelector.TrySelect("<broken", "both", 10, out _, out string e2).Should().BeFalse();
         e2.Should().Contain("XML");
     }
+
+    [Fact]
+    public void An_event_class_named_like_a_function_block_does_not_hide_it()
+    {
+        string dts = "<DataType><Name>Valve</Name><EventId><Name Id=\"1\">A</Name></EventId></DataType>" +
+                     "<DataType><Name>Valve</Name>" + Sub("nPersistent", "DINT", Mark) + "</DataType>";
+        var sel = Select(Tmc(dts, Sym("MAIN.fbValve", "Valve")));
+
+        sel.Leaves.Select(l => l.Path).Should().Equal("MAIN.fbValve.nPersistent");
+    }
+
+    [Fact]
+    public void A_library_type_of_the_same_name_is_told_apart_by_the_namespace_of_the_reference()
+    {
+        string dts = "<DataType><Name Namespace=\"MyLib\">ST_Data</Name>" + Sub("nLib", "INT") + "</DataType>" +
+                     "<DataType><Name>ST_Data</Name>" + Sub("nOwn", "INT") + "</DataType>";
+        string lib = "<Symbol><Name>G.lib</Name><BaseType Namespace=\"MyLib\">ST_Data</BaseType>" + Mark + "</Symbol>";
+        var sel = Select(Tmc(dts, lib + Sym("G.own", "ST_Data", Mark)));
+
+        sel.Leaves.Select(l => l.Path).Should().Equal("G.lib.nLib", "G.own.nOwn");
+    }
 }

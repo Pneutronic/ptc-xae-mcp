@@ -41,7 +41,7 @@ internal sealed partial class FakeTwinCatSession
             n.SetAttributeValue("GUID", $"{{00000000-0000-0000-0000-{++_guidCounter:D12}}}");
         if (CreateDropsPersistent) n.Attribute("PersistentType")?.Remove();
         TypeSystem.Add(type.ToString(System.Xml.Linq.SaveOptions.DisableFormatting));
-        return ReadBack(name);
+        return ReadBack(name, null);
     }
 
     public string ReplaceTypeSystemType(string guid, string name, string dataTypeXml, string previousXml)
@@ -54,15 +54,22 @@ internal sealed partial class FakeTwinCatSession
         TypeSystem.Add(dataTypeXml);
         // The XAE drops the pin of a deleted type from ExternalTypes.tmc when it saves next (seen live).
         _dropPinsOnSave.Add(name);
-        return ReadBack(name);
+        return ReadBack(name, guid);
     }
 
     private readonly List<string> _dropPinsOnSave = new();
 
-    private string ReadBack(string name) =>
-        "<?xml version=\"1.0\"?><DataTypes>" +
-        TypeSystem.Last(x => EventClassXml.Parse(x)?.Name == name || x.Contains($">{name}</Name>", StringComparison.Ordinal)) +
-        "</DataTypes>";
+    /// <summary>The read-back fails after CreateType ran (the type stays in <see cref="TypeSystem"/>).</summary>
+    public bool ReadBackFails { get; set; }
+
+    // Every type of that name in type-system order, the choice made like the real session does.
+    private string ReadBack(string name, string? guid)
+    {
+        if (ReadBackFails) throw new TypeSystemWrittenException($"CreateType ran, but '{name}' could not be read back: busy");
+        var sameName = TypeSystem.Where(x => string.Equals(GlobalDataTypeXml.Parse(x)?.Name, name, StringComparison.OrdinalIgnoreCase))
+            .Select(x => "<?xml version=\"1.0\"?><DataTypes>" + x + "</DataTypes>").ToList();
+        return EventClassXml.SelectReadBack(sameName, guid) ?? throw new InvalidOperationException($"'{name}' is not in the type system");
+    }
 
     /// <summary>The DUTs/POUs/interfaces per PLC name (what ReadPlcExternalTypes(withPlcObjects: true) reports).</summary>
     public List<(string Plc, PlcTypeObject Object)> PlcTypeObjects { get; } = new();

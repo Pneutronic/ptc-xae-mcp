@@ -62,7 +62,7 @@ internal sealed partial class TwinCatComSession
                 throw new InvalidOperationException($"ITcTypeSystem.CreateType refused the type '{name}': {ex.Message}", ex);
             }
         }, OpenTimeout);
-        return ComBusyRetry.Run(() => ReadBackType(name), OpenTimeout);
+        return ReadBackWritten(name, guid: null);
     }
 
     public string ReplaceTypeSystemType(string guid, string name, string dataTypeXml, string previousXml)
@@ -77,22 +77,43 @@ internal sealed partial class TwinCatComSession
                 throw new InvalidOperationException($"ITcTypeSystem.DeleteType({guid}) failed, nothing was changed: {ex.Message}", ex);
             }
         }, OpenTimeout);
-        ComBusyRetry.Run(() =>
+        bool refused = false;
+        try
         {
-            var vtable = (ITcTypeSystemVtable)RequireTypeSystem();
-            try { _ = vtable.CreateType(dataTypeXml); }
-            catch (Exception ex) when (ComCall.NotBusy(ex))
+            ComBusyRetry.Run(() =>
             {
-                string restored;
-                try { _ = vtable.CreateType(previousXml); restored = "the previous definition was created again"; }
-                catch (Exception again) when (ComCall.NotBusy(again))
+                var vtable = (ITcTypeSystemVtable)RequireTypeSystem();
+                try { _ = vtable.CreateType(dataTypeXml); }
+                catch (Exception ex) when (ComCall.NotBusy(ex))
                 {
-                    restored = $"restoring the previous definition failed too ({again.Message}) — close the solution without saving";
+                    string restored;
+                    try { _ = vtable.CreateType(previousXml); restored = "the previous definition was created again"; }
+                    catch (Exception again) when (ComCall.NotBusy(again))
+                    {
+                        restored = $"restoring the previous definition failed too ({again.Message}) — close the solution without saving";
+                    }
+                    refused = true;
+                    throw new InvalidOperationException($"ITcTypeSystem.CreateType refused the new definition of '{name}' ({ex.Message}); {restored}.", ex);
                 }
-                throw new InvalidOperationException($"ITcTypeSystem.CreateType refused the new definition of '{name}' ({ex.Message}); {restored}.", ex);
-            }
-        }, OpenTimeout);
-        return ComBusyRetry.Run(() => ReadBackType(name), OpenTimeout);
+            }, OpenTimeout);
+        }
+        catch (Exception ex) when (!refused)
+        {
+            // The XAE stayed busy (or went away) between the two calls: the old type is gone, the new one may not exist.
+            throw new InvalidOperationException(
+                $"'{name}' was deleted from the type system, but creating it again did not finish ({ex.Message}) — close the solution without saving.", ex);
+        }
+        return ReadBackWritten(name, guid);
+    }
+
+    // CreateType has run: whatever goes wrong now, the type system already holds what was written.
+    private static string ReadBackWritten(string name, string? guid)
+    {
+        try { return ComBusyRetry.Run(() => ReadBackType(name, guid), OpenTimeout); }
+        catch (Exception ex)
+        {
+            throw new TypeSystemWrittenException($"CreateType ran, but '{name}' could not be read back: {ex.Message}", ex);
+        }
     }
 
     public IReadOnlyList<string> ReadTypeSystemXml() => ComBusyRetry.Run<IReadOnlyList<string>>(() =>
@@ -267,15 +288,18 @@ internal sealed partial class TwinCatComSession
     private static string ExportXml(object type) =>
         ComCall.ReadProp(() => (string?)((dynamic)type).ExportXml(false) ?? string.Empty, string.Empty);
 
-    // The type of that name from a fresh enumeration (not the instance CreateType returned).
-    private static string ReadBackType(string name)
+    // The type just written, from a fresh enumeration (not the instance CreateType returned). A function block of the PLC
+    // may carry the same name as an event class, so the name alone does not identify it.
+    private static string ReadBackType(string name, string? guid)
     {
         object typeSystem = RequireTypeSystem();
+        var sameName = new List<string>();
         foreach (object type in TypesOf(typeSystem))
         {
             string typeName = ComCall.ReadProp(() => (string?)((dynamic)type).Name ?? string.Empty, string.Empty);
-            if (string.Equals(typeName, name, StringComparison.OrdinalIgnoreCase)) return ExportXml(type);
+            if (string.Equals(typeName, name, StringComparison.OrdinalIgnoreCase)) sameName.Add(ExportXml(type));
         }
-        throw new InvalidOperationException($"The type '{name}' is not in the type system after the call.");
+        return EventClassXml.SelectReadBack(sameName, guid)
+               ?? throw new InvalidOperationException($"The type '{name}'{(guid is null ? "" : $" {guid}")} is not in the type system after the call.");
     }
 }

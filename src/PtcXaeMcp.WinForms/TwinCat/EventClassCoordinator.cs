@@ -41,19 +41,20 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
         List<Known> classes;
         try { classes = ReadClasses(); }
         catch (Exception ex) { return McpErrors.EnsureError(ComCall.Describe(ex)); }
-        var same = classes.FirstOrDefault(c => string.Equals(c.Info.Name, name, StringComparison.OrdinalIgnoreCase));
+        var same = FindClass(classes, name);
         if (same is not null)
             return $"[Error] An event class '{same.Info.Name}' {same.Info.Guid} already exists ({Origin(same.Info)}). " +
                    "Change it with twincat_event_class_update or choose another name. Nothing was changed.";
 
         string readBack;
         try { readBack = session.CreateTypeSystemType(name, EventClassXml.BuildDataType(name, null, display, checkedEvents!)); }
+        catch (TypeSystemWrittenException ex) { return McpErrors.EnsureError(ComCall.Describe(ex)) + " " + CreatedUnsaved; }
         catch (Exception ex) { return McpErrors.EnsureError(ComCall.Describe(ex)) + " Nothing was saved."; }
 
         var created = EventClassXml.Parse(readBack);
         if (created is null)
             return $"[Error] The type system has a type '{name}' after CreateType, but it reads back without events: {Shorten(readBack)}. " +
-                   "Nothing was saved; close the solution without saving to drop it.";
+                   CreatedUnsaved;
 
         var lines = new List<string>
         {
@@ -114,7 +115,7 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
             }, Json);
         }
 
-        var found = classes.FirstOrDefault(c => string.Equals(c.Info.Name, name, StringComparison.OrdinalIgnoreCase));
+        var found = FindClass(classes, name);
         if (found is null)
             return $"[Error] No event class '{name}' in the type system. Event classes of the project: " +
                    $"{Join(classes.Where(c => !c.Info.BuiltIn).Select(c => c.Info.Name))}.";
@@ -162,7 +163,7 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
         }
         catch (Exception ex) { return McpErrors.EnsureError(ComCall.Describe(ex)); }
 
-        var found = classes.FirstOrDefault(c => string.Equals(c.Info.Name, name, StringComparison.OrdinalIgnoreCase));
+        var found = FindClass(classes, name);
         if (found is null)
             return $"[Error] No event class '{name}' in the type system (event classes of the project: " +
                    $"{Join(classes.Where(c => !c.Info.BuiltIn).Select(c => c.Info.Name))}). Nothing was changed.";
@@ -189,12 +190,12 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
 
         string readBack;
         try { readBack = session.ReplaceTypeSystemType(old.Guid, old.Name, newXml, EventClassXml.DataTypeElement(found.Xml) ?? found.Xml); }
+        catch (TypeSystemWrittenException ex) { return McpErrors.EnsureError(ComCall.Describe(ex)) + " " + UpdatedUnsaved(pinned.Count); }
         catch (Exception ex) { return McpErrors.EnsureError(ComCall.Describe(ex)) + " Nothing was saved."; }
 
         var updated = EventClassXml.Parse(readBack);
         if (updated is null)
-            return $"[Error] '{old.Name}' reads back without events after the update: {Shorten(readBack)}. Nothing was saved; " +
-                   "close the solution without saving to return to the saved state.";
+            return $"[Error] '{old.Name}' reads back without events after the update: {Shorten(readBack)}. " + UpdatedUnsaved(pinned.Count);
 
         var lines = new List<string>
         {
@@ -261,7 +262,7 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
         }
         foreach (string name in wanted)
         {
-            var found = classes.FirstOrDefault(c => string.Equals(c.Info.Name, name, StringComparison.OrdinalIgnoreCase));
+            var found = FindClass(classes, name, InExternalTypes);
             if (found is null)
                 return $"[Error] No event class '{name}' in the type system (event classes of the project: " +
                        $"{Join(classes.Where(c => !c.Info.BuiltIn).Select(c => c.Info.Name))}). Nothing was changed.";
@@ -300,6 +301,11 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
             {
                 readBack = session.ReplaceTypeSystemType(c.Info.Guid, c.Info.Name, EventClassXml.ApplyUpdate(c.Xml, null, null),
                     EventClassXml.DataTypeElement(c.Xml) ?? c.Xml);
+            }
+            catch (TypeSystemWrittenException ex)
+            {
+                return McpErrors.EnsureError(ComCall.Describe(ex)) + $" '{c.Info.Name}' is already replaced in the type system, " +
+                       "not saved; close the solution without saving to return to the saved state.";
             }
             catch (Exception ex)
             {
@@ -467,6 +473,23 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
         return list;
     }
 
+    // Several types may carry a name: the project's own class first, then the one `preferred` picks, a TMC copy, a
+    // built-in; a type TwinCAT drops by itself (AutoDeleteType) last.
+    private static Known? FindClass(IEnumerable<Known> classes, string name, Func<EventClassInfo, bool>? preferred = null) =>
+        classes.Where(c => string.Equals(c.Info.Name, name, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => EventClassXml.IsAutoDelete(c.Xml))
+            .ThenBy(c => c.Info.Persistent ? 0 : preferred?.Invoke(c.Info) == true ? 1 : c.Info.BuiltIn ? 3 : 2)
+            .FirstOrDefault();
+
+    private const string CreatedUnsaved =
+        "The class may already be in the type system; this call did not save the project. Check with twincat_event_class_read: " +
+        "if it shows the events, keep it with twincat_save_project (do not create it again), else close the solution without saving.";
+
+    private static string UpdatedUnsaved(int pins) =>
+        "The new definition may already be in the type system; this call did not save the project. Check with " +
+        "twincat_event_class_read: keep it with twincat_save_project, or close the solution without saving to return to the saved state." +
+        (pins > 0 ? " Saving drops the pin from ExternalTypes.tmc: pin the class again with twincat_plc_add_global_data_type." : "");
+
     private sealed record PinState(PlcExternalTypesInfo Info, string Plc, string Path, bool UpToDate);
 
     // The PLC projects that pin the class: a node under ExternalTypes.tmc or a DataType of that GUID/name in the file.
@@ -474,9 +497,9 @@ internal sealed class EventClassCoordinator(ITwinCatSession session)
     {
         foreach (var plc in plcs)
         {
-            var inFile = EventClassXml.EventClassesInTmc(plc.ExternalTypesXml).FirstOrDefault(c =>
-                (c.Guid.Length > 0 && string.Equals(c.Guid, info.Guid, StringComparison.OrdinalIgnoreCase))
-                || string.Equals(c.Name, info.Name, StringComparison.OrdinalIgnoreCase));
+            var classesInFile = EventClassXml.EventClassesInTmc(plc.ExternalTypesXml);
+            var inFile = classesInFile.FirstOrDefault(c => c.Guid.Length > 0 && string.Equals(c.Guid, info.Guid, StringComparison.OrdinalIgnoreCase))
+                         ?? classesInFile.FirstOrDefault(c => string.Equals(c.Name, info.Name, StringComparison.OrdinalIgnoreCase));
             bool node = plc.PinnedNodes.Any(n => EventClassXml.PinNodeIsClass(n, info.Name));
             if (inFile is null && !node) continue;
             yield return new PinState(plc, plc.PlcName, plc.ExternalTypesPath, inFile is not null && SameContent(info, inFile));

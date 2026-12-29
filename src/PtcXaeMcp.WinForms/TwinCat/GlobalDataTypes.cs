@@ -270,6 +270,7 @@ internal sealed record GlobalDataTypeClosure(IReadOnlyList<TypeSystemType> Types
     }
 
     // By GUID when the reference has one; else by name (and namespace), a project type before a built-in before the rest.
+    // An event class is nothing a member or base type names: one of the same name comes last.
     private static TypeSystemType? Find(TypeReference r, IReadOnlyList<TypeSystemType> all)
     {
         if (r.Guid.Length > 0)
@@ -279,7 +280,8 @@ internal sealed record GlobalDataTypeClosure(IReadOnlyList<TypeSystemType> Types
         }
         return all.Where(t => string.Equals(t.Name, r.Name, StringComparison.OrdinalIgnoreCase)
                               && (r.Namespace is null || string.Equals(t.Namespace, r.Namespace, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(t => t.Persistent ? 0 : t.BuiltIn ? 1 : 2)
+            .OrderBy(t => t.IsEventClass)
+            .ThenBy(t => t.Persistent ? 0 : t.BuiltIn ? 1 : 2)
             .ThenBy(t => t.Namespace is null ? 0 : 1)
             .FirstOrDefault();
     }

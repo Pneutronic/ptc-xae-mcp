@@ -53,7 +53,8 @@ internal static class PlcProcessImageCheck
                 }
             }
         }
-        catch (Exception ex) when (!ComCall.IsBusy(ex))
+        // A busy XAE too: the build is done, its result must neither be lost nor repeated for this check.
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             lines.Add($"[Note] Process-image check skipped: {ex.Message}");
         }

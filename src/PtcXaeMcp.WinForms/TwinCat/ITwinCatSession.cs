@@ -1014,6 +1014,12 @@ internal interface ITwinCatSession : IDisposable
     /// </summary>
     void EditFilesWithSolutionClosed(IReadOnlyList<SolutionFileEdit> edits);
 
+    /// <summary>
+    /// Sets ExcludeFromBuild of one PLC object: <paramref name="include"/> is its Compile item in
+    /// <paramref name="plcprojPath"/>. The solution is saved, closed, the file edited and the solution reopened.
+    /// </summary>
+    void WritePlcExcludeFromBuild(string treePath, string plcprojPath, string include, bool exclude);
+
     // ---- persistent-snapshot ----
     /// <summary>Flatten each requested path into leaves and read them with sum commands over ONE connection / symbol load.
     /// Paths that do not exist come back in <c>Missing</c>, unreadable or unsupported leaves in <c>Skipped</c>.</summary>

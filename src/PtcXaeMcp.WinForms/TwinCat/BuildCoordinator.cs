@@ -247,6 +247,7 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
     {
         var tmcs = new List<TmcSymbolIndex>();
         var problems = new List<string>();
+        var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         IReadOnlyList<PlcProjectXml> projects;
         try { projects = session.ListPlcProjectXml(); }
         catch (Exception ex) { return $"[Error] Expected symbols not verified: the PLC projects could not be listed ({ex.Message})."; }
@@ -258,6 +259,8 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
                 && !project.PlcProject.Equals(plcProjectName, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(Path.GetFileNameWithoutExtension(relative), plcProjectName, StringComparison.OrdinalIgnoreCase))
                 continue;
+            if (PlcInstanceSettingsXml.ParseProjectPath(project.Xml) is { } plcproj)
+                excluded.UnionWith(PlcCompileItems.ExcludedNames(plcproj));
             if (relative is null)
             {
                 // A PLC instance made from a .tmc has no PlcProjectDef: nothing is compiled there.
@@ -280,7 +283,7 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
         }
         if (plcProjectName is not null && tmcs.Count == 0 && problems.Count == 0)
             problems.Add($"no PLC project named '{plcProjectName}' under TIPC");
-        return CompiledSymbolCheck.Report(expected, tmcs, problems, buildStartedUtc);
+        return CompiledSymbolCheck.Report(expected, tmcs, problems, buildStartedUtc, excluded);
     }
 
     private (IReadOnlyList<string> Lines, string? Refuse, bool HadStale) StalePreflight(

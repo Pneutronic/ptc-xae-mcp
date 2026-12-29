@@ -43,6 +43,7 @@ public class MutatingCallGuardTests
     [InlineData("twincat_plc_delete")]
     [InlineData("twincat_plc_rename")]
     [InlineData("twincat_plc_move")]
+    [InlineData("twincat_plc_exclude_from_build")]
     [InlineData("twincat_plc_edit_entries")]
     [InlineData("twincat_plc_replace_text")]
     [InlineData("twincat_plc_static_analysis")]

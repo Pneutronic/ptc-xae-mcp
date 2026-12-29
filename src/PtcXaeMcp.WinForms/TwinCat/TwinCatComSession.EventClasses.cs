@@ -199,14 +199,7 @@ internal sealed partial class TwinCatComSession
                 "The solution did not close" + (close.SavePrompt is null ? "" : $" (save prompt: {close.SavePrompt})") + "; no file was changed.");
         try
         {
-            var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
-            foreach (var edit in edits)
-            {
-                string? current = File.Exists(edit.Path) ? File.ReadAllText(edit.Path) : null;
-                string next = edit.Transform(current);
-                if (current is not null && string.Equals(current, next, StringComparison.Ordinal)) continue;
-                File.WriteAllText(edit.Path, next, utf8Bom);
-            }
+            PlcCompileItems.ApplyEdits(edits);
         }
         finally
         {

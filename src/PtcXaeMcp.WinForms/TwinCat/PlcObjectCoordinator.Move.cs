@@ -76,7 +76,13 @@ internal sealed partial class PlcObjectCoordinator
         error = SessionGuards.EnsureOfflineForWrite(session);
         if (error is not null) return error;
 
-        return Execute(plan, before);
+        bool excluded = WasExcluded(plan.CarrierPath, plan.CarrierKind);
+        string result = Execute(plan, before);
+        // The move re-imports the object from a PLCopen export, which is not known to carry the flag.
+        if (excluded && (result.StartsWith("Moved ", StringComparison.Ordinal) || result.Contains("after the original was deleted", StringComparison.Ordinal)))
+            result += $"\n[Warn] '{plan.CarrierName}' was excluded from build before the move; the re-import may have lost that. " +
+                      $"Check and set it again with {ExcludeTool}.";
+        return result;
     }
 
     // ---- planning (no change) -----------------------------------------------

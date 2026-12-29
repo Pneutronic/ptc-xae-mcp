@@ -10,6 +10,9 @@ internal sealed partial class FakeTwinCatSession
     public string? CreatePlcProjectChildLeavesFolderIn { get; set; }
     /// <summary>With <see cref="CreatePlcProjectChildThrows"/>: the project lands under TIPC before the call throws.</summary>
     public bool CreatePlcProjectChildCreatesAnyway { get; set; }
+    /// <summary>With <see cref="CreatePlcProjectChildThrows"/>: TIPC cannot be read afterwards (the XAE is gone).</summary>
+    public bool CreatePlcProjectChildKillsXae { get; set; }
+    private bool _tipcGone;
     public Exception? ExportPlcProjectThrows { get; set; }
     public Exception? SaveSolutionArchiveThrows { get; set; }
     public Exception? OpenSolutionArchiveThrows { get; set; }
@@ -20,6 +23,7 @@ internal sealed partial class FakeTwinCatSession
     public IReadOnlyList<string> ListPlcProjectNames()
     {
         CallLog.Add("ListPlcProjectNames()");
+        if (_tipcGone) throw new InvalidOperationException("The RPC server is unavailable.");
         return PlcProjects.ToList();
     }
 
@@ -36,6 +40,7 @@ internal sealed partial class FakeTwinCatSession
             }
             // Like the 4026 XAE (live 2026-12-04): "Project file … already exist" although the project was created.
             if (CreatePlcProjectChildCreatesAnyway) PlcProjects.Add(name);
+            _tipcGone = CreatePlcProjectChildKillsXae;
             throw CreatePlcProjectChildThrows;
         }
         string created = CreatedChildName ?? (name.Length > 0 ? name : Path.GetFileNameWithoutExtension(source));

@@ -40,6 +40,31 @@ internal static class SessionGuards
     }
 
     /// <summary>
+    /// Precondition for every tool that adds a PLC project or instance under TIPC (issue #166): a stand-alone PLC
+    /// solution already is one PLC project. Read from the .sln, so nothing is asked of the XAE tree. A solution file
+    /// that cannot be read does not block.
+    /// </summary>
+    public static string? RefuseStandalonePlcSolution(ITwinCatSession session)
+    {
+        try
+        {
+            string? sln = session.ActiveSolutionPath();
+            if (string.IsNullOrEmpty(sln) || !File.Exists(sln) || !SolutionFile.IsStandalonePlc(File.ReadAllText(sln)))
+                return null;
+        }
+        catch (Exception ex) when (ComCall.IsBusy(ex))
+        {
+            return McpErrors.EnsureError(ComCall.Describe(ex));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+
+        return McpErrors.WithNext(
+            "The open solution is a stand-alone PLC project (.tspproj; twincat_open_project also generates one around a " +
+            "bare .plcproj). Adding a PLC project or instance to it is not supported. Nothing was changed.",
+            "twincat_solution_create makes a TwinCAT solution, then twincat_plc_project_create (or repeat this call) there.");
+    }
+
+    /// <summary>
     /// Precondition for every tool that edits PLC source (write/add/delete/rename
     /// a POU, GVL, DUT, INTERFACE, or member; PLCopen import). While the XAE is
     /// Online (logged in to the running PLC), edits made through the Automation

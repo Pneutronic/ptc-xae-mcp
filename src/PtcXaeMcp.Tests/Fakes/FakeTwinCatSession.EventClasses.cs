@@ -77,6 +77,20 @@ internal sealed partial class FakeTwinCatSession
     /// <summary>Types the reopened XAE shows no node for (simulates a pinned type it did not take).</summary>
     public HashSet<string> ReopenHidesNodes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    public Exception? AddTmcFileThrows { get; set; }
+    /// <summary>The reopened XAE loads nothing from the added file.</summary>
+    public bool TmcTypesNotLoaded { get; set; }
+
+    public void AddTypeSystemTmcFile(string tsprojPath, string name, string file)
+    {
+        CallLog.Add($"AddTypeSystemTmcFile({name},{file})");
+        if (AddTmcFileThrows is not null) throw AddTmcFileThrows;
+        File.WriteAllText(tsprojPath, TsprojTmcFiles.Add(File.ReadAllText(tsprojPath), name, file));
+        if (TmcTypesNotLoaded) return;
+        var doc = System.Xml.Linq.XDocument.Load(Path.Combine(Path.GetDirectoryName(tsprojPath)!, file));
+        TypeSystem.AddRange(doc.Descendants("DataType").Select(t => t.ToString(System.Xml.Linq.SaveOptions.DisableFormatting)));
+    }
+
     public IReadOnlyList<string> ReadTypeSystemXml()
     {
         CallLog.Add("ReadTypeSystemXml()");

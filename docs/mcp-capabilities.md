@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-263 tools, generated from the source attributes — one section per
+264 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -20,7 +20,7 @@
 - [Doctor](#doctor) (1)
 - [EditorNavigation](#editornavigation) (2)
 - [EtherCat](#ethercat) (8)
-- [EventClasses](#eventclasses) (5)
+- [EventClasses](#eventclasses) (6)
 - [EventLogger](#eventlogger) (2)
 - [Fieldbus](#fieldbus) (3)
 - [Hmi](#hmi) (8)
@@ -567,6 +567,14 @@ Take event classes from ExternalTypes.tmc over into the .tsproj, GUID kept. For 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `names` | `string[]?` | `null` | Names of the event classes. Omit for all that exist only in an ExternalTypes.tmc. |
+
+### `twincat_add_tmc_file`
+
+Add an existing .tmc file to the project's type system (AdditionalTmcFile). Its event classes and data types keep their GUIDs and events. The .tsproj refers to the file relative to its folder; a file from elsewhere is copied there first (never over a different file; the result says so). Logs out of the PLC, then saves and closes the solution, edits the .tsproj, reopens it and reads the types back. Adding the same file again changes nothing. Refused with [Error] before anything changes: a file that is no TMC or declares no type, a GUID collision, or a name collision with another event class or a project type (a function block named like an event class is fine). A PLC sees the classes in TC_EVENT_CLASSES at its next build.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | `string` |  | Path of the existing .tmc file. |
 
 ### `twincat_plc_add_global_data_type`
 
@@ -2473,7 +2481,7 @@ Export recorded scope data to a file next to the open solution. Returns the writ
 
 ### `twincat_start_scope_record`
 
-Start a TwinCAT Scope recording. Does not check the current state: call twincat_get_scope_record_state first. [Error] if the start fails or no scope project exists.
+Start a TwinCAT Scope recording. Does not check the current state: call twincat_get_scope_record_state first. [Error] with the XAE Error List text if the XAE refuses (e.g. the project holds a recorded .svdx) or no scope project exists; the result says when the start could not be confirmed.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -2481,7 +2489,7 @@ Start a TwinCAT Scope recording. Does not check the current state: call twincat_
 
 ### `twincat_stop_scope_record`
 
-Stop the active TwinCAT Scope recording. The scope then enters 'Reply' state; save the data with twincat_save_scope_data or twincat_export_scope_data. [Error] if the stop fails.
+Stop the active TwinCAT Scope recording. The scope then enters 'Reply' state; save the data with twincat_save_scope_data or twincat_export_scope_data. [Error] if the stop fails; the result says when it could not be confirmed.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

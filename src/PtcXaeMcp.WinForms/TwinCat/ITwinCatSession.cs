@@ -993,6 +993,12 @@ internal interface ITwinCatSession : IDisposable
     /// </summary>
     string ReplaceTypeSystemType(string guid, string name, string dataTypeXml, string previousXml);
 
+    /// <summary>
+    /// Enters <c>AdditionalTmcFile Name File</c> into the .tsproj: saves, closes the solution, writes and reopens it. Throws
+    /// when the entry is not in place; a failed reopen restores the previous .tsproj.
+    /// </summary>
+    void AddTypeSystemTmcFile(string tsprojPath, string name, string file);
+
     /// <summary>ExportXml(false) of every type of the type system (built-in, library, PLC and project types).</summary>
     IReadOnlyList<string> ReadTypeSystemXml();
 

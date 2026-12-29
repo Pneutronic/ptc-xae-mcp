@@ -949,8 +949,8 @@ internal interface ITwinCatSession : IDisposable
     /// </summary>
     IReadOnlyList<string> ListTaskPaths();
 
-    /// <summary>The LinkedTask of every PLC task reference of every PLC project (e.g. "TIRT^PlcTask"); unreadable ones are left out.</summary>
-    IReadOnlyList<string> ListPlcTaskLinks();
+    /// <summary>Every PLC task reference of every PLC project with its LinkedTask (e.g. "TIRT^PlcTask"); empty or unreadable ones are included.</summary>
+    IReadOnlyList<PlcTaskLink> ListPlcTaskLinks();
 
     /// <summary>
     /// Name and ItemType of every child of <paramref name="treePath"/> through the item's enumerator, in tree order. Unlike

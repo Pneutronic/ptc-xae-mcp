@@ -10,6 +10,8 @@ internal sealed partial class FakeTwinCatSession
     /// <summary>Task paths in tree order (their XML lives in <see cref="TreeItemXml"/>, their children in <see cref="TreeChildren"/>).</summary>
     public List<string> TaskPaths { get; } = [];
     public List<string> PlcTaskLinks { get; } = [];
+    /// <summary>Task references with their own PLC, name or LinkedTask; <see cref="PlcTaskLinks"/> covers the plain case.</summary>
+    public List<PlcTaskLink> PlcTaskLinkDetails { get; } = [];
     public Exception? ListPlcTaskLinksThrows { get; set; }
 
     /// <summary>Exported .xti text per child path ("TIID^Device"); ExportTreeChild writes it to the file.</summary>
@@ -66,11 +68,15 @@ internal sealed partial class FakeTwinCatSession
         return TaskPaths.ToList();
     }
 
-    public IReadOnlyList<string> ListPlcTaskLinks()
+    public IReadOnlyList<PlcTaskLink> ListPlcTaskLinks()
     {
         CallLog.Add("ListPlcTaskLinks()");
         if (ListPlcTaskLinksThrows is not null) throw ListPlcTaskLinksThrows;
-        return PlcTaskLinks.ToList();
+        return PlcTaskLinkDetails.Concat(PlcTaskLinks.Select(l =>
+        {
+            string name = l[(l.LastIndexOf('^') + 1)..];
+            return new PlcTaskLink("PLC", name, $"TIPC^PLC^PLC Project^{name}", l);
+        })).ToList();
     }
 
     public string CreateImageTask(string name)

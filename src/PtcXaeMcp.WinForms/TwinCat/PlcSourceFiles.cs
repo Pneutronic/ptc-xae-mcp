@@ -90,6 +90,20 @@ internal static class PlcSourceFiles
             .ToList();
     }
 
+    /// <summary>The PLC task objects (.TcTTO) a .plcproj compiles, as full paths.</summary>
+    public static IReadOnlyList<string> TaskObjectFiles(string plcprojPath)
+    {
+        string dir = Path.GetDirectoryName(plcprojPath) ?? string.Empty;
+        var doc = LoadOrNull(plcprojPath);
+        if (doc is null) return [];
+        return doc.Descendants()
+            .Where(e => e.Name.LocalName == "Compile")
+            .Select(e => (string?)e.Attribute("Include"))
+            .Where(i => i is not null && i.EndsWith(".TcTTO", StringComparison.OrdinalIgnoreCase))
+            .Select(i => Path.GetFullPath(Path.Combine(dir, MsBuildEscaping.Unescape(i!))))
+            .ToList();
+    }
+
     /// <summary>
     /// The texts of a PLC object file. Members (Method, Property, Get, Set, Action, Transition) are keyed by
     /// their Name chain; Folder elements and FolderPath attributes are ignored, like folders in the tree.

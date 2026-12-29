@@ -12,7 +12,8 @@ internal sealed partial class TwinCatMcpTools
                  "under TINC. Read-only; " +
                  "needs an open solution. Returns a summary line and JSON { tasks: [{ name, path, kind (plc | io | nc | other), image, " +
                  "priority, cycleTimeMs, cycleTime100ns, amsPort, autoStart, disabled }], warnings }. kind plc = a PLC task reference " +
-                 "links it; io = a task with process image that no PLC calls; nc = under TINC. Values the XAE does not show are null.")]
+                 "links it; io = a task with process image that no PLC calls; nc = under TINC. Values the XAE does not show are null. " +
+                 "warnings name a PLC task reference whose LinkedTask is empty or unreadable.")]
     public string TaskList(CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_task_list", null, () =>
             bridge.Dispatcher.Run(() => new TaskCoordinator(bridge.Dispatcher.Session).List()), cancellationToken);
@@ -26,7 +27,9 @@ internal sealed partial class TwinCatMcpTools
                  "at the next Activate Configuration. A new cycle time warns when it is not a multiple of the base time, and is also " +
                  "set in the task context of every PLC instance that calls the task (.tsproj/.xti Contexts/Context/CycleTime), which " +
                  "the XAE does not update by itself: the instance is disabled and enabled again so the XAE reads the context from the task " +
-                 "(twincat_plc_refresh_contexts); read back, [Warn] when it still differs.")]
+                 "(twincat_plc_refresh_contexts); read back, [Warn] when it still differs, and a message when no PLC task reference links " +
+                 "the task. The PLC project's task object (.TcTTO) is not changed: after the save its CycleTime and priority are compared " +
+                 "with the task, [Warn] with both values when they differ.")]
     public string TaskConfigure(
         [Description("The task: its name (e.g. 'PlcTask') or tree path (e.g. 'TINC^NC-Task 1 SAF') from twincat_task_list.")] string task,
         [Description("New priority 1..63 (lower = more urgent); unique across all tasks.")] int? priority = null,

@@ -85,6 +85,7 @@ public partial class McpServerTests
         Assert.Contains("twincat_event_class_update", names);
         Assert.Contains("twincat_event_class_take_over", names);
         Assert.Contains("twincat_plc_add_global_data_type", names);
+        Assert.Contains("twincat_add_tmc_file", names);
         Assert.Contains("twincat_task_list", names);
         Assert.Contains("twincat_task_configure", names);
         Assert.Contains("twincat_io_task_create", names);

@@ -66,6 +66,29 @@ public class UnverifiedSuccessTests
     }
 
     [Fact]
+    public void Start_NoEnabledAcquisition_IsARefusal()
+    {
+        string result = Start(new Scope(Error("'TwinCAT Scope View': No enabled acquisition in current Scope project.")), null);
+
+        Assert.StartsWith("[Error]", result);
+        Assert.Contains("was not started", result);
+    }
+
+    [Fact]
+    public void Stop_SlowErrorList_EndsAfterTheWindow()
+    {
+        int sleeps = 0;
+
+        ScopeRecordFlow.Stop(() => [], () => { }, () => null, _ =>
+        {
+            sleeps++;
+            Thread.Sleep(ScopeRecordFlow.SettleWindow + TimeSpan.FromMilliseconds(100));
+        });
+
+        Assert.Equal(1, sleeps);
+    }
+
+    [Fact]
     public void Start_SameRefusalAsBefore_CountsAsNew()
     {
         var scope = new Scope(Error(SvdxRefusal));

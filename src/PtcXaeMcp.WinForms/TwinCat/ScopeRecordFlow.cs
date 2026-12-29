@@ -51,8 +51,11 @@ internal static class ScopeRecordFlow
         string? state;
         List<BuildError> added = [];
         bool listRead = false;
+        // A long Error List takes seconds to read, so the reads themselves count towards the window, too.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         for (var waited = TimeSpan.Zero; ; waited += PollStep)
         {
+            bool last = waited >= SettleWindow || clock.Elapsed >= SettleWindow;
             state = TryRead(readState);
             IReadOnlyList<BuildError>? now = before is null ? null : TryRead(readErrors);
             if (now is not null)
@@ -62,7 +65,7 @@ internal static class ScopeRecordFlow
             }
 
             bool confirmed = state is not null && (state == ScopeViewState.Record) == start;
-            if (confirmed || added.Count > 0 || waited >= SettleWindow) break;
+            if (confirmed || added.Count > 0 || last) break;
             sleep(PollStep);
         }
 
@@ -110,7 +113,8 @@ internal static class ScopeRecordFlow
 
     private static bool IsRefusal(BuildError e) =>
         e.Description.Contains(".svdx", StringComparison.OrdinalIgnoreCase) ||
-        e.Description.Contains("start a Record", StringComparison.OrdinalIgnoreCase);
+        e.Description.Contains("start a Record", StringComparison.OrdinalIgnoreCase) ||
+        e.Description.Contains("No enabled acquisition", StringComparison.OrdinalIgnoreCase);
 
     private static string Lines(List<BuildError> errors) => string.Concat(errors.Select(e => "\n  " + e.Description));
 

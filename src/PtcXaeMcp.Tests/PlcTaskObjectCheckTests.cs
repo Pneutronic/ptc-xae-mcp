@@ -36,6 +36,69 @@ public sealed class PlcTaskObjectCheckTests : IDisposable
             .And.Contain("CycleTime 10000 µs (task: 1000 µs)").And.Contain("priority 20 (task: 5)");
     }
 
+    // The XAE writes the task object only when the priority changes, with the task's values of that moment.
+    private FakeTwinCatSession OpenFakeThatFollowsThePriority(List<int?> priorities)
+    {
+        var fake = OpenFake();
+        fake.ConsumeXmlApplier = (path, before, xml) =>
+        {
+            string after = FakeTwinCatSession.TaskDefApplier(path, before, xml);
+            var was = TaskDefXml.Parse(before, "x")!;
+            var now = TaskDefXml.Parse(after, "x")!;
+            if (was.Priority != now.Priority)
+            {
+                priorities.Add(now.Priority);
+                _plc.AddTaskObject("PlcTask", $"{now.CycleTime100ns / 10}", $"{now.Priority}");
+            }
+            return after;
+        };
+        return fake;
+    }
+
+    [Fact]
+    public void Configure_StaleTaskObject_FollowsThroughThePriority()
+    {
+        _plc.AddTaskObject("PlcTask", "10000", "20");
+        var priorities = new List<int?>();
+        var fake = OpenFakeThatFollowsThePriority(priorities);
+        fake.AddTask("TIRT^Other", 21, 360, 100000, image: true);
+
+        string result = new TaskCoordinator(fake).Configure("PlcTask1", null, 1, null, null);
+
+        result.Should().Contain("CycleTime 1000 µs, as the task").And.NotContain("[Warn] The PLC task object");
+        priorities.Should().Equal(19, 20);
+        fake.TreeItemXml["TIRT^PlcTask1"].Should().Contain("<Priority>20</Priority>");
+    }
+
+    [Fact]
+    public void Configure_TaskObjectInLine_LeavesThePriorityAlone()
+    {
+        _plc.AddTaskObject("PlcTask", "1000", "20");
+        var priorities = new List<int?>();
+
+        new TaskCoordinator(OpenFakeThatFollowsThePriority(priorities)).Configure("PlcTask1", null, 1, null, null);
+
+        priorities.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Configure_PriorityNotSetBack_WarnsWithTheValueToSet()
+    {
+        _plc.AddTaskObject("PlcTask", "10000", "20");
+        var fake = OpenFake();
+        int priorityWrites = 0;
+        fake.ConsumeXmlApplier = (path, before, xml) =>
+        {
+            if (xml.Contains("<Priority>") && ++priorityWrites == 2) return before;
+            return FakeTwinCatSession.TaskDefApplier(path, before, xml);
+        };
+
+        string result = new TaskCoordinator(fake).Configure("PlcTask1", null, 1, null, null);
+
+        result.Should().Contain("setting it back to 20 is not confirmed").And.Contain("twincat_task_configure(priority=20)")
+            .And.Contain("[Warn] The PLC task object");
+    }
+
     [Fact]
     public void Configure_TaskObjectInLine_IsConfirmedWithoutWarning()
     {

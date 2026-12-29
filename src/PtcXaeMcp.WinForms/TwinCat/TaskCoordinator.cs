@@ -162,8 +162,15 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
         if ((cycleLanded || priorityLanded) && resolved.PlcLinked)
         {
             if (save == "saved")
-                contextLines.AddRange(PlcTaskObjectCheck.Compare(session.ActiveSolutionPath(), resolved.References,
-                    cycleLanded ? ticks : null, priorityLanded ? priority : null));
+            {
+                List<string> CompareObject() => PlcTaskObjectCheck.Compare(session.ActiveSolutionPath(), resolved.References,
+                    cycleLanded ? ticks : null, priorityLanded ? priority : null);
+                var objectLines = CompareObject();
+                if (cycleLanded && objectLines.Any(PlcTaskObjectCheck.IsDifference) &&
+                    PushIntoTaskObject(target.Path, after.Priority, others, contextLines))
+                    objectLines = CompareObject();
+                contextLines.AddRange(objectLines);
+            }
             else
                 contextLines.Add("[Warn] The project was not saved, so the PLC task object (.TcTTO) was not compared with the task.");
         }
@@ -179,6 +186,49 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
         if (cycleLanded) WarnBaseTimeMismatch(ticks!.Value, result);
         result.AddRange(warnings);
         return string.Join(Environment.NewLine, result);
+    }
+
+    // The XAE 3.1.4026.22 writes a new cycle time into the PLC task object (.TcTTO) only together with a new priority. A task
+    // object that differs from the task costs the link of the PLC task reference at the next open (LinkedTask empty, the build
+    // fails), so the priority is set to a free value and back. True when the project was saved again.
+    private bool PushIntoTaskObject(string path, int? priority, IReadOnlyList<TaskEntry> others, List<string> lines)
+    {
+        if (priority is not int original) return false;
+        var used = others.Select(t => t.Settings.Priority).OfType<int>().Append(original).ToHashSet();
+        int? spare = Enumerable.Range(PlcTaskCoordinator.MinPriority, PlcTaskCoordinator.MaxPriority - PlcTaskCoordinator.MinPriority + 1)
+            .Where(p => !used.Contains(p)).OrderBy(p => Math.Abs(p - original)).Select(p => (int?)p).FirstOrDefault();
+        if (spare is not int other) return false;
+
+        string? problem = null;
+        try { session.ConsumeTreeItemXml(path, TaskDefXml.Build(other, null, null)!); }
+        catch (Exception ex) { problem = ComCall.Describe(ex).Replace("[Error] ", ""); }
+
+        // Always set back, also when the first step answered an error: it may have landed.
+        int? now = null;
+        string? restoreProblem = null;
+        try
+        {
+            session.ConsumeTreeItemXml(path, TaskDefXml.Build(original, null, null)!);
+            now = TaskDefXml.Parse(session.ProduceTreeItemXml(path), path)?.Priority;
+        }
+        catch (Exception ex) { restoreProblem = ComCall.Describe(ex).Replace("[Error] ", ""); }
+        if (now != original)
+        {
+            lines.Add($"[Warn] The priority of '{path}' was set to {other} for a moment to make the XAE update the PLC task object, and " +
+                      $"setting it back to {original} is not confirmed (now {Show(now)}{(restoreProblem is null ? "" : "; " + restoreProblem)}). " +
+                      $"Set it with twincat_task_configure(priority={original}) before activating.");
+            return false;
+        }
+        if (problem is not null) return false;
+
+        try { session.SaveAll(); }
+        catch (Exception ex)
+        {
+            lines.Add($"[Warn] Saving after the update of the PLC task object failed: {ComCall.Describe(ex).Replace("[Error] ", "")} " +
+                      "Call twincat_save_project.");
+            return false;
+        }
+        return true;
     }
 
     // The task cycle time is a whole multiple of the base time of the real-time CPU; the XAE takes any other value silently.
@@ -398,7 +448,9 @@ internal sealed class TaskCoordinator(ITwinCatSession session)
 
         foreach (var reference in links.Where(l => string.IsNullOrWhiteSpace(l.LinkedTask)))
             warnings.Add($"[Warn] PLC task reference '{reference.Path}': its LinkedTask is empty or unreadable, so the task it belongs " +
-                         "to is not reported as kind 'plc'. Check the reference in the XAE.");
+                         "to is not reported as kind 'plc' and the PLC may not build. The XAE drops the link when it opens a project whose " +
+                         "PLC task object (.TcTTO) has another cycle time than the task: set the task to the cycle time in the .TcTTO, " +
+                         "reopen the project, then set the wanted one with twincat_task_configure; or link the reference in the XAE.");
 
         var tasks = new List<TaskEntry>();
         foreach (string path in session.ListTaskPaths())

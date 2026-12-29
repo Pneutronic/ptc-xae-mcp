@@ -28,8 +28,8 @@ internal sealed partial class TwinCatMcpTools
                  "set in the task context of every PLC instance that calls the task (.tsproj/.xti Contexts/Context/CycleTime), which " +
                  "the XAE does not update by itself: the instance is disabled and enabled again so the XAE reads the context from the task " +
                  "(twincat_plc_refresh_contexts); read back, [Warn] when it still differs, and a message when no PLC task reference links " +
-                 "the task. The PLC project's task object (.TcTTO) is not changed: after the save its CycleTime and priority are compared " +
-                 "with the task, [Warn] with both values when they differ.")]
+                 "the task. The PLC project's task object (.TcTTO) follows a new cycle time only with a priority change, so the priority is " +
+                 "set to a free value and back when needed; compared after the save, [Warn] with both values when it still differs.")]
     public string TaskConfigure(
         [Description("The task: its name (e.g. 'PlcTask') or tree path (e.g. 'TINC^NC-Task 1 SAF') from twincat_task_list.")] string task,
         [Description("New priority 1..63 (lower = more urgent); unique across all tasks.")] int? priority = null,

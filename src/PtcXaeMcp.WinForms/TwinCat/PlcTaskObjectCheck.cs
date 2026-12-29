@@ -6,11 +6,17 @@ namespace PtcXaeMcp.WinForms.TwinCat;
 
 /// <summary>
 /// The PLC project keeps its own copy of a task's cycle time (µs) and priority in the task object (.TcTTO) of the task
-/// reference; changing the real-time task does not necessarily change it. This compares the saved file with the task.
+/// reference; changing the real-time task does not necessarily change it, and when the two differ the XAE opens the project
+/// with an unlinked task reference. This compares the saved file with the task.
 /// Read-only: the file is never written while the XAE has the solution open.
 /// </summary>
 internal static class PlcTaskObjectCheck
 {
+    private const string Differs = "still differs from the task";
+
+    /// <summary>True for a line of <see cref="Compare"/> that reports different values (not an unreadable file).</summary>
+    public static bool IsDifference(string line) => line.Contains(Differs, StringComparison.Ordinal);
+
     /// <summary>
     /// One line per task reference: a confirmation when the task object carries the values, "[Warn] ..." with both values
     /// when it differs or cannot be read. A null value is not compared.
@@ -58,9 +64,10 @@ internal static class PlcTaskObjectCheck
             }
 
             if (differences.Count > 0)
-                lines.Add($"[Warn] The PLC task object of '{reference.Path}' ({file}) still differs from the task: " +
-                          $"{string.Join("; ", differences)}. The PLC may keep running with the old value: check the task object in " +
-                          "the XAE before activating, and do not edit the file while the solution is open.");
+                lines.Add($"[Warn] The PLC task object of '{reference.Path}' ({file}) {Differs}: " +
+                          $"{string.Join("; ", differences)}. At the next open the XAE may drop the link of the task reference, and the " +
+                          "PLC then does not build or keeps its old cycle time: set the values in the task object in the XAE before closing, " +
+                          "and do not edit the file while the solution is open.");
             else if (same.Count > 0)
                 lines.Add($"PLC task object of '{reference.Path}': {string.Join(", ", same)}, as the task (read from the saved file).");
         }

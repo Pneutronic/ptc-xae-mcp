@@ -14,7 +14,7 @@ public class TrialLicenseButtonFlowTests
     public void ButtonAlreadyThere_ClicksWithoutOpeningTheEditor()
     {
         int opens = 0, sleeps = 0;
-        var outcome = TrialLicenseButtonFlow.Run(() => true, () => { opens++; return "opened"; }, Window, _ => sleeps++);
+        var outcome = TrialLicenseButtonFlow.Run(() => true, () => { opens++; return new("opened"); }, Window, _ => sleeps++);
 
         Assert.True(outcome.Clicked);
         Assert.Null(outcome.OpenEditorNote);
@@ -29,7 +29,7 @@ public class TrialLicenseButtonFlowTests
         bool editorOpen = false;
         var outcome = TrialLicenseButtonFlow.Run(
             () => { clicks++; return editorOpen && clicks >= 3; },
-            () => { opens++; editorOpen = true; return "selected 'Lizenz'; Enter sent"; },
+            () => { opens++; editorOpen = true; return new("selected 'Lizenz'; Enter sent"); },
             Window, _ => { });
 
         Assert.True(outcome.Clicked);
@@ -45,7 +45,7 @@ public class TrialLicenseButtonFlowTests
         var slept = TimeSpan.Zero;
         var outcome = TrialLicenseButtonFlow.Run(
             () => { clicks++; return false; },
-            () => { opens++; return "the XAE is not the foreground window"; },
+            () => { opens++; return new("the XAE is not the foreground window"); },
             Window, d => slept += d);
 
         Assert.False(outcome.Clicked);

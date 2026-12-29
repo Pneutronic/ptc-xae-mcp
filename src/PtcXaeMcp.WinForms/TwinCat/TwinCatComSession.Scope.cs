@@ -210,9 +210,29 @@ internal sealed partial class TwinCatComSession
         }
 
         sln.Remove(target.Proj);
+        // A Remove that returns is not proof (Scope nodes ignore theirs): the solution is asked again.
+        object solution = sln;
+        if (AfterMutation(() => HasProject(solution, target.Full)))
+            throw new InvalidOperationException(
+                $"Remove returned, but scope project '{target.Name}' is still in the solution ({target.Full}). " +
+                "Remove it in the XAE Solution Explorer.");
         return $"Removed scope project '{target.Name}' from the solution ({target.Full}). " +
                "The solution was not saved.";
     }, OpenTimeout);
+
+    private static bool HasProject(object solution, string fullName)
+    {
+        dynamic sln = solution;
+        int count = (int)sln.Projects.Count;
+        for (int i = 1; i <= count; i++)
+        {
+            dynamic? proj = sln.Projects.Item(i);
+            if (proj is null) continue;
+            string name = ComCall.ReadProp(() => (string)proj.FullName, string.Empty) ?? string.Empty;
+            if (string.Equals(name, fullName, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
 
     // ---- AddScopeChannel --------------------------------------------------
 
@@ -566,6 +586,7 @@ internal sealed partial class TwinCatComSession
         };
 
         string outPath = Path.Combine(slnDir, "ScopeData" + ext);
+        FileStamp? before = FileStamp.Of(outPath);
 
         try
         {
@@ -589,9 +610,7 @@ internal sealed partial class TwinCatComSession
                 $"Export failed ({format}): {DescribeScopeError(ex)}", ex);
         }
 
-        if (!File.Exists(outPath))
-            throw new InvalidOperationException(
-                $"Export claimed success but output file not found: {outPath}");
+        FileStamp.RequireWritten(outPath, before, "Export");
 
         return outPath;
     }, OpenTimeout);
@@ -821,13 +840,15 @@ internal sealed partial class TwinCatComSession
 
     // ---- Project / root resolution ----------------------------------------
 
+    private static dynamic RequireMeasurementProject(dynamic dte, string? projectName) =>
+        FindMeasurementProject(dte, projectName)
+        ?? throw new InvalidOperationException(
+            "No TwinCAT Measurement project in the open solution. " +
+            "Call twincat_create_scope_project first.");
+
     private static dynamic RequireScopeRootItem(dynamic dte, string? projectName)
     {
-        dynamic? proj = FindMeasurementProject(dte, projectName);
-        if (proj is null)
-            throw new InvalidOperationException(
-                "No TwinCAT Measurement project in the open solution. " +
-                "Call twincat_create_scope_project first.");
+        dynamic proj = RequireMeasurementProject(dte, projectName);
 
         return GetScopeRootItem(proj)
             ?? throw new InvalidOperationException(
@@ -1365,50 +1386,90 @@ internal sealed partial class TwinCatComSession
     // The trigger-group element-type id and the property names for Action /
     // threshold / edge / symbol binding are empirical — marked with TODO-VERIFY.
 
-    public string StartScopeRecord(string? projectName) => ComBusyRetry.Run(() =>
+    // Issue #169: only finding the scope root is retried. StartRecord()/StopRecord() are made once by
+    // ScopeRecordFlow, which then asks the Error List and the state what came of it.
+    public string StartScopeRecord(string? projectName)
     {
-        dynamic dte = GetActiveTcDte();
-        dynamic root = RequireScopeRootItem(dte, projectName);
-        TwinCAT.Measurement.AutomationInterface.IMeasurementScope scope = Ims(root);
-        scope.StartRecord();
-        return "Recording started.";
-    }, OpenTimeout);
+        object root = ComBusyRetry.Run<object>(() =>
+        {
+            dynamic dte = GetActiveTcDte();
+            dynamic proj = RequireMeasurementProject(dte, projectName);
+            dynamic item = RequireScopeRootItem(dte, projectName);
+            RefuseRecordedRoot((object)proj, (object)item);
+            return (object)item;
+        }, OpenTimeout);
 
-    public string StopScopeRecord(string? projectName) => ComBusyRetry.Run(() =>
+        return ScopeRecordFlow.Start(GetErrorList, () =>
+        {
+            TwinCAT.Measurement.AutomationInterface.IMeasurementScope scope = Ims(root);
+            scope.StartRecord();
+        }, () => ScopeStateName(ReadScopeStateValue(root)), Thread.Sleep);
+    }
+
+    public string StopScopeRecord(string? projectName)
     {
-        dynamic dte = GetActiveTcDte();
-        dynamic root = RequireScopeRootItem(dte, projectName);
-        TwinCAT.Measurement.AutomationInterface.IMeasurementScope scope = Ims(root);
-        scope.StopRecord();
-        return "Recording stopped.";
-    }, OpenTimeout);
+        object root = ComBusyRetry.Run<object>(() =>
+        {
+            dynamic dte = GetActiveTcDte();
+            return (object)RequireScopeRootItem(dte, projectName);
+        }, OpenTimeout);
+
+        return ScopeRecordFlow.Stop(GetErrorList, () =>
+        {
+            TwinCAT.Measurement.AutomationInterface.IMeasurementScope scope = Ims(root);
+            scope.StopRecord();
+        }, () => ScopeStateName(ReadScopeStateValue(root)), Thread.Sleep);
+    }
+
+    private static void RefuseRecordedRoot(object projObj, object rootObj)
+    {
+        dynamic proj = projObj;
+        dynamic root = rootObj;
+        string? recording = ScopeRecordedRoot.Find(
+            ComCall.ReadProp<string?>(() => (string)root.FileNames[(short)1], null),
+            ComCall.ReadProp<string?>(() => (string)root.Name, null),
+            ComCall.ReadProp<string?>(() => (string)proj.FullName, null));
+        if (recording is not null)
+            throw new InvalidOperationException(
+                $"The measurement project's root is the recording '{recording}', not a scope configuration, so the " +
+                "XAE would refuse the start; StartRecord() was not called. In the XAE right-click the YT Scope " +
+                "Project > Extract Configuration, then start the recording again.");
+    }
+
+    // ScopeViewState: Config=0, Record=1, Reply=2.
+    private static string? ScopeStateName(int state) => state switch
+    {
+        0 => ScopeViewState.Config,
+        1 => ScopeViewState.Record,
+        2 => ScopeViewState.Reply,
+        _ => null,
+    };
+
+    // ScopeState is not on IMeasurementScope; late-bound, and null when this TE130x does not answer.
+    private static int ReadScopeStateValue(object rootObj)
+    {
+        TwinCAT.Measurement.AutomationInterface.IMeasurementScope scope = Ims(rootObj);
+        return Convert.ToInt32((object)((dynamic)scope).ScopeState, CultureInfo.InvariantCulture);
+    }
 
     public ScopeRecordState GetScopeRecordState(string? projectName) => ComBusyRetry.Run(() =>
     {
         dynamic dte = GetActiveTcDte();
-        dynamic root = RequireScopeRootItem(dte, projectName);
-        TwinCAT.Measurement.AutomationInterface.IMeasurementScope scope = Ims(root);
+        object root = (object)RequireScopeRootItem(dte, projectName);
 
-        // ScopeViewState: Config=0, Record=1, Reply=2.
-        // ScopeState is not on IMeasurementScope; access via late-binding.
         // D-18: IMeasurementScope (TE130x AI 3.4.3148) has NO ScopeState member — the late-bound
         // read may fail. A failed or unknown read is an error, never "Config": answering "Config"
         // invited a duplicate StartRecord on a scope that was already recording.
         int stateInt;
-        try { stateInt = Convert.ToInt32((object)((dynamic)scope).ScopeState, CultureInfo.InvariantCulture); }
+        try { stateInt = ReadScopeStateValue(root); }
         catch (Exception comEx) when (ComCall.NotBusy(comEx))
         {
             throw new InvalidOperationException(
                 $"The scope record state could not be read ({DescribeScopeError(comEx)}); the state is unknown.", comEx);
         }
 
-        string state = stateInt switch
-        {
-            0 => ScopeViewState.Config,
-            1 => ScopeViewState.Record,
-            2 => ScopeViewState.Reply,
-            _ => throw new InvalidOperationException($"Unknown scope record state value {stateInt}."),
-        };
+        string state = ScopeStateName(stateInt)
+            ?? throw new InvalidOperationException($"Unknown scope record state value {stateInt}.");
         return new ScopeRecordState(state, state == ScopeViewState.Record, state == ScopeViewState.Reply);
     }, OpenTimeout);
 
@@ -1425,6 +1486,7 @@ internal sealed partial class TwinCatComSession
                     ?? throw new InvalidOperationException("Cannot determine solution directory."),
                 "ScopeData.svdx");
 
+        FileStamp? before = FileStamp.Of(outPath);
         try { scope.SaveSVD(outPath); }
         catch (Exception ex) when (ComCall.NotBusy(ex))
         {
@@ -1434,9 +1496,7 @@ internal sealed partial class TwinCatComSession
             throw new InvalidOperationException($"SaveSVD failed: {DescribeScopeError(ex)}", ex);
         }
 
-        if (!File.Exists(outPath))
-            throw new InvalidOperationException(
-                $"SaveSVD claimed success but output file not found: {outPath}");
+        FileStamp.RequireWritten(outPath, before, "SaveSVD");
 
         return outPath;
     }, OpenTimeout);

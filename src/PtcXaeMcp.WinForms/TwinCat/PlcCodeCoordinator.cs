@@ -438,9 +438,12 @@ internal sealed class PlcCodeCoordinator(ITwinCatSession session)
         string notePart = string.IsNullOrWhiteSpace(note) ? "" : $" — {note}";
         // Issue #124: the session activates the node (select + Enter) when the XAE is in the foreground.
         bool activated = note?.Contains("Enter sent to open its editor", StringComparison.Ordinal) == true;
+        if (!activated && foregroundRequested && !foregroundConfirmed)
+            return $"Windows refused to bring the XAE to the foreground (raise not confirmed), so the editor of '{treePath}' was not opened: " +
+                   $"click the XAE window, then call again. The node is selected in the Solution Explorer.{notePart}";
         return activated
             ? $"Opened object: activated system-manager node '{treePath}' (selected + Enter, like a double-click) — its " +
-              $"editor is open (the shared sysman editor; a Scope node opens its Scope view); {fgPart}.{notePart}"
+              $"editor opens in the shared sysman editor (a Scope node opens its Scope view); {fgPart}.{notePart}"
             : $"Opened object: selected system-manager node '{treePath}' — the shared sysman editor follows the selection once it is open (opening it needs the XAE in the foreground); {fgPart}.{notePart}";
     }
 

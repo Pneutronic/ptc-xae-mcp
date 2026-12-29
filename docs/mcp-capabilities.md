@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-264 tools, generated from the source attributes — one section per
+265 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents

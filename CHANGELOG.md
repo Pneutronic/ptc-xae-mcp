@@ -18,6 +18,7 @@ pull-request numbers refer to those.
 - `twincat_ethercat_scan_compare` returns `assignmentAmbiguous`: true when another box of the same product could be the missing or extra one (#180).
 
 ### Fixed
+- The MCP server no longer stops when a client ends its session while idle sessions are pruned. The window stayed open, but port 5010 was dead until a restart. If the server ever stops by itself, the window now says so.
 - The path of an independent PLC project (`_Config\PLC\*.xti`) is resolved against the folder of the `.xti`. Since 4.13.0 the library tools failed on such projects with "which does not exist" (#178).
 - `twincat_ethercat_scan_compare`: a missing station is reported as one block instead of being mixed with the terminals of the next station, and the E-bus coupler of a CX is recognised when the scan names it `EK1200` without a suffix (#180).
 - EtherCAT master and slave reads over ADS no longer send a loopback NetId from the project to the local router when the target is remote: the target's prefix is used. If `twincat_ethercat_read_identities` gets no answer, it names the local NetId in the project as the likely cause (#181).

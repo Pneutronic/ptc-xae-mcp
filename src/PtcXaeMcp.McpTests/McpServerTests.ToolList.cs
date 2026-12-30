@@ -93,6 +93,11 @@ public partial class McpServerTests
         Assert.Contains("twincat_profinet_device_add", names);
         Assert.Contains("twincat_profinet_list_modules", names);
         Assert.Contains("twincat_profinet_module_add", names);
+        Assert.Contains("twincat_io_force_request", names);
+        Assert.Contains("twincat_io_force_set", names);
+        Assert.Contains("twincat_io_force_release", names);
+        Assert.Contains("twincat_io_force_list", names);
+        Assert.Contains("twincat_io_watch", names);
         Assert.Contains("twincat_read_init_symbols", names);
         Assert.Contains("twincat_write_init_symbol", names);
         Assert.Contains("twincat_read_retain_config", names);

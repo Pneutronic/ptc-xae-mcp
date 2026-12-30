@@ -915,6 +915,12 @@ internal interface ITwinCatSession : IDisposable
     /// <summary><c>ConsumeXml(xml)</c> on <paramref name="treePath"/>. The XAE ignores unknown content silently — callers read back.</summary>
     void ConsumeTreeItemXml(string treePath, string xml);
 
+    /// <summary>The process image of the I/O devices on the open solution's target, on AMS port <paramref name="port"/>.</summary>
+    IIoImageReader OpenIoImage(int port) => throw new NotSupportedException("Reading the I/O process image needs a TwinCAT installation.");
+
+    /// <summary>ADS state of AMS port <paramref name="port"/> on the open solution's target. Never throws for a silent target.</summary>
+    TargetStateReading ReadTargetAdsState(int port) => throw new NotSupportedException("Reading an ADS state needs a TwinCAT installation.");
+
     // ---- plc-task ----
     /// <summary>Every real-time task under TIRT and TINC (NC SAF/SVB) with its cycle time and priority as read from the item.</summary>
     IReadOnlyList<RealtimeTaskInfo> ListRealtimeTasks();

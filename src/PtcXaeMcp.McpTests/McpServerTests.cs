@@ -122,6 +122,9 @@ public partial class McpServerTests : IAsyncLifetime
         "twincat_read_init_symbols", "twincat_read_retain_config", "twincat_get_type_file_generation",
         "twincat_event_class_read",
         "twincat_task_list", "twincat_profinet_list_modules",
+        "twincat_io_force_list", "twincat_io_watch",
+        // Without a list a human released, set and release change nothing.
+        "twincat_io_force_set", "twincat_io_force_release",
     };
 
     /// <summary>

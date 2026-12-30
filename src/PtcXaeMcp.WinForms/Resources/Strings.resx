@@ -683,6 +683,102 @@ The call goes through the same path as an AI client's call.</value>
   <data name="ibnconfirm.title" xml:space="preserve">
     <value>IBN Live — confirm step</value>
   </data>
+  <data name="ioforce.button.approve" xml:space="preserve">
+    <value>Release</value>
+  </data>
+  <data name="ioforce.button.checked" xml:space="preserve">
+    <value>Checked in the XAE</value>
+  </data>
+  <data name="ioforce.button.extend" xml:space="preserve">
+    <value>Extend</value>
+  </data>
+  <data name="ioforce.button.release_all" xml:space="preserve">
+    <value>■ END ALL FORCES</value>
+  </data>
+  <data name="ioforce.check.clear" xml:space="preserve">
+    <value>The danger zone is clear, nobody can reach in.</value>
+  </data>
+  <data name="ioforce.check.moves" xml:space="preserve">
+    <value>I have assessed what every listed output moves or switches.</value>
+  </data>
+  <data name="ioforce.checked.question" xml:space="preserve">
+    <value>Have you checked in the XAE that none of these channels is forced any more?</value>
+  </data>
+  <data name="ioforce.countdown" xml:space="preserve">
+    <value>The request expires in {0} s.</value>
+  </data>
+  <data name="ioforce.details.expect" xml:space="preserve">
+    <value>Expected: {0}</value>
+  </data>
+  <data name="ioforce.details.hold" xml:space="preserve">
+    <value>Longest hold time per force: {0} s</value>
+  </data>
+  <data name="ioforce.details.input" xml:space="preserve">
+    <value>INPUT</value>
+  </data>
+  <data name="ioforce.details.interlock" xml:space="preserve">
+    <value>Never together with others of the group: {0}</value>
+  </data>
+  <data name="ioforce.details.linked" xml:space="preserve">
+    <value>Linked to: {0}</value>
+  </data>
+  <data name="ioforce.details.max" xml:space="preserve">
+    <value>Outputs forced at the same time: at most {0}</value>
+  </data>
+  <data name="ioforce.details.output" xml:space="preserve">
+    <value>OUTPUT</value>
+  </data>
+  <data name="ioforce.details.purpose" xml:space="preserve">
+    <value>Purpose: {0}</value>
+  </data>
+  <data name="ioforce.details.target" xml:space="preserve">
+    <value>Target system: {0}</value>
+  </data>
+  <data name="ioforce.details.unlinked" xml:space="preserve">
+    <value>Not linked</value>
+  </data>
+  <data name="ioforce.headline" xml:space="preserve">
+    <value>Release {0} output(s) and {1} input(s) for forcing for {2} minutes?</value>
+  </data>
+  <data name="ioforce.last.approve_failed" xml:space="preserve">
+    <value>The channel list was not released: the request expired or a force is still active.</value>
+  </data>
+  <data name="ioforce.last.approved" xml:space="preserve">
+    <value>Channel list released for forcing.</value>
+  </data>
+  <data name="ioforce.last.checked_failed" xml:space="preserve">
+    <value>The confirmation could not be saved.</value>
+  </data>
+  <data name="ioforce.last.denied" xml:space="preserve">
+    <value>Forcing denied.</value>
+  </data>
+  <data name="ioforce.last.release_failed" xml:space="preserve">
+    <value>Forces NOT ended: {0}</value>
+  </data>
+  <data name="ioforce.last.released" xml:space="preserve">
+    <value>All forces of this server ended, release window closed.</value>
+  </data>
+  <data name="ioforce.risk" xml:space="preserve">
+    <value>Forced outputs MOVE the machine. If this program, the XAE or the connection fails, a force can stay active: keep the emergency stop within reach.</value>
+  </data>
+  <data name="ioforce.state.failed" xml:space="preserve">
+    <value>I/O FORCE NOT ENDED, may still be active: {0} ({1}). Trying again; otherwise end it in the XAE.</value>
+  </data>
+  <data name="ioforce.state.journal" xml:space="preserve">
+    <value>The record of earlier I/O forces cannot be read ({0}). Check in the XAE that nothing is forced.</value>
+  </data>
+  <data name="ioforce.state.leftover" xml:space="preserve">
+    <value>An earlier run ended with forced channels: {0}. Open that project and end all forces, or check them in the XAE.</value>
+  </data>
+  <data name="ioforce.state.none" xml:space="preserve">
+    <value>no force active</value>
+  </data>
+  <data name="ioforce.state.open" xml:space="preserve">
+    <value>I/O forcing released for {0} s — {1}</value>
+  </data>
+  <data name="ioforce.title" xml:space="preserve">
+    <value>ptc-xae-mcp — Force I/O channels</value>
+  </data>
   <data name="main.approvals.chip.tooltip" xml:space="preserve">
     <value>Open the Approvals view</value>
   </data>

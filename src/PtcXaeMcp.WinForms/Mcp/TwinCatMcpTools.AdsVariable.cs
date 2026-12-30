@@ -67,7 +67,7 @@ internal sealed partial class TwinCatMcpTools
         [Description("Fully-qualified PLC symbol path, e.g. 'MAIN.bEnable'.")] string symbolPath,
         [Description("Value as text, e.g. 'true', '42', '3.14', 'Hello'. BOOL accepts only true/false/1/0; " +
                      "an ENUM takes a member name ('E_STATE_RUNNING') or a number; a one-dimensional ARRAY of a primitive type takes a JSON array with every element, e.g. '[true,false,true]'. " +
-                     "There is no force tool: forcing is done in the XAE by a person.")] string value,
+                     "This writes once and is no force: the PLC may overwrite it in the next cycle. To force an I/O channel use twincat_io_force_request.")] string value,
         [Description("AMS NetId of the target. Omit for the local runtime.")] string? amsNetId = null,
         [Description("ADS port of the PLC runtime. Default 851.")] int? adsPort = null,
         CancellationToken cancellationToken = default)

@@ -248,6 +248,7 @@ internal sealed partial class ApprovalsView : UserControl
         root.Controls.Add(grpAudit, 0, 4);
         root.Controls.Add(grpHmi, 0, 5);
         Controls.Add(root);
+        Controls.Add(BuildIoForceBar()); // docked on top of the filled root
 
         // The hint wraps to the view width instead of widening the window.
         Resize += (_, _) => lblArmHint.MaximumSize = new Size(Math.Max(200, ClientSize.Width - 8), 0);
@@ -298,6 +299,7 @@ internal sealed partial class ApprovalsView : UserControl
         _gridHmiApprovals.Columns["Value"]!.HeaderText = Loc.Get("approvals.column.value");
         _gridHmiApprovals.Columns["Outcome"]!.HeaderText = Loc.Get("approvals.column.outcome");
         ApplyConfirmationLanguage();
+        ApplyIoForceLanguage();
 
         if (_host is null)
         {
@@ -347,6 +349,7 @@ internal sealed partial class ApprovalsView : UserControl
         host.HmiApprovals.Changed += _onHmiApprovalChanged;
         AttachRestore(host);
         AttachConfirmations(host);
+        AttachIoForce(host);
 
         var auditSnapshot = _liveCoordinator.AuditSnapshot();
         _replayedAudit = new HashSet<IbnAuditEntry>(auditSnapshot);
@@ -376,6 +379,7 @@ internal sealed partial class ApprovalsView : UserControl
                 host.HmiApprovals.Changed -= _onHmiApprovalChanged;
                 DetachRestore(host);
                 DetachConfirmations(host);
+                DetachIoForce(host);
             }
         }
         base.Dispose(disposing);
@@ -550,6 +554,7 @@ internal sealed partial class ApprovalsView : UserControl
     private void RefreshIbnState()
     {
         if (IsDisposed || _host is null) return;
+        RefreshIoForce();
         int pending = PendingProposalCount();
         string pendingText = pending == 0 ? string.Empty
             // Counts IBN proposals, snapshot restores and confirmation requests alike, so it names none of them.
@@ -578,7 +583,7 @@ internal sealed partial class ApprovalsView : UserControl
             .Select(x => x.ProposalId)
             .ToHashSet(StringComparer.Ordinal);
         pendingIds.UnionWith(_openPopups);
-        return pendingIds.Count + PendingRestoreCount() + PendingConfirmationCount();
+        return pendingIds.Count + PendingRestoreCount() + PendingConfirmationCount() + PendingIoForceCount();
     }
 
     private void UpdateAttention(ApprovalsAttention attention)

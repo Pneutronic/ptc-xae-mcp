@@ -110,6 +110,7 @@ public sealed class HumanConfirmationTests : IDisposable
             "twincat_hmi_publish", // a human answers the host popup (target, profile, what runs there) before the publish
             "twincat_umr_start", "twincat_umr_stop", // this machine's User Mode Runtime only
             "twincat_ibn_propose", "twincat_persistent_snapshot_test_confirm", // act on a target an earlier, checked call chose
+            "twincat_io_force_request", "twincat_io_force_set", // a human releases the channel list in the window, whatever the confirm mode
             "twincat_confirm_event_logger", // acknowledges a log entry
             "twincat_set_target", // changes the project's target only; activating it is asked
             "twincat_generate_trial_licenses", "twincat_open_license_manager_and_request_trial", "twincat_submit_security_code", // license dialogs: a human types the code

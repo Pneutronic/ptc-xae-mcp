@@ -683,6 +683,102 @@
   <data name="ibnconfirm.title" xml:space="preserve">
     <value>IBN Live — 确认步骤</value>
   </data>
+  <data name="ioforce.button.approve" xml:space="preserve">
+    <value>批准</value>
+  </data>
+  <data name="ioforce.button.checked" xml:space="preserve">
+    <value>已在 XAE 中检查</value>
+  </data>
+  <data name="ioforce.button.extend" xml:space="preserve">
+    <value>延长</value>
+  </data>
+  <data name="ioforce.button.release_all" xml:space="preserve">
+    <value>■ 取消所有强制</value>
+  </data>
+  <data name="ioforce.check.clear" xml:space="preserve">
+    <value>危险区域内无人，且无人能够伸入。</value>
+  </data>
+  <data name="ioforce.check.moves" xml:space="preserve">
+    <value>我已评估列出的每个输出会驱动或切换什么。</value>
+  </data>
+  <data name="ioforce.checked.question" xml:space="preserve">
+    <value>您是否已在 XAE 中确认这些通道均不再被强制？</value>
+  </data>
+  <data name="ioforce.countdown" xml:space="preserve">
+    <value>请求将在 {0} 秒后过期。</value>
+  </data>
+  <data name="ioforce.details.expect" xml:space="preserve">
+    <value>预期：{0}</value>
+  </data>
+  <data name="ioforce.details.hold" xml:space="preserve">
+    <value>每次强制的最长保持时间：{0} 秒</value>
+  </data>
+  <data name="ioforce.details.input" xml:space="preserve">
+    <value>输入</value>
+  </data>
+  <data name="ioforce.details.interlock" xml:space="preserve">
+    <value>绝不与同组的其他通道同时强制：{0}</value>
+  </data>
+  <data name="ioforce.details.linked" xml:space="preserve">
+    <value>链接到：{0}</value>
+  </data>
+  <data name="ioforce.details.max" xml:space="preserve">
+    <value>同时强制的输出：最多 {0} 个</value>
+  </data>
+  <data name="ioforce.details.output" xml:space="preserve">
+    <value>输出</value>
+  </data>
+  <data name="ioforce.details.purpose" xml:space="preserve">
+    <value>目的：{0}</value>
+  </data>
+  <data name="ioforce.details.target" xml:space="preserve">
+    <value>目标系统：{0}</value>
+  </data>
+  <data name="ioforce.details.unlinked" xml:space="preserve">
+    <value>未链接</value>
+  </data>
+  <data name="ioforce.headline" xml:space="preserve">
+    <value>批准对 {0} 个输出和 {1} 个输入进行 {2} 分钟的强制？</value>
+  </data>
+  <data name="ioforce.last.approve_failed" xml:space="preserve">
+    <value>通道列表未获批准：请求已过期或仍有强制处于活动状态。</value>
+  </data>
+  <data name="ioforce.last.approved" xml:space="preserve">
+    <value>通道列表已批准强制。</value>
+  </data>
+  <data name="ioforce.last.checked_failed" xml:space="preserve">
+    <value>无法保存确认。</value>
+  </data>
+  <data name="ioforce.last.denied" xml:space="preserve">
+    <value>已拒绝强制。</value>
+  </data>
+  <data name="ioforce.last.release_failed" xml:space="preserve">
+    <value>强制未取消：{0}</value>
+  </data>
+  <data name="ioforce.last.released" xml:space="preserve">
+    <value>本服务器的所有强制已取消，批准已结束。</value>
+  </data>
+  <data name="ioforce.risk" xml:space="preserve">
+    <value>被强制的输出会使机器运动。如果本程序、XAE 或连接发生故障，强制可能保持有效：请确保急停触手可及。</value>
+  </data>
+  <data name="ioforce.state.failed" xml:space="preserve">
+    <value>I/O 强制未取消，可能仍有效：{0}（{1}）。正在重试；否则请在 XAE 中取消。</value>
+  </data>
+  <data name="ioforce.state.journal" xml:space="preserve">
+    <value>无法读取先前 I/O 强制的记录（{0}）。请在 XAE 中确认没有任何强制。</value>
+  </data>
+  <data name="ioforce.state.leftover" xml:space="preserve">
+    <value>先前的运行结束时仍有通道被强制：{0}。请打开该项目并取消所有强制，或在 XAE 中检查。</value>
+  </data>
+  <data name="ioforce.state.none" xml:space="preserve">
+    <value>无活动强制</value>
+  </data>
+  <data name="ioforce.state.open" xml:space="preserve">
+    <value>I/O 强制已批准，剩余 {0} 秒 — {1}</value>
+  </data>
+  <data name="ioforce.title" xml:space="preserve">
+    <value>ptc-xae-mcp — 强制 I/O 通道</value>
+  </data>
   <data name="main.approvals.chip.tooltip" xml:space="preserve">
     <value>打开“审批”视图</value>
   </data>

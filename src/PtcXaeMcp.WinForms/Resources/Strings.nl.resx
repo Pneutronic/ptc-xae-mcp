@@ -683,6 +683,102 @@ De aanroep loopt via hetzelfde pad als een aanroep van een AI-client.</value>
   <data name="ibnconfirm.title" xml:space="preserve">
     <value>IBN Live — stap bevestigen</value>
   </data>
+  <data name="ioforce.button.approve" xml:space="preserve">
+    <value>Vrijgeven</value>
+  </data>
+  <data name="ioforce.button.checked" xml:space="preserve">
+    <value>Gecontroleerd in de XAE</value>
+  </data>
+  <data name="ioforce.button.extend" xml:space="preserve">
+    <value>Verlengen</value>
+  </data>
+  <data name="ioforce.button.release_all" xml:space="preserve">
+    <value>■ ALLE FORCES OPHEFFEN</value>
+  </data>
+  <data name="ioforce.check.clear" xml:space="preserve">
+    <value>De gevarenzone is vrij, niemand kan erbij.</value>
+  </data>
+  <data name="ioforce.check.moves" xml:space="preserve">
+    <value>Ik heb beoordeeld wat elke vermelde uitgang beweegt of schakelt.</value>
+  </data>
+  <data name="ioforce.checked.question" xml:space="preserve">
+    <value>Hebt u in de XAE gecontroleerd dat geen van deze kanalen nog geforceerd is?</value>
+  </data>
+  <data name="ioforce.countdown" xml:space="preserve">
+    <value>De aanvraag verloopt over {0} s.</value>
+  </data>
+  <data name="ioforce.details.expect" xml:space="preserve">
+    <value>Verwacht: {0}</value>
+  </data>
+  <data name="ioforce.details.hold" xml:space="preserve">
+    <value>Langste houdtijd per force: {0} s</value>
+  </data>
+  <data name="ioforce.details.input" xml:space="preserve">
+    <value>INGANG</value>
+  </data>
+  <data name="ioforce.details.interlock" xml:space="preserve">
+    <value>Nooit samen met andere van de groep: {0}</value>
+  </data>
+  <data name="ioforce.details.linked" xml:space="preserve">
+    <value>Gekoppeld aan: {0}</value>
+  </data>
+  <data name="ioforce.details.max" xml:space="preserve">
+    <value>Gelijktijdig geforceerde uitgangen: hoogstens {0}</value>
+  </data>
+  <data name="ioforce.details.output" xml:space="preserve">
+    <value>UITGANG</value>
+  </data>
+  <data name="ioforce.details.purpose" xml:space="preserve">
+    <value>Doel: {0}</value>
+  </data>
+  <data name="ioforce.details.target" xml:space="preserve">
+    <value>Doelsysteem: {0}</value>
+  </data>
+  <data name="ioforce.details.unlinked" xml:space="preserve">
+    <value>Niet gekoppeld</value>
+  </data>
+  <data name="ioforce.headline" xml:space="preserve">
+    <value>{0} uitgang(en) en {1} ingang(en) {2} minuten vrijgeven om te forceren?</value>
+  </data>
+  <data name="ioforce.last.approve_failed" xml:space="preserve">
+    <value>De lijst is niet vrijgegeven: de aanvraag is verlopen of er is nog een force actief.</value>
+  </data>
+  <data name="ioforce.last.approved" xml:space="preserve">
+    <value>Kanaallijst vrijgegeven om te forceren.</value>
+  </data>
+  <data name="ioforce.last.checked_failed" xml:space="preserve">
+    <value>De bevestiging kon niet worden opgeslagen.</value>
+  </data>
+  <data name="ioforce.last.denied" xml:space="preserve">
+    <value>Forceren geweigerd.</value>
+  </data>
+  <data name="ioforce.last.release_failed" xml:space="preserve">
+    <value>Forces NIET opgeheven: {0}</value>
+  </data>
+  <data name="ioforce.last.released" xml:space="preserve">
+    <value>Alle forces van deze server opgeheven, vrijgave beëindigd.</value>
+  </data>
+  <data name="ioforce.risk" xml:space="preserve">
+    <value>Geforceerde uitgangen BEWEGEN de machine. Valt dit programma, de XAE of de verbinding uit, dan kan een force actief blijven: houd de noodstop binnen bereik.</value>
+  </data>
+  <data name="ioforce.state.failed" xml:space="preserve">
+    <value>I/O-FORCE NIET OPGEHEVEN, mogelijk nog actief: {0} ({1}). Nieuwe poging loopt; hef hem anders op in de XAE.</value>
+  </data>
+  <data name="ioforce.state.journal" xml:space="preserve">
+    <value>Het logboek van eerdere forces is niet leesbaar ({0}). Controleer in de XAE dat niets geforceerd is.</value>
+  </data>
+  <data name="ioforce.state.leftover" xml:space="preserve">
+    <value>Een eerdere sessie eindigde met geforceerde kanalen: {0}. Open dat project en hef alle forces op, of controleer ze in de XAE.</value>
+  </data>
+  <data name="ioforce.state.none" xml:space="preserve">
+    <value>geen force actief</value>
+  </data>
+  <data name="ioforce.state.open" xml:space="preserve">
+    <value>I/O-forceren vrijgegeven, nog {0} s — {1}</value>
+  </data>
+  <data name="ioforce.title" xml:space="preserve">
+    <value>ptc-xae-mcp — I/O-kanalen forceren</value>
+  </data>
   <data name="main.approvals.chip.tooltip" xml:space="preserve">
     <value>De weergave Goedkeuringen openen</value>
   </data>

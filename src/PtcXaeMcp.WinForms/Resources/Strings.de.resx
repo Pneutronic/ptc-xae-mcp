@@ -683,6 +683,102 @@ Der Aufruf läuft über denselben Weg wie ein Aufruf eines KI-Clients.</value>
   <data name="ibnconfirm.title" xml:space="preserve">
     <value>IBN Live — Schritt bestätigen</value>
   </data>
+  <data name="ioforce.button.approve" xml:space="preserve">
+    <value>Freigeben</value>
+  </data>
+  <data name="ioforce.button.checked" xml:space="preserve">
+    <value>In der XAE geprüft</value>
+  </data>
+  <data name="ioforce.button.extend" xml:space="preserve">
+    <value>Verlängern</value>
+  </data>
+  <data name="ioforce.button.release_all" xml:space="preserve">
+    <value>■ ALLE FORCES AUFHEBEN</value>
+  </data>
+  <data name="ioforce.check.clear" xml:space="preserve">
+    <value>Der Gefahrenbereich ist frei, niemand kann hineingreifen.</value>
+  </data>
+  <data name="ioforce.check.moves" xml:space="preserve">
+    <value>Ich habe beurteilt, was jeder aufgeführte Ausgang bewegt oder schaltet.</value>
+  </data>
+  <data name="ioforce.checked.question" xml:space="preserve">
+    <value>Haben Sie in der XAE geprüft, dass keiner dieser Kanäle mehr geforct ist?</value>
+  </data>
+  <data name="ioforce.countdown" xml:space="preserve">
+    <value>Die Anfrage läuft in {0} s ab.</value>
+  </data>
+  <data name="ioforce.details.expect" xml:space="preserve">
+    <value>Erwartet: {0}</value>
+  </data>
+  <data name="ioforce.details.hold" xml:space="preserve">
+    <value>Längste Haltezeit je Force: {0} s</value>
+  </data>
+  <data name="ioforce.details.input" xml:space="preserve">
+    <value>EINGANG</value>
+  </data>
+  <data name="ioforce.details.interlock" xml:space="preserve">
+    <value>Nie zusammen mit anderen der Gruppe: {0}</value>
+  </data>
+  <data name="ioforce.details.linked" xml:space="preserve">
+    <value>Verknüpft mit: {0}</value>
+  </data>
+  <data name="ioforce.details.max" xml:space="preserve">
+    <value>Gleichzeitig geforcte Ausgänge: höchstens {0}</value>
+  </data>
+  <data name="ioforce.details.output" xml:space="preserve">
+    <value>AUSGANG</value>
+  </data>
+  <data name="ioforce.details.purpose" xml:space="preserve">
+    <value>Zweck: {0}</value>
+  </data>
+  <data name="ioforce.details.target" xml:space="preserve">
+    <value>Zielsystem: {0}</value>
+  </data>
+  <data name="ioforce.details.unlinked" xml:space="preserve">
+    <value>Nicht verknüpft</value>
+  </data>
+  <data name="ioforce.headline" xml:space="preserve">
+    <value>{0} Ausgang/Ausgänge und {1} Eingang/Eingänge für {2} Minuten zum Forcen freigeben?</value>
+  </data>
+  <data name="ioforce.last.approve_failed" xml:space="preserve">
+    <value>Die Kanalliste wurde nicht freigegeben: Die Anfrage ist abgelaufen oder ein Force ist noch aktiv.</value>
+  </data>
+  <data name="ioforce.last.approved" xml:space="preserve">
+    <value>Kanalliste zum Forcen freigegeben.</value>
+  </data>
+  <data name="ioforce.last.checked_failed" xml:space="preserve">
+    <value>Die Bestätigung konnte nicht gespeichert werden.</value>
+  </data>
+  <data name="ioforce.last.denied" xml:space="preserve">
+    <value>Forcen abgelehnt.</value>
+  </data>
+  <data name="ioforce.last.release_failed" xml:space="preserve">
+    <value>Forces NICHT aufgehoben: {0}</value>
+  </data>
+  <data name="ioforce.last.released" xml:space="preserve">
+    <value>Alle Forces dieses Servers aufgehoben, Freigabe beendet.</value>
+  </data>
+  <data name="ioforce.risk" xml:space="preserve">
+    <value>Geforcte Ausgänge BEWEGEN die Maschine. Fällt dieses Programm, die XAE oder die Verbindung aus, kann ein Force aktiv bleiben: Not-Halt in Reichweite halten.</value>
+  </data>
+  <data name="ioforce.state.failed" xml:space="preserve">
+    <value>I/O-FORCE NICHT AUFGEHOBEN, evtl. noch aktiv: {0} ({1}). Neuer Versuch läuft; sonst in der XAE aufheben.</value>
+  </data>
+  <data name="ioforce.state.journal" xml:space="preserve">
+    <value>Das Protokoll früherer I/O-Forces ist nicht lesbar ({0}). In der XAE prüfen, dass nichts geforct ist.</value>
+  </data>
+  <data name="ioforce.state.leftover" xml:space="preserve">
+    <value>Ein früherer Lauf endete mit geforcten Kanälen: {0}. Dieses Projekt öffnen und alle Forces aufheben oder in der XAE prüfen.</value>
+  </data>
+  <data name="ioforce.state.none" xml:space="preserve">
+    <value>kein Force aktiv</value>
+  </data>
+  <data name="ioforce.state.open" xml:space="preserve">
+    <value>I/O-Forcen freigegeben, noch {0} s — {1}</value>
+  </data>
+  <data name="ioforce.title" xml:space="preserve">
+    <value>ptc-xae-mcp — I/O-Kanäle forcen</value>
+  </data>
   <data name="main.approvals.chip.tooltip" xml:space="preserve">
     <value>Ansicht «Freigaben» öffnen</value>
   </data>

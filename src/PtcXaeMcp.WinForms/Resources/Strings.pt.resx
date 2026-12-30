@@ -683,6 +683,102 @@ A chamada segue o mesmo caminho da chamada de um cliente de IA.</value>
   <data name="ibnconfirm.title" xml:space="preserve">
     <value>IBN Live — confirmar etapa</value>
   </data>
+  <data name="ioforce.button.approve" xml:space="preserve">
+    <value>Autorizar</value>
+  </data>
+  <data name="ioforce.button.checked" xml:space="preserve">
+    <value>Verificado no XAE</value>
+  </data>
+  <data name="ioforce.button.extend" xml:space="preserve">
+    <value>Prolongar</value>
+  </data>
+  <data name="ioforce.button.release_all" xml:space="preserve">
+    <value>■ REMOVER TODOS OS FORÇAMENTOS</value>
+  </data>
+  <data name="ioforce.check.clear" xml:space="preserve">
+    <value>A zona de perigo está livre, ninguém consegue aceder.</value>
+  </data>
+  <data name="ioforce.check.moves" xml:space="preserve">
+    <value>Avaliei o que cada saída da lista move ou comuta.</value>
+  </data>
+  <data name="ioforce.checked.question" xml:space="preserve">
+    <value>Verificou no XAE que nenhum destes canais continua forçado?</value>
+  </data>
+  <data name="ioforce.countdown" xml:space="preserve">
+    <value>O pedido expira em {0} s.</value>
+  </data>
+  <data name="ioforce.details.expect" xml:space="preserve">
+    <value>Esperado: {0}</value>
+  </data>
+  <data name="ioforce.details.hold" xml:space="preserve">
+    <value>Tempo máximo por forçamento: {0} s</value>
+  </data>
+  <data name="ioforce.details.input" xml:space="preserve">
+    <value>ENTRADA</value>
+  </data>
+  <data name="ioforce.details.interlock" xml:space="preserve">
+    <value>Nunca em conjunto com outros do grupo: {0}</value>
+  </data>
+  <data name="ioforce.details.linked" xml:space="preserve">
+    <value>Ligado a: {0}</value>
+  </data>
+  <data name="ioforce.details.max" xml:space="preserve">
+    <value>Saídas forçadas em simultâneo: no máximo {0}</value>
+  </data>
+  <data name="ioforce.details.output" xml:space="preserve">
+    <value>SAÍDA</value>
+  </data>
+  <data name="ioforce.details.purpose" xml:space="preserve">
+    <value>Finalidade: {0}</value>
+  </data>
+  <data name="ioforce.details.target" xml:space="preserve">
+    <value>Sistema de destino: {0}</value>
+  </data>
+  <data name="ioforce.details.unlinked" xml:space="preserve">
+    <value>Não ligado</value>
+  </data>
+  <data name="ioforce.headline" xml:space="preserve">
+    <value>Autorizar o forçamento de {0} saída(s) e {1} entrada(s) durante {2} minutos?</value>
+  </data>
+  <data name="ioforce.last.approve_failed" xml:space="preserve">
+    <value>A lista não foi autorizada: o pedido expirou ou ainda há um forçamento ativo.</value>
+  </data>
+  <data name="ioforce.last.approved" xml:space="preserve">
+    <value>Lista de canais autorizada para forçamento.</value>
+  </data>
+  <data name="ioforce.last.checked_failed" xml:space="preserve">
+    <value>Não foi possível guardar a confirmação.</value>
+  </data>
+  <data name="ioforce.last.denied" xml:space="preserve">
+    <value>Forçamento recusado.</value>
+  </data>
+  <data name="ioforce.last.release_failed" xml:space="preserve">
+    <value>Forçamentos NÃO removidos: {0}</value>
+  </data>
+  <data name="ioforce.last.released" xml:space="preserve">
+    <value>Todos os forçamentos deste servidor removidos, autorização terminada.</value>
+  </data>
+  <data name="ioforce.risk" xml:space="preserve">
+    <value>As saídas forçadas MOVEM a máquina. Se este programa, o XAE ou a ligação falhar, um forçamento pode continuar ativo: mantenha a paragem de emergência ao alcance.</value>
+  </data>
+  <data name="ioforce.state.failed" xml:space="preserve">
+    <value>FORÇAMENTO E/S NÃO REMOVIDO, pode continuar ativo: {0} ({1}). A tentar de novo; caso contrário, remova-o no XAE.</value>
+  </data>
+  <data name="ioforce.state.journal" xml:space="preserve">
+    <value>Não é possível ler o registo de forçamentos anteriores ({0}). Verifique no XAE que nada está forçado.</value>
+  </data>
+  <data name="ioforce.state.leftover" xml:space="preserve">
+    <value>Uma execução anterior terminou com canais forçados: {0}. Abra esse projeto e remova todos os forçamentos, ou verifique-os no XAE.</value>
+  </data>
+  <data name="ioforce.state.none" xml:space="preserve">
+    <value>nenhum forçamento ativo</value>
+  </data>
+  <data name="ioforce.state.open" xml:space="preserve">
+    <value>Forçamento E/S autorizado, faltam {0} s — {1}</value>
+  </data>
+  <data name="ioforce.title" xml:space="preserve">
+    <value>ptc-xae-mcp — Forçar canais de E/S</value>
+  </data>
   <data name="main.approvals.chip.tooltip" xml:space="preserve">
     <value>Abrir a visão Aprovações</value>
   </data>

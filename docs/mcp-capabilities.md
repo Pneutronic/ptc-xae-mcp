@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-265 tools, generated from the source attributes — one section per
+270 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -30,6 +30,7 @@
 - [HmiViews](#hmiviews) (7)
 - [HostSelection](#hostselection) (1)
 - [IbnLive](#ibnlive) (7)
+- [IoForce](#ioforce) (5)
 - [IoLink](#iolink) (3)
 - [IoMapping](#iomapping) (4)
 - [IoTasks](#iotasks) (7)
@@ -113,7 +114,7 @@ Write a value to a live PLC symbol via ADS on a running PLC or UMR. Takes effect
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `symbolPath` | `string` |  | Fully-qualified PLC symbol path, e.g. 'MAIN.bEnable'. |
-| `value` | `string` |  | Value as text, e.g. 'true', '42', '3.14', 'Hello'. BOOL accepts only true/false/1/0; an ENUM takes a member name ('E_STATE_RUNNING') or a number; a one-dimensional ARRAY of a primitive type takes a JSON array with every element, e.g. '[true,false,true]'. There is no force tool: forcing is done in the XAE by a person. |
+| `value` | `string` |  | Value as text, e.g. 'true', '42', '3.14', 'Hello'. BOOL accepts only true/false/1/0; an ENUM takes a member name ('E_STATE_RUNNING') or a number; a one-dimensional ARRAY of a primitive type takes a JSON array with every element, e.g. '[true,false,true]'. This writes once and is no force: the PLC may overwrite it in the next cycle. To force an I/O channel use twincat_io_force_request. |
 | `amsNetId` | `string?` | `null` | AMS NetId of the target. Omit for the local runtime. |
 | `adsPort` | `int?` | `null` | ADS port of the PLC runtime. Default 851. |
 
@@ -1180,6 +1181,54 @@ _No parameters._
 Panic abort AND reject every pending IBN proposal. Homes the test PRG, rejects all pending proposals and clears the registry. Not gated by the arm token. Re-arming only in the host window (Approvals view). Returns JSON { kind, armed:false, abortSymbol, result }.
 
 _No parameters._
+
+## IoForce
+
+### `twincat_io_force_request`
+
+Propose a list of digital I/O channels for forcing; sets NOTHING. Checks every channel and opens a popup in the host window, where a human releases exactly this list for 10 minutes (never by a tool, also with confirm: off). Refused as a whole when one channel is locked: TwinSAFE and FSoE, channels linked to anything but a PLC, drives, analog and other non-digital boxes, status data, unknown types. Returns JSON { requestId, status: 'pending', channels: [{ path, box, direction, linkedTo }] }; poll twincat_io_force_list.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `channels` | `IoForceRequestItem[]` |  | 1 to 200 channels: { path, expect?, interlockGroup? }. path is the tree path of the channel variable, e.g. 'TIID^Device 1 (EtherCAT)^Term 1 (EK1100)^Term 3 (EL2024)^Channel 1^Output'. expect is what a person should see. Give both coils of one valve the same interlockGroup: they are never forced together. |
+| `purpose` | `string` |  | Why the channels are forced; the human reads it before releasing. |
+| `maxOutputs` | `int` | `1` | How many outputs may be forced at the same time. Default 1. |
+
+### `twincat_io_force_set`
+
+Force one channel of the released list: a forced output MOVES the machine. Needs the window a human opened for twincat_io_force_request. The force is read back in the XAE and in the process image over ADS; without proof it is released again and the answer is [Error]. It ends after holdSeconds, with the window or with twincat_io_force_release. While a force is active, tools that change the project or the target are refused. Returns JSON { forced, path, value, expect, releasesAtUtc }.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | `string` |  | Tree path of a channel on the released list. |
+| `value` | `string` |  | '1'/'true' or '0'/'false'. |
+| `holdSeconds` | `int?` | `null` | Seconds until the force is released by itself: 1 to 60, default 30. |
+
+### `twincat_io_force_release`
+
+Release one force of this server, or all of them; always allowed. The channel follows the PLC again, so an output may switch. Read back in the XAE; [Error] names every channel that may still be forced. Forces set by somebody else are never touched. Returns JSON { released: [path] }.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | `string?` | `null` | Tree path of the forced channel. Omit to release every force of this server. |
+
+### `twincat_io_force_list`
+
+List the active I/O forces, the release window and its remaining time. Tells forces of this server, leftovers of an earlier run and foreign forces apart. Foreign forces are searched on the released list, or below scanPath. Returns JSON { window, pendingRequest, forces, foreignForces, foreignScan: { channelsRead, complete } }; a [Warn] line comes first when a channel may still be forced.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `scanPath` | `string?` | `null` | Tree path below TIID to search for foreign forces, e.g. one terminal. Large trees are slow. |
+
+### `twincat_io_watch`
+
+Wait until a digital I/O channel changes, and report every channel that changed. Reads the process image over ADS, without a PLC symbol. After the first change it reads on for settleMs, so a swapped or bridged channel shows up too. Returns JSON { changed, timedOut, changes: [{ path, from, to, atMs }], values, averageRoundMs }; a timeout is no error. Polled: a pulse shorter than averageRoundMs can be missed. For PLC symbols use twincat_ads_wait_until.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `paths` | `string[]?` | `null` | Tree paths of the channel variables (at most 200). Omit for the inputs of the released list. |
+| `timeoutMs` | `int` | `30000` | How long to wait for the first change in ms: 100 to 120000, default 30000. |
+| `settleMs` | `int` | `500` | How long to read on after the first change in ms: 0 to 10000, default 500. |
 
 ## IoLink
 

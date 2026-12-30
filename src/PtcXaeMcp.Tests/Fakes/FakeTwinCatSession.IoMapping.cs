@@ -10,6 +10,7 @@ internal sealed partial class FakeTwinCatSession
     public Exception? UnlinkVariablesThrows { get; set; }
     public string MappingInfoXml { get; set; } = "<VarLinks/>";
     public Exception? GetMappingInfoThrows { get; set; }
+    public Action? OnGetMappingInfo { get; set; }
     public Exception? SetDeviceDisabledThrows { get; set; }
 
     public void LinkVariables(string v1, string v2, int offs1 = 0, int offs2 = 0, int size = 0)
@@ -27,6 +28,7 @@ internal sealed partial class FakeTwinCatSession
     public string GetMappingInfo()
     {
         CallLog.Add("GetMappingInfo()");
+        OnGetMappingInfo?.Invoke();
         if (GetMappingInfoThrows is not null) throw GetMappingInfoThrows;
         return MappingInfoXml;
     }

@@ -683,6 +683,102 @@ Bu, çalışan bir sistemi değiştirir. İzin verilsin mi? Ajan yanıtınızı 
   <data name="ibnconfirm.title" xml:space="preserve">
     <value>IBN Live — adımı onayla</value>
   </data>
+  <data name="ioforce.button.approve" xml:space="preserve">
+    <value>Onayla</value>
+  </data>
+  <data name="ioforce.button.checked" xml:space="preserve">
+    <value>XAE'de kontrol edildi</value>
+  </data>
+  <data name="ioforce.button.extend" xml:space="preserve">
+    <value>Uzat</value>
+  </data>
+  <data name="ioforce.button.release_all" xml:space="preserve">
+    <value>■ TÜM ZORLAMALARI KALDIR</value>
+  </data>
+  <data name="ioforce.check.clear" xml:space="preserve">
+    <value>Tehlike bölgesi boş, kimse içeri uzanamaz.</value>
+  </data>
+  <data name="ioforce.check.moves" xml:space="preserve">
+    <value>Listedeki her çıkışın neyi hareket ettirdiğini veya anahtarladığını değerlendirdim.</value>
+  </data>
+  <data name="ioforce.checked.question" xml:space="preserve">
+    <value>Bu kanalların hiçbirinin artık zorlanmadığını XAE'de kontrol ettiniz mi?</value>
+  </data>
+  <data name="ioforce.countdown" xml:space="preserve">
+    <value>İstek {0} sn içinde sona erer.</value>
+  </data>
+  <data name="ioforce.details.expect" xml:space="preserve">
+    <value>Beklenen: {0}</value>
+  </data>
+  <data name="ioforce.details.hold" xml:space="preserve">
+    <value>Zorlama başına en uzun süre: {0} sn</value>
+  </data>
+  <data name="ioforce.details.input" xml:space="preserve">
+    <value>GİRİŞ</value>
+  </data>
+  <data name="ioforce.details.interlock" xml:space="preserve">
+    <value>Gruptaki diğerleriyle asla birlikte değil: {0}</value>
+  </data>
+  <data name="ioforce.details.linked" xml:space="preserve">
+    <value>Bağlı olduğu: {0}</value>
+  </data>
+  <data name="ioforce.details.max" xml:space="preserve">
+    <value>Aynı anda zorlanan çıkışlar: en fazla {0}</value>
+  </data>
+  <data name="ioforce.details.output" xml:space="preserve">
+    <value>ÇIKIŞ</value>
+  </data>
+  <data name="ioforce.details.purpose" xml:space="preserve">
+    <value>Amaç: {0}</value>
+  </data>
+  <data name="ioforce.details.target" xml:space="preserve">
+    <value>Hedef sistem: {0}</value>
+  </data>
+  <data name="ioforce.details.unlinked" xml:space="preserve">
+    <value>Bağlı değil</value>
+  </data>
+  <data name="ioforce.headline" xml:space="preserve">
+    <value>{0} çıkış ve {1} giriş {2} dakika boyunca zorlanmak üzere onaylansın mı?</value>
+  </data>
+  <data name="ioforce.last.approve_failed" xml:space="preserve">
+    <value>Liste onaylanmadı: isteğin süresi doldu veya bir zorlama hâlâ etkin.</value>
+  </data>
+  <data name="ioforce.last.approved" xml:space="preserve">
+    <value>Kanal listesi zorlama için onaylandı.</value>
+  </data>
+  <data name="ioforce.last.checked_failed" xml:space="preserve">
+    <value>Onay kaydedilemedi.</value>
+  </data>
+  <data name="ioforce.last.denied" xml:space="preserve">
+    <value>Zorlama reddedildi.</value>
+  </data>
+  <data name="ioforce.last.release_failed" xml:space="preserve">
+    <value>Zorlamalar KALDIRILMADI: {0}</value>
+  </data>
+  <data name="ioforce.last.released" xml:space="preserve">
+    <value>Bu sunucunun tüm zorlamaları kaldırıldı, onay sona erdi.</value>
+  </data>
+  <data name="ioforce.risk" xml:space="preserve">
+    <value>Zorlanan çıkışlar makineyi HAREKET ETTİRİR. Bu program, XAE veya bağlantı kesilirse bir zorlama etkin kalabilir: acil durdurmayı el altında tutun.</value>
+  </data>
+  <data name="ioforce.state.failed" xml:space="preserve">
+    <value>G/Ç ZORLAMASI KALDIRILMADI, hâlâ etkin olabilir: {0} ({1}). Yeniden deneniyor; olmazsa XAE'de kaldırın.</value>
+  </data>
+  <data name="ioforce.state.journal" xml:space="preserve">
+    <value>Önceki zorlamaların kaydı okunamıyor ({0}). XAE'de hiçbir şeyin zorlanmadığını kontrol edin.</value>
+  </data>
+  <data name="ioforce.state.leftover" xml:space="preserve">
+    <value>Önceki bir çalışma zorlanmış kanallarla sona erdi: {0}. O projeyi açıp tüm zorlamaları kaldırın veya XAE'de kontrol edin.</value>
+  </data>
+  <data name="ioforce.state.none" xml:space="preserve">
+    <value>etkin zorlama yok</value>
+  </data>
+  <data name="ioforce.state.open" xml:space="preserve">
+    <value>G/Ç zorlaması onaylı, kalan {0} sn — {1}</value>
+  </data>
+  <data name="ioforce.title" xml:space="preserve">
+    <value>ptc-xae-mcp — G/Ç kanallarını zorla</value>
+  </data>
   <data name="main.approvals.chip.tooltip" xml:space="preserve">
     <value>Onaylar görünümünü aç</value>
   </data>

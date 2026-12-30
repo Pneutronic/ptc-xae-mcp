@@ -130,6 +130,7 @@ internal static class ToolCatalog
             "twincat_realtime_settings", "twincat_set_base_time", "twincat_plc_refresh_contexts",
             "twincat_io_device_sync_task", "twincat_profinet_device_add", "twincat_profinet_list_modules",
             "twincat_profinet_module_add",
+            "twincat_io_force_request", "twincat_io_force_set", "twincat_io_force_release", "twincat_io_force_list", "twincat_io_watch",
         ]),
         (Toolset.Scope,
         [
@@ -174,6 +175,8 @@ internal static class ToolCatalog
         ["twincat_generate_trial_licenses"] = TargetRule.Project,
         ["twincat_open_license_manager_and_request_trial"] = TargetRule.Project,
         ["twincat_submit_security_code"] = TargetRule.Project,
+        ["twincat_io_force_request"] = TargetRule.Project,
+        ["twincat_io_force_set"] = TargetRule.Project,
         ["twincat_set_system_mode"] = TargetRule.AmsNetIdArgument,
         ["twincat_plc_start"] = TargetRule.AmsNetIdArgument,
         ["twincat_plc_stop"] = TargetRule.AmsNetIdArgument,
@@ -203,7 +206,8 @@ internal static class ToolCatalog
 
     /// <summary>
     /// The actions a human confirms (the rest is <see cref="ConfirmClass.Never"/>). The restore of a snapshot and the HMI
-    /// writes are not listed: a human already answers their popup in the host window before anything is written.
+    /// writes are not listed: a human already answers their popup in the host window before anything is written. The I/O
+    /// forces are not listed either: a human releases their list in the window, whatever the confirm mode says.
     /// </summary>
     private static readonly Dictionary<string, ConfirmClass> ConfirmClasses = new(StringComparer.Ordinal)
     {
@@ -232,6 +236,7 @@ internal static class ToolCatalog
     {
         "ptc_test_marker", "twincat_stop", "twincat_shutdown", "twincat_force_close_xae",
         "twincat_ibn_abort", "twincat_ibn_disarm", "twincat_ibn_release_all",
+        "twincat_io_force_release",
     };
 
     internal const string HmiPrefix = "twincat_hmi_";

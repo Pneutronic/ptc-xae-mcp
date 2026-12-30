@@ -683,6 +683,102 @@ Wywołanie przechodzi tą samą drogą co wywołanie klienta AI.</value>
   <data name="ibnconfirm.title" xml:space="preserve">
     <value>IBN Live — potwierdź krok</value>
   </data>
+  <data name="ioforce.button.approve" xml:space="preserve">
+    <value>Zezwól</value>
+  </data>
+  <data name="ioforce.button.checked" xml:space="preserve">
+    <value>Sprawdzone w XAE</value>
+  </data>
+  <data name="ioforce.button.extend" xml:space="preserve">
+    <value>Przedłuż</value>
+  </data>
+  <data name="ioforce.button.release_all" xml:space="preserve">
+    <value>■ ZDEJMIJ WSZYSTKIE WYMUSZENIA</value>
+  </data>
+  <data name="ioforce.check.clear" xml:space="preserve">
+    <value>Strefa niebezpieczna jest wolna, nikt nie może do niej sięgnąć.</value>
+  </data>
+  <data name="ioforce.check.moves" xml:space="preserve">
+    <value>Oceniłem, co porusza lub przełącza każde wymienione wyjście.</value>
+  </data>
+  <data name="ioforce.checked.question" xml:space="preserve">
+    <value>Czy sprawdzono w XAE, że żaden z tych kanałów nie jest już wymuszony?</value>
+  </data>
+  <data name="ioforce.countdown" xml:space="preserve">
+    <value>Żądanie wygasa za {0} s.</value>
+  </data>
+  <data name="ioforce.details.expect" xml:space="preserve">
+    <value>Oczekiwane: {0}</value>
+  </data>
+  <data name="ioforce.details.hold" xml:space="preserve">
+    <value>Najdłuższy czas jednego wymuszenia: {0} s</value>
+  </data>
+  <data name="ioforce.details.input" xml:space="preserve">
+    <value>WEJŚCIE</value>
+  </data>
+  <data name="ioforce.details.interlock" xml:space="preserve">
+    <value>Nigdy razem z innymi z grupy: {0}</value>
+  </data>
+  <data name="ioforce.details.linked" xml:space="preserve">
+    <value>Połączono z: {0}</value>
+  </data>
+  <data name="ioforce.details.max" xml:space="preserve">
+    <value>Wyjścia wymuszone jednocześnie: najwyżej {0}</value>
+  </data>
+  <data name="ioforce.details.output" xml:space="preserve">
+    <value>WYJŚCIE</value>
+  </data>
+  <data name="ioforce.details.purpose" xml:space="preserve">
+    <value>Cel: {0}</value>
+  </data>
+  <data name="ioforce.details.target" xml:space="preserve">
+    <value>System docelowy: {0}</value>
+  </data>
+  <data name="ioforce.details.unlinked" xml:space="preserve">
+    <value>Niepołączone</value>
+  </data>
+  <data name="ioforce.headline" xml:space="preserve">
+    <value>Zezwolić na wymuszanie wyjść ({0}) i wejść ({1}) przez {2} min?</value>
+  </data>
+  <data name="ioforce.last.approve_failed" xml:space="preserve">
+    <value>Lista nie została zatwierdzona: żądanie wygasło lub wymuszenie jest nadal aktywne.</value>
+  </data>
+  <data name="ioforce.last.approved" xml:space="preserve">
+    <value>Lista kanałów zatwierdzona do wymuszania.</value>
+  </data>
+  <data name="ioforce.last.checked_failed" xml:space="preserve">
+    <value>Nie udało się zapisać potwierdzenia.</value>
+  </data>
+  <data name="ioforce.last.denied" xml:space="preserve">
+    <value>Wymuszanie odrzucone.</value>
+  </data>
+  <data name="ioforce.last.release_failed" xml:space="preserve">
+    <value>Wymuszenia NIE zostały zdjęte: {0}</value>
+  </data>
+  <data name="ioforce.last.released" xml:space="preserve">
+    <value>Zdjęto wszystkie wymuszenia tego serwera, zezwolenie zakończone.</value>
+  </data>
+  <data name="ioforce.risk" xml:space="preserve">
+    <value>Wymuszone wyjścia PORUSZAJĄ maszyną. Jeśli ten program, XAE lub połączenie zawiedzie, wymuszenie może pozostać aktywne: miej wyłącznik awaryjny w zasięgu ręki.</value>
+  </data>
+  <data name="ioforce.state.failed" xml:space="preserve">
+    <value>WYMUSZENIE I/O NIE ZDJĘTE, może być nadal aktywne: {0} ({1}). Trwa ponawianie; w razie potrzeby zdejmij je w XAE.</value>
+  </data>
+  <data name="ioforce.state.journal" xml:space="preserve">
+    <value>Nie można odczytać zapisu wcześniejszych wymuszeń ({0}). Sprawdź w XAE, czy nic nie jest wymuszone.</value>
+  </data>
+  <data name="ioforce.state.leftover" xml:space="preserve">
+    <value>Poprzednie uruchomienie zakończyło się z wymuszonymi kanałami: {0}. Otwórz ten projekt i zdejmij wszystkie wymuszenia albo sprawdź je w XAE.</value>
+  </data>
+  <data name="ioforce.state.none" xml:space="preserve">
+    <value>brak aktywnych wymuszeń</value>
+  </data>
+  <data name="ioforce.state.open" xml:space="preserve">
+    <value>Wymuszanie I/O dozwolone, pozostało {0} s — {1}</value>
+  </data>
+  <data name="ioforce.title" xml:space="preserve">
+    <value>ptc-xae-mcp — Wymuszanie kanałów I/O</value>
+  </data>
   <data name="main.approvals.chip.tooltip" xml:space="preserve">
     <value>Otwórz widok Zatwierdzenia</value>
   </data>

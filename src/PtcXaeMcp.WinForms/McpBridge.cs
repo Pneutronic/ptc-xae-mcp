@@ -58,6 +58,9 @@ internal sealed class McpBridge : IDisposable
     /// <summary>persistent-snapshot: host-owned restore-proposal registry (confirm is host-only, no MCP binding).</summary>
     public TwinCat.SnapshotRestoreCoordinator SnapshotRestore => _host.SnapshotRestore;
 
+    /// <summary>I/O forces: host-owned registry of the released list and the active forces (opening the window is host-only, no MCP binding).</summary>
+    public TwinCat.IoForceCoordinator IoForce => _host.IoForce;
+
     /// <summary>The server started listening (true, port) or stopped (false, 0). Raised on a server thread.</summary>
     public event Action<bool, int>? StatusChanged;
 
@@ -80,8 +83,12 @@ internal sealed class McpBridge : IDisposable
 
         Policy = new AccessPolicyState(AccessPolicy.DefaultPath, Environment.GetEnvironmentVariable);
         Surface = new ToolSurface(Environment.GetEnvironmentVariable, () => Policy.Current, Theme.ThemeManager.Settings.ToolProfile);
-        Activity.AccessGate = AccessGate.Create(() => Policy.Current,
+        var accessPolicy = AccessGate.Create(() => Policy.Current,
             () => _host.Dispatcher.Session.ProjectTargetNetId(), () => _host.UmrManager.InstanceNetIds());
+        Activity.AccessGate = (tool, arguments) =>
+            IoForceBlocks(ToolCatalog.Find(tool)) && _host.IoForce.BlocksOtherWork() is { } busy
+                ? new AccessDecision(busy, null)
+                : accessPolicy(tool, arguments);
         Confirmation = new HumanConfirmation(() => Policy.Current,
             () => _host.Dispatcher.Session.ProjectTargetNetId(), () => _host.UmrManager.InstanceNetIds(), _host.Confirmations, Activity);
         Receipts = new ReceiptStore(ReceiptStore.DefaultPath);
@@ -93,6 +100,14 @@ internal sealed class McpBridge : IDisposable
         _host.Dispatcher.LateResult = Activity.RecordLateResult;
         HostLog.Shared.Info($"Access policy: {Policy.Current.Summary()}.");
     }
+
+    /// <summary>
+    /// Whether an active I/O force refuses this tool: everything that changes the project or the target, because the release
+    /// needs a free XAE and the same project. Reading, the stop paths, the force tools and answering an XAE dialog stay open.
+    /// </summary>
+    internal static bool IoForceBlocks(ToolInfo? tool) =>
+        tool is null || (!tool.ReadOnly && !tool.AlwaysAllowed
+            && !tool.Name.StartsWith("twincat_io_force_", StringComparison.Ordinal) && tool.Name != "twincat_xae_dialog_answer");
 
     /// <summary>The access policy in force (window + environment, the stricter wins).</summary>
     public AccessPolicyState Policy { get; }

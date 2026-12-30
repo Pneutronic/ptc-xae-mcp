@@ -26,12 +26,19 @@ internal sealed class ServerHost : IDisposable
     public ServerHost() : this(new TwinCatComSession(), enableTimers: true) { }
 
     /// <param name="enableTimers">IBN Live heartbeat/watchdog timers; tests pass false.</param>
-    internal ServerHost(ITwinCatSession session, bool enableTimers)
+    /// <param name="forceJournal">Where I/O forces are recorded; tests without timers get a file of their own.</param>
+    internal ServerHost(ITwinCatSession session, bool enableTimers, IoForceJournal? forceJournal = null)
     {
         Session = session;
         Dispatcher = new McpDispatcher(session);
         LiveCoordinator = new IbnLiveCoordinator(session, enableTimers: enableTimers);
         SnapshotRestore = new SnapshotRestoreCoordinator(session);
+        IoForce = new IoForceCoordinator(session,
+            forceJournal ?? new IoForceJournal(enableTimers
+                ? IoForceJournal.DefaultPath
+                : Path.Combine(Path.GetTempPath(), $"ptc-xae-mcp-io-force-{Guid.NewGuid():N}.json")),
+            enableTimers);
+        IoForce.Audited += line => RunLog.Append(line);
         // The engineer's popup is skipped only when the access policy's human confirmation is "off"
         // (AttachHmiConfirmPolicy) or for a TEMP fixture with PTC_XAE_MCP_HMI_AUTOCONFIRM_TEMP=1.
         // The outermost decorator records every answer for the Approvals view (#272) and returns
@@ -58,6 +65,10 @@ internal sealed class ServerHost : IDisposable
     /// <summary>persistent-snapshot: the restore-proposal registry shared by the MCP tools and the Approvals view.
     /// Its <c>ConfirmProposal</c> is host-only (popup OK), never bound to an MCP tool.</summary>
     public SnapshotRestoreCoordinator SnapshotRestore { get; }
+
+    /// <summary>I/O forces: the released channel list and the active forces, shared by the MCP tools and the Approvals view.
+    /// Its <c>Approve</c> and <c>Extend</c> are host-only (popup and button), never bound to an MCP tool.</summary>
+    public IoForceCoordinator IoForce { get; }
 
     /// <summary>Standalone user-mode runtime process (TcSystemServiceUm.exe).</summary>
     public UmrProcessManager UmrManager { get; } = new();
@@ -286,6 +297,15 @@ internal sealed class ServerHost : IDisposable
         _disposed = true;
 
         RequestStop();
+        // While the session still lives: a force must not outlive the host. What cannot be released in time stays in the
+        // journal and is reported at the next start.
+        try
+        {
+            Task.Run(() => { try { IoForce.Lock("the host is closing"); } catch { } })
+                .Wait(TimeSpan.FromSeconds(10));
+        }
+        catch { }
+        IoForce.Dispose();
         Dispatcher.Dispose();
         try
         {

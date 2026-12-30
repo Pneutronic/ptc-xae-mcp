@@ -98,8 +98,27 @@ public sealed class IoForceTests : IDisposable
     // ── who may be forced ───────────────────────────────────────────────────────
 
     [Theory]
+    [InlineData("ED1809-0000-0016", false)]
+    [InlineData("ED2809-0000-0016", true)]
+    [InlineData("EL2024-0000-0020", true)]
+    [InlineData("EP2008-0001-0018", true)]
+    public void Digital_boxes_of_every_series_are_allowed(string article, bool output)
+    {
+        string path = output ? Out1 : In1;
+        _session.TreeItemXml[output ? OutBox : InBox] = Box(article, output, offsets: [output ? 1 : 11]);
+        using var c = Create();
+
+        c.Request([Item(path)], "check", 1).Should().Contain("\"pending\"").And.Contain(article);
+    }
+
+    [Theory]
     [InlineData("EL2904-0000-0018", 2, "", "TwinSAFE")]
     [InlineData("EL1904-0000-0018", 2, "", "TwinSAFE")]
+    [InlineData("ED1904-0000-0016", 2, "", "TwinSAFE")]
+    [InlineData("ED2904-0000-0016", 2, "", "TwinSAFE")]
+    [InlineData("ED2504-0000-0016", 2, "", "pulse train")]
+    [InlineData("ED4072-0000-0016", 2, "", "drives, analog")]
+    [InlineData("ED2809-0000-0016", 2, "<TwinSAFELogic/>", "TwinSAFE")]
     [InlineData("EL7211-9014-0030", 2, "", "drives")]
     [InlineData("EL4004-0000-0020", 2, "", "drives, analog")]
     [InlineData("EL2521-0000-1020", 2, "", "pulse train")]

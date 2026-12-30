@@ -11,8 +11,8 @@ namespace PtcXaeMcp.WinForms.TwinCat;
 /// </summary>
 internal static partial class IoForceRules
 {
-    /// <summary>EL/EJ/EP/EPP/ER 1xxx and 2xxx: digital inputs and outputs. The safety and pulse-train articles are taken out below.</summary>
-    [GeneratedRegex(@"^(?:EL|EJ|EPP|EP|ER)([12])(\d)\d{2}(?!\d)", RegexOptions.CultureInvariant)]
+    /// <summary>EL/ED/EJ/EP/EPP/ER 1xxx and 2xxx: digital inputs and outputs. The safety and pulse-train articles are taken out below.</summary>
+    [GeneratedRegex(@"^(?:EL|ED|EJ|EPP|EP|ER)([12])(\d)\d{2}(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex DigitalArticle();
 
     /// <summary>The channel's <c>VarDef</c>; null with the reason when the node is no channel variable.</summary>
@@ -99,6 +99,9 @@ internal static partial class IoForceRules
         var match = DigitalArticle().Match(article);
         if (!match.Success)
             return $"its box ({shown}) is no digital I/O box; drives, analog, communication and other devices are locked";
+        // Beckhoff numbers TwinSAFE terminals x19xx/x29xx. The article pattern above does not know every series.
+        if (match.Groups[2].Value == "9")
+            return $"its box ({shown}) has the number of a TwinSAFE device; safety channels are never forced";
         if (match.Groups[1].Value == "2" && match.Groups[2].Value == "5")
             return $"its box ({shown}) is a pulse train or PWM output that can drive an axis or a valve proportionally; it is locked like a drive";
         if (string.Equals(((string?)root.Element("Disabled"))?.Trim(), "true", StringComparison.OrdinalIgnoreCase))

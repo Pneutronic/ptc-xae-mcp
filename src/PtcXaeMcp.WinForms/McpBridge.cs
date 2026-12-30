@@ -235,6 +235,9 @@ internal sealed class McpBridge : IDisposable
                 mcpBuilder.WithTools<TwinCatMcpToolsDiagnostics>();
             }
 
+            if (!Mcp.SessionPruning.Install(builder.Services))
+                HostLog.Shared.Warn("The session pruning of the MCP SDK could not be replaced; a session that ends at the wrong moment can stop the server.");
+
             var app = builder.Build();
             app.Urls.Add($"http://localhost:{Port}");
 
@@ -327,7 +330,16 @@ internal sealed class McpBridge : IDisposable
             HostLog.Shared.Info($"MCP server started on port {Port} (pid {Environment.ProcessId}).");
             _ = Task.Run(() => SweepLoopAsync(ct), ct);
             await app.WaitForShutdownAsync(ct);
-            HostLog.Shared.Info("MCP server stopped.");
+            if (ct.IsCancellationRequested)
+            {
+                HostLog.Shared.Info("MCP server stopped.");
+            }
+            else
+            {
+                // Nobody asked for it: without this the window looked healthy while the port was dead.
+                HostLog.Shared.Warn("MCP server stopped unexpectedly; no client can connect until the program is restarted.");
+                Faulted?.Invoke("The MCP server stopped unexpectedly. MCP clients cannot connect until you restart ptc-xae-mcp.");
+            }
         }
         catch (OperationCanceledException)
         {

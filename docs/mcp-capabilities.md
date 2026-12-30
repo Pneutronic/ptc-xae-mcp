@@ -1186,13 +1186,14 @@ _No parameters._
 
 ### `twincat_io_force_request`
 
-Propose a list of digital I/O channels for forcing; sets NOTHING. Checks every channel and opens a popup in the host window, where a human releases exactly this list for 10 minutes (never by a tool, also with confirm: off). Refused as a whole when one channel is locked: TwinSAFE and FSoE, channels linked to anything but a PLC, drives, analog and other non-digital boxes, status data, unknown types. Returns JSON { requestId, status: 'pending', channels: [{ path, box, direction, linkedTo }] }; poll twincat_io_force_list.
+Propose a list of digital I/O channels for forcing; sets NOTHING. Checks every channel and opens a popup in the host window, where a human releases exactly this list for 10 minutes (never by a tool, also with confirm: off). Refused as a whole when one channel is locked: TwinSAFE and FSoE, channels linked to anything but a PLC, drives, analog and other non-digital boxes, status data, unknown types. Waits for the answer. Returns JSON { requestId, status, channels: [{ path, box, direction, linkedTo }] }; status is 'approved', 'denied', 'expired', 'superseded', 'ended' or, without an answer in time, 'pending': then call twincat_io_force_list with waitSeconds.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `channels` | `IoForceRequestItem[]` |  | 1 to 200 channels: { path, expect?, interlockGroup? }. path is the tree path of the channel variable, e.g. 'TIID^Device 1 (EtherCAT)^Term 1 (EK1100)^Term 3 (EL2024)^Channel 1^Output'. expect is what a person should see. Give both coils of one valve the same interlockGroup: they are never forced together. |
 | `purpose` | `string` |  | Why the channels are forced; the human reads it before releasing. |
 | `maxOutputs` | `int` | `1` | How many outputs may be forced at the same time. Default 1. |
+| `waitSeconds` | `int` | `IoForceCoordinator.DefaultWaitSeconds` | How long to wait for the human's answer in seconds: 0 to 120, default 60. The request itself stays open for 10 minutes. |
 
 ### `twincat_io_force_set`
 
@@ -1214,11 +1215,12 @@ Release one force of this server, or all of them; always allowed. The channel fo
 
 ### `twincat_io_force_list`
 
-List the active I/O forces, the release window and its remaining time. Tells forces of this server, leftovers of an earlier run and foreign forces apart. Foreign forces are searched on the released list, or below scanPath. Returns JSON { window, pendingRequest, forces, foreignForces, foreignScan: { channelsRead, complete } }; a [Warn] line comes first when a channel may still be forced.
+List the active I/O forces, the release window and its remaining time. Tells forces of this server, leftovers of an earlier run and foreign forces apart. Foreign forces are searched on the released list, or below scanPath. Returns JSON { window, pendingRequest, lastRequest: { requestId, status }, forces, foreignForces, foreignScan: { channelsRead, complete } }; a [Warn] line comes first when a channel may still be forced.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `scanPath` | `string?` | `null` | Tree path below TIID to search for foreign forces, e.g. one terminal. Large trees are slow. |
+| `waitSeconds` | `int` | `0` | While a request waits for its human: how long to wait for the answer in seconds, 0 to 120, default 0. |
 
 ### `twincat_io_watch`
 

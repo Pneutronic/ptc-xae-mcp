@@ -389,6 +389,43 @@ public sealed class IoForceTests : IDisposable
             .Should().Equal("Module 1 (FSOES)^TxPDO^FSOE");
     }
 
+    [Theory]
+    [InlineData("approved")]
+    [InlineData("denied")]
+    [InlineData("expired")]
+    [InlineData("superseded")]
+    public async Task The_request_waits_for_the_human_and_reports_the_answer(string answer)
+    {
+        using var c = Create();
+        string asked = c.Request([Item(Out1)], "check", 1);
+        string id = c.PendingRequest!.Id;
+        var waiting = Task.Run(() => c.WithAnswer(asked, 30, CancellationToken.None));
+        await Task.Delay(100);
+        waiting.IsCompleted.Should().BeFalse("nobody answered yet");
+
+        if (answer == "approved") c.Approve(id).Should().BeTrue();
+        if (answer == "denied") c.Deny(id).Should().BeTrue();
+        if (answer == "expired") { _now = _now.AddMinutes(11); c.Tick(); }
+        if (answer == "superseded") c.Request([Item(Out2)], "again", 1);
+
+        (await waiting.WaitAsync(TimeSpan.FromSeconds(10))).Should().Contain($"\"status\":\"{answer}\"");
+        c.AnswerOf(id).Should().Be(answer);
+    }
+
+    [Fact]
+    public void Without_an_answer_in_time_the_request_stays_pending_and_the_list_names_the_last_answer()
+    {
+        using var c = Create();
+        string asked = c.Request([Item(Out1)], "check", 1);
+        c.WithAnswer(asked, 1, CancellationToken.None).Should().Be(asked).And.Contain("\"pending\"");
+        c.WithAnswer("[Error] x", 30, CancellationToken.None).Should().Be("[Error] x");
+        string id = c.PendingRequest!.Id;
+        c.Approve(id).Should().BeTrue();
+        c.List(null).Should().Contain($"\"lastRequest\":{{\"requestId\":\"{id}\",\"status\":\"approved\"}}");
+        _now = _now.AddMinutes(11);
+        c.List(null).Should().Contain("\"status\":\"ended\"");
+    }
+
     // ── leftovers ───────────────────────────────────────────────────────────────
 
     [Fact]

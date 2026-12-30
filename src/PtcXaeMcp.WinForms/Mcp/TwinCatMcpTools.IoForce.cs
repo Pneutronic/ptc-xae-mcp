@@ -18,16 +18,26 @@ internal sealed partial class TwinCatMcpTools
                  "Checks every channel and opens a popup in the host window, where a human releases exactly this list for 10 minutes " +
                  "(never by a tool, also with confirm: off). Refused as a whole when one channel is locked: TwinSAFE and FSoE, channels linked " +
                  "to anything but a PLC, drives, analog and other non-digital boxes, status data, unknown types. " +
-                 "Returns JSON { requestId, status: 'pending', channels: [{ path, box, direction, linkedTo }] }; poll twincat_io_force_list.")]
+                 "Waits for the answer. Returns JSON { requestId, status, channels: [{ path, box, direction, linkedTo }] }; status is 'approved', 'denied', " +
+                 "'expired', 'superseded', 'ended' or, without an answer in time, 'pending': then call twincat_io_force_list with waitSeconds.")]
     public string IoForceRequest(
         [Description("1 to 200 channels: { path, expect?, interlockGroup? }. path is the tree path of the channel variable, e.g. " +
                      "'TIID^Device 1 (EtherCAT)^Term 1 (EK1100)^Term 3 (EL2024)^Channel 1^Output'. expect is what a person should see. " +
                      "Give both coils of one valve the same interlockGroup: they are never forced together.")] IoForceRequestItem[] channels,
         [Description("Why the channels are forced; the human reads it before releasing.")] string purpose,
         [Description("How many outputs may be forced at the same time. Default 1.")] int maxOutputs = 1,
+        [Description("How long to wait for the human's answer in seconds: 0 to 120, default 60. The request itself stays open for 10 minutes.")] int waitSeconds = IoForceCoordinator.DefaultWaitSeconds,
         CancellationToken cancellationToken = default)
-        => bridge.Activity.Trace("twincat_io_force_request", new { purpose, maxOutputs, channels = channels?.Select(c => c.Path) }, () =>
-            bridge.Dispatcher.Run(() => bridge.IoForce.Request(channels, purpose, maxOutputs)), cancellationToken);
+        => bridge.Activity.Trace("twincat_io_force_request", new { purpose, maxOutputs, waitSeconds, channels = channels?.Select(c => c.Path) }, () =>
+            WaitSecondsError(waitSeconds)
+            // Only the check needs the XAE; the wait runs without the dispatcher lock.
+            ?? bridge.IoForce.WithAnswer(bridge.Dispatcher.Run(() => bridge.IoForce.Request(channels, purpose, maxOutputs)), waitSeconds, cancellationToken),
+            cancellationToken);
+
+    private static string? WaitSecondsError(int waitSeconds)
+        => waitSeconds is < 0 or > IoForceCoordinator.MaxWaitSeconds
+            ? $"[Error] waitSeconds must be 0 to {IoForceCoordinator.MaxWaitSeconds} (got {waitSeconds})."
+            : null;
 
     [McpServerTool(Name = "twincat_io_force_set", ReadOnly = false, Destructive = true)]
     [Description("Force one channel of the released list: a forced output MOVES the machine. " +
@@ -56,13 +66,18 @@ internal sealed partial class TwinCatMcpTools
     [McpServerTool(Name = "twincat_io_force_list", ReadOnly = true)]
     [Description("List the active I/O forces, the release window and its remaining time. " +
                  "Tells forces of this server, leftovers of an earlier run and foreign forces apart. Foreign forces are searched on the released " +
-                 "list, or below scanPath. Returns JSON { window, pendingRequest, forces, foreignForces, foreignScan: { channelsRead, complete } }; " +
+                 "list, or below scanPath. Returns JSON { window, pendingRequest, lastRequest: { requestId, status }, forces, foreignForces, foreignScan: { channelsRead, complete } }; " +
                  "a [Warn] line comes first when a channel may still be forced.")]
     public string IoForceList(
         [Description("Tree path below TIID to search for foreign forces, e.g. one terminal. Large trees are slow.")] string? scanPath = null,
+        [Description("While a request waits for its human: how long to wait for the answer in seconds, 0 to 120, default 0.")] int waitSeconds = 0,
         CancellationToken cancellationToken = default)
-        => bridge.Activity.Trace("twincat_io_force_list", new { scanPath }, () =>
-            bridge.Dispatcher.Run(() => bridge.IoForce.List(scanPath)), cancellationToken);
+        => bridge.Activity.Trace("twincat_io_force_list", new { scanPath, waitSeconds }, () =>
+        {
+            if (WaitSecondsError(waitSeconds) is { } error) return error;
+            if (bridge.IoForce.PendingRequest is { } pending) bridge.IoForce.WaitForAnswer(pending.Id, waitSeconds, cancellationToken);
+            return bridge.Dispatcher.Run(() => bridge.IoForce.List(scanPath));
+        }, cancellationToken);
 
     [McpServerTool(Name = "twincat_io_watch", ReadOnly = true)]
     [Description("Wait until a digital I/O channel changes, and report every channel that changed. " +

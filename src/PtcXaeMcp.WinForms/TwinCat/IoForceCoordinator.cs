@@ -23,6 +23,9 @@ internal sealed class IoForceCoordinator : IDisposable
     public const int MaxHoldSeconds = 60;
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan RequestTtl = TimeSpan.FromMinutes(10);
+    public const int DefaultWaitSeconds = 60;
+    public const int MaxWaitSeconds = 120;
+    private const int AnswerPollMs = 200;
 
     private const int TickMs = 250;
     private static readonly TimeSpan ReleaseRetry = TimeSpan.FromSeconds(2);
@@ -46,6 +49,7 @@ internal sealed class IoForceCoordinator : IDisposable
     private readonly System.Threading.Timer? _timer;
     private IoForceRequest? _pending;
     private IoForceRequest? _window;
+    private (string Id, IoForceRequestState State)? _answered;
     private string? _journalError;
     private DateTime _nextRetryUtc;
     private long _epoch;
@@ -137,8 +141,48 @@ internal sealed class IoForceCoordinator : IDisposable
             inputs = request.InputCount,
             maxOutputs,
             channels = channels.Select(c => new { c.Path, box = c.Article, direction = Direction(c.IsOutput), c.LinkedTo, c.InterlockGroup }),
-            next = "A human releases the list in the ptc-xae-mcp window. Poll twincat_io_force_list until window is not null.",
+            next = "A human releases the list in the ptc-xae-mcp window. twincat_io_force_list with waitSeconds waits for the answer.",
         });
+    }
+
+    /// <summary>
+    /// The human's answer to a request: approved, denied, expired, superseded (a newer request replaced it), ended (the window
+    /// it opened is over) or pending.
+    /// </summary>
+    public string AnswerOf(string requestId)
+    {
+        lock (_gate)
+        {
+            if (LiveWindow()?.Id == requestId) return "approved";
+            if (_pending?.Id == requestId) return LivePending() is null ? "expired" : "pending";
+            if (_answered is not { } last || last.Id != requestId) return "superseded";
+            return last.State == IoForceRequestState.Approved ? "ended" : last.State.ToString().ToLowerInvariant();
+        }
+    }
+
+    /// <summary>Waits until a human answered the request. Runs without the dispatcher lock, so other calls go on.</summary>
+    public string WaitForAnswer(string requestId, int waitSeconds, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        string answer;
+        while ((answer = AnswerOf(requestId)) == "pending" && clock.Elapsed.TotalSeconds < waitSeconds && !cancellationToken.IsCancellationRequested)
+            _sleep(AnswerPollMs);
+        return answer;
+    }
+
+    /// <summary>The answer to a request just raised, put into the JSON that <see cref="Request"/> returned.</summary>
+    public string WithAnswer(string requestJson, int waitSeconds, CancellationToken cancellationToken)
+    {
+        if (waitSeconds <= 0 || requestJson.StartsWith("[Error]", StringComparison.Ordinal)) return requestJson;
+        var json = System.Text.Json.Nodes.JsonNode.Parse(requestJson)!;
+        string answer = WaitForAnswer((string)json["requestId"]!, waitSeconds, cancellationToken);
+        if (answer == "pending") return requestJson;
+        json["status"] = answer;
+        json["next"] = answer == "approved"
+            ? "The list is released: call twincat_io_force_set."
+            : "Nothing can be forced. Ask the human before you send a new request.";
+        if (OpenWindow is { } window && answer == "approved") json["remainingSeconds"] = Seconds(window.ExpiresUtc - _clock());
+        return json.ToJsonString(JsonOpts);
     }
 
     // ---- host-only: the human's answers (no MCP binding) ----
@@ -153,6 +197,7 @@ internal sealed class IoForceCoordinator : IDisposable
             if (_active.Count > 0) return false;
             _window = p with { State = IoForceRequestState.Approved, ExpiresUtc = _clock() + Window };
             _pending = null;
+            _answered = (requestId, IoForceRequestState.Approved);
             _epoch++;
         }
         Audit($"request {requestId} released by the operator for {Window.TotalMinutes:0} min");
@@ -167,6 +212,7 @@ internal sealed class IoForceCoordinator : IDisposable
         {
             if (_pending?.Id != requestId) return false;
             _pending = null;
+            _answered = (requestId, IoForceRequestState.Denied);
         }
         Audit($"request {requestId} denied by the operator");
         StateChanged?.Invoke();
@@ -441,7 +487,7 @@ internal sealed class IoForceCoordinator : IDisposable
         IoForceEntry[] due;
         lock (_gate)
         {
-            if (_pending is not null && now >= _pending.ExpiresUtc) { _pending = null; windowEnded = true; }
+            if (_pending is not null && now >= _pending.ExpiresUtc) { _answered = (_pending.Id, IoForceRequestState.Expired); _pending = null; windowEnded = true; }
             if (_window is not null && now >= _window.ExpiresUtc) { _window = null; _epoch++; windowEnded = true; }
             // Leftovers wait for a decision: the open project may not be the one they were set with.
             due = _active.Where(e => !e.Leftover && (_window is null || now >= e.ReleaseAtUtc)
@@ -479,8 +525,10 @@ internal sealed class IoForceCoordinator : IDisposable
     {
         IoForceEntry[] mine;
         IoForceRequest? window, pending;
-        string? journalError;
-        lock (_gate) (mine, window, pending, journalError) = (_active.ToArray(), LiveWindow(), LivePending(), _journalError);
+        string? journalError, lastId;
+        lock (_gate)
+            (mine, window, pending, journalError, lastId) =
+                (_active.ToArray(), LiveWindow(), LivePending(), _journalError, _pending?.Id ?? _answered?.Id);
 
         var foreign = new List<object>();
         var unread = new List<string>();
@@ -513,6 +561,7 @@ internal sealed class IoForceCoordinator : IDisposable
                 remainingSeconds = Seconds(window.ExpiresUtc - now), channels = window.Channels.Count,
             },
             pendingRequest = pending is null ? null : new { requestId = pending.Id, remainingSeconds = Seconds(pending.ExpiresUtc - now) },
+            lastRequest = lastId is null ? null : new { requestId = lastId, status = AnswerOf(lastId) },
             forces = mine.Select(e => new
             {
                 e.Path, e.Value, direction = Direction(e.IsOutput), origin = e.Leftover ? "leftover of an earlier run" : "this server",
@@ -694,6 +743,7 @@ internal sealed class IoForceCoordinator : IDisposable
         lock (_gate)
         {
             if (_window is null && _pending is null) return;
+            if (_pending is not null) _answered = (_pending.Id, IoForceRequestState.Denied);
             _window = null;
             _pending = null;
             _epoch++;

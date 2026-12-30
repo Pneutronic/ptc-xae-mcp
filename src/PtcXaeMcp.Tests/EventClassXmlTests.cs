@@ -170,4 +170,48 @@ public sealed class EventClassXmlTests
     [InlineData("ST_MyEvents", true)]
     [InlineData("Global.ST_MyEventsX", false)]
     public void PinNodeIsClass(string node, bool expected) => EventClassXml.PinNodeIsClass(node, "MyEvents").Should().Be(expected);
+
+    private const string GuidA = "{AAAAAAAA-0000-0000-0000-000000000001}";
+    private const string GuidB = "{BBBBBBBB-0000-0000-0000-000000000002}";
+
+    private static string Fb(string nameAttributes = "") =>
+        $"<DataTypes><DataType><Name{nameAttributes}>X</Name><SubItem><Name>n</Name><Type>INT</Type></SubItem></DataType></DataTypes>";
+
+    private static string Class(string guid, string nameAttributes = "") =>
+        $"<DataTypes><DataType><Name GUID=\"{guid}\"{nameAttributes}>X</Name><EventId><Name Id=\"1\">A</Name></EventId></DataType></DataTypes>";
+
+    [Fact]
+    public void SelectReadBack_ByGuid_OrNothing()
+    {
+        string[] types = [Fb(), Class(GuidA), Class(GuidB)];
+
+        EventClassXml.SelectReadBack(types, GuidB.ToLowerInvariant()).Should().Be(types[2]);
+        EventClassXml.SelectReadBack(types, "{CCCCCCCC-0000-0000-0000-000000000003}").Should().BeNull();
+    }
+
+    [Fact]
+    public void SelectReadBack_WithoutGuid_TakesTheTypeWithEvents_NotAnAutoDeleteOne()
+    {
+        string dropped = Class(GuidA, " AutoDeleteType=\"true\"");
+        string mine = Class(GuidB, " PersistentType=\"true\"");
+
+        EventClassXml.SelectReadBack([Fb(), dropped, mine], null).Should().Be(mine);
+        EventClassXml.SelectReadBack([Fb(), Class(GuidA), mine], null).Should().Be(mine);
+        // A persistent type without events is what gets reported, not a throw-away copy that has some.
+        string empty = Fb(" PersistentType=\"true\"");
+        EventClassXml.SelectReadBack([dropped, empty], null).Should().Be(empty);
+        EventClassXml.SelectReadBack([], null).Should().BeNull();
+    }
+
+    [Fact]
+    public void UpsertIntoTmc_ReplacesTheSameGuid_NotAnEarlierTypeOfThatName()
+    {
+        string tmc = "<TcModuleClass><DataTypes>" +
+                     "<DataType><Name>X</Name><BitSize>8</BitSize></DataType>" +
+                     $"<DataType><Name GUID=\"{GuidA}\">X</Name><BitSize>16</BitSize></DataType></DataTypes></TcModuleClass>";
+
+        string result = EventClassXml.UpsertIntoTmc(tmc, $"<DataType><Name GUID=\"{GuidA}\">X</Name><BitSize>32</BitSize></DataType>");
+
+        result.Should().Contain("<BitSize>8</BitSize>").And.Contain("<BitSize>32</BitSize>").And.NotContain("<BitSize>16</BitSize>");
+    }
 }

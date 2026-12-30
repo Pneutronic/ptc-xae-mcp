@@ -662,8 +662,7 @@ internal sealed class Win32DialogAutomation
             IntPtr h = xaeMain != IntPtr.Zero ? xaeMain : XaeWindowScope.For(IntPtr.Zero).XaeMain;
             if (h == IntPtr.Zero) return false;
             if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
-            _ = SetForegroundWindow(h);
-            return IsForeground(h);
+            return ForegroundRaise.Run(() => _ = SetForegroundWindow(h), () => IsForeground(h), Thread.Sleep);
         }
         catch (Exception) { return false; }
     }

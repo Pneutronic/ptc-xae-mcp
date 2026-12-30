@@ -1,3 +1,4 @@
+using PtcXaeMcp.WinForms.Security;
 using PtcXaeMcp.WinForms.TwinCat;
 using ModelContextProtocol.Server;
 using System.ComponentModel;
@@ -65,6 +66,22 @@ internal sealed partial class TwinCatMcpTools
         => bridge.Activity.Trace("twincat_event_class_take_over", new { names }, () =>
             bridge.Dispatcher.Run(() =>
                 new EventClassCoordinator(bridge.Dispatcher.Session).TakeOver(names)), cancellationToken);
+
+    [McpServerTool(Name = "twincat_add_tmc_file", ReadOnly = false, Destructive = false)]
+    [Description("Add an existing .tmc file to the project's type system (AdditionalTmcFile). " +
+                 "Its event classes and data types keep their GUIDs and events. The .tsproj refers to the file relative to its " +
+                 "folder; a file from elsewhere is copied there first (never over a different file; the result says so). Logs out " +
+                 "of the PLC, then saves and closes the solution, edits the .tsproj, reopens it and reads the types back. Adding " +
+                 "the same file again changes nothing. Refused with [Error] before anything changes: a file that is no TMC or " +
+                 "declares no type, a GUID collision, or a name collision with another event class or a project type (a function " +
+                 "block named like an event class is fine). A PLC sees the classes in TC_EVENT_CLASSES at its next build.")]
+    public string AddTmcFile(
+        [Description("Path of the existing .tmc file.")] string path,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_add_tmc_file", new { path }, () =>
+            bridge.Dispatcher.Run(() =>
+                McpPathGuard.CheckRequiredFile(path, bridge.Dispatcher.Session, "path")
+                ?? new TmcFileCoordinator(bridge.Dispatcher.Session).Add(path)), cancellationToken);
 
     [McpServerTool(Name = "twincat_plc_add_global_data_type", ReadOnly = false, Destructive = false)]
     [Description("Pin a project data type or event class into a PLC project. " +

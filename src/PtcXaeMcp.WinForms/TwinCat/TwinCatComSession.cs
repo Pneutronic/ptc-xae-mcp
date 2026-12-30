@@ -500,6 +500,30 @@ internal sealed partial class TwinCatComSession : ITwinCatSession
         return null;
     }
 
+    // The name under TIPC of the PLC project FindPlcSourceProjectNode picks without a name; null when unreadable.
+    private static string? FirstPlcInstanceName()
+    {
+        dynamic? dte = GetActiveTcDteOrNull();
+        dynamic? projects = dte is null ? null : ComCall.ReadProp<object?>(() => dte!.Solution.Projects, null);
+        if (projects is null) return null;
+        int count = ComCall.ReadProp(() => (int)projects.Count, 0);
+        for (int i = 1; i <= count; i++)
+        {
+            object? project = ComCall.ReadProp<object?>(() => projects.Item(i), null);
+            object? sysObj = project is null ? null : ComCall.ReadProp<object?>(() => ((dynamic)project).Object as object, null);
+            if (sysObj is null) continue;
+            dynamic? tipc = LookupTreeItemOrNull(sysObj, "TIPC");
+            if (tipc is null) continue;
+            foreach (object plcNode in Children(tipc))
+            {
+                object? nested = ComCall.ReadProp<object?>(() => ((dynamic)plcNode).NestedProject, null);
+                if (nested is not null && LooksLikePlcSourceProject(nested))
+                    return NameOf(plcNode) is { Length: > 0 } name ? name : null;
+            }
+        }
+        return null;
+    }
+
     private static bool LooksLikePlcSourceProject(object node)
     {
         // Duck-type: the source-project node (ItemType 600) implements

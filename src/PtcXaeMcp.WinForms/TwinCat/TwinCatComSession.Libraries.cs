@@ -14,7 +14,7 @@ internal sealed partial class TwinCatComSession
             string? solutionPath = ActiveSolutionPath();
             string? plcproj = solutionPath is null
                 ? null
-                : LibraryParsing.FindPlcprojNear(solutionPath, plc);
+                : LibraryParsing.FindPlcprojNear(solutionPath, plc, plc is null ? FirstPlcInstanceName() : null);
 
             var xaeRefs = TryListReferencesFromXae(plc);
             if (xaeRefs.Count > 0)
@@ -146,8 +146,8 @@ internal sealed partial class TwinCatComSession
             {
                 string s = ActiveSolutionPath()
                     ?? throw new InvalidOperationException("No active solution path resolved.");
-                string p = LibraryParsing.FindPlcprojNear(s, plc)
-                    ?? throw new InvalidOperationException("No .plcproj found near the solution.");
+                string p = LibraryParsing.FindPlcprojNear(s, plc, plc is null ? FirstPlcInstanceName() : null)
+                    ?? throw new InvalidOperationException("No .plcproj found for the PLC project.");
                 return (s, p);
             }, ProbeTimeout);
             // Issue #148 (B-2): validate the edit BEFORE closing, and reopen in a finally so a
@@ -174,8 +174,8 @@ internal sealed partial class TwinCatComSession
             string? plc = ResolvePlcInstanceName(plcProjectName);
             string s = ActiveSolutionPath()
                 ?? throw new InvalidOperationException("No active solution path resolved.");
-            string p = LibraryParsing.FindPlcprojNear(s, plc)
-                ?? throw new InvalidOperationException("No .plcproj found near the solution.");
+            string p = LibraryParsing.FindPlcprojNear(s, plc, plc is null ? FirstPlcInstanceName() : null)
+                ?? throw new InvalidOperationException("No .plcproj found for the PLC project.");
             return (s, p);
         }, ProbeTimeout);
 
@@ -367,7 +367,7 @@ internal sealed partial class TwinCatComSession
             string? solutionPath = ActiveSolutionPath();
             string? plcproj = solutionPath is null
                 ? null
-                : LibraryParsing.FindPlcprojNear(solutionPath);
+                : LibraryParsing.FindPlcprojNear(solutionPath, firstPlcName: FirstPlcInstanceName());
             return plcproj is null
                 ? Array.Empty<LibraryParameter>()
                 : LibraryParsing.ListParametersFromPlcproj(plcproj, placeholder);
@@ -387,8 +387,8 @@ internal sealed partial class TwinCatComSession
         {
             string sln = ActiveSolutionPath()
                 ?? throw new InvalidOperationException("No active solution path resolved.");
-            string proj = LibraryParsing.FindPlcprojNear(sln)
-                ?? throw new InvalidOperationException("No .plcproj found near the solution.");
+            string proj = LibraryParsing.FindPlcprojNear(sln, firstPlcName: FirstPlcInstanceName())
+                ?? throw new InvalidOperationException("No .plcproj found for the PLC project.");
 
             dynamic dte = GetActiveTcDte();
             // Same TIPC References node as AddLibrary/RemoveReference (see GetLibraryManager).
@@ -418,7 +418,8 @@ internal sealed partial class TwinCatComSession
         if (after.Count == 0)
         {
             string? solutionPath = ActiveSolutionPath();
-            string? plcproj = solutionPath is null ? null : LibraryParsing.FindPlcprojNear(solutionPath);
+            string? plcproj = solutionPath is null ? null
+                : LibraryParsing.FindPlcprojNear(solutionPath, firstPlcName: FirstPlcInstanceName());
             if (plcproj is not null)
                 after = LibraryParsing.ListAllParametersFromPlcproj(plcproj);
         }

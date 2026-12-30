@@ -42,6 +42,18 @@ internal static partial class SolutionFile
     /// <summary>A bare PLC project (e.g. a library repository without a TwinCAT project around it).</summary>
     public static bool IsPlcProject(string path) => path.EndsWith(".plcproj", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// True when the solution declares a stand-alone PLC project (.tspproj) and no TwinCAT project (.tsproj), which
+    /// includes the solution generated around a bare .plcproj. A .tsproj that references a stand-alone PLC project is
+    /// not one.
+    /// </summary>
+    public static bool IsStandalonePlc(string slnText)
+    {
+        var projects = ProjectPaths(slnText).ToList();
+        return projects.Any(p => p.EndsWith(".tspproj", StringComparison.OrdinalIgnoreCase))
+            && !projects.Any(p => p.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase));
+    }
+
     private const string StandalonePlcTypeGuid = "{DFBE7525-6864-4E62-8B2E-D530D69D9D96}";
 
     // Generated solution directory -> the project file it was generated for. Kept in this process only: the

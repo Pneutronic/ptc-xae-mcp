@@ -1,7 +1,8 @@
 namespace PtcXaeMcp.WinForms.TwinCat;
 
 /// <summary>
-/// The youngest build product below a solution's content directories (<see cref="SolutionFile.ContentDirectories"/>).
+/// The youngest build product below the given directories (a solution's <see cref="PlcSourceFiles.SearchDirectories"/>
+/// or one project's <see cref="PlcSourceFiles.BuildDirectories"/>).
 /// .compileinfo is rewritten on every successful translation; .app and .tmc are reported only when no .compileinfo
 /// exists. File system only, no COM.
 /// </summary>

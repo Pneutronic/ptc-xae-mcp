@@ -5,7 +5,7 @@
 
 # MCP tool reference
 
-263 tools, generated from the source attributes — one section per
+265 tools, generated from the source attributes — one section per
 `TwinCatMcpTools.<Group>.cs` partial file, tools in source order within each.
 
 ## Contents
@@ -20,7 +20,7 @@
 - [Doctor](#doctor) (1)
 - [EditorNavigation](#editornavigation) (2)
 - [EtherCat](#ethercat) (8)
-- [EventClasses](#eventclasses) (5)
+- [EventClasses](#eventclasses) (6)
 - [EventLogger](#eventlogger) (2)
 - [Fieldbus](#fieldbus) (3)
 - [Hmi](#hmi) (8)
@@ -41,7 +41,7 @@
 - [PlcControl](#plccontrol) (4)
 - [PlcEntries](#plcentries) (2)
 - [PlcInstanceSettings](#plcinstancesettings) (6)
-- [PlcObjects](#plcobjects) (7)
+- [PlcObjects](#plcobjects) (8)
 - [PlcOnlineStatus](#plconlinestatus) (1)
 - [PlcProjectInfo](#plcprojectinfo) (1)
 - [PlcProjectLifecycle](#plcprojectlifecycle) (8)
@@ -137,7 +137,7 @@ _No parameters._
 
 ### `twincat_build_plc`
 
-Compile only the PLC project, faster than a full solution build. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.
+Compile only the PLC project, faster than a full solution build. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). After a successful build, [Warn] when a PLC declares AT %I*/%Q* variables but its instance shows no process-image nodes (call twincat_plc_refresh_contexts). The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -157,7 +157,7 @@ Run 'Check all objects': compile every PLC object, also ones no task reaches. tw
 
 ### `twincat_build_solution`
 
-Build the whole solution: PLC code and IO mapping. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.
+Build the whole solution: PLC code and IO mapping. Returns { success, failedProjects, errors[] }. Library references are checked first (missing or wrong version: '[Warn] Build result not conclusive', the build still runs). PLC files changed on disk outside the XAE since loading refuse the build with [Error] (it would compile the stale in-memory state and saving could overwrite the change): reload with twincat_open_project(closeCurrentFirst=true) or set ignoreStaleFiles. With expectSymbols a name missing from the compiled PLC makes the result an [Error] that says why (only objects a task's program reaches are compiled). After a successful build, [Warn] when a PLC declares AT %I*/%Q* variables but its instance shows no process-image nodes (call twincat_plc_refresh_contexts). The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -567,6 +567,14 @@ Take event classes from ExternalTypes.tmc over into the .tsproj, GUID kept. For 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `names` | `string[]?` | `null` | Names of the event classes. Omit for all that exist only in an ExternalTypes.tmc. |
+
+### `twincat_add_tmc_file`
+
+Add an existing .tmc file to the project's type system (AdditionalTmcFile). Its event classes and data types keep their GUIDs and events. The .tsproj refers to the file relative to its folder; a file from elsewhere is copied there first (never over a different file; the result says so). Logs out of the PLC, then saves and closes the solution, edits the .tsproj, reopens it and reads the types back. Adding the same file again changes nothing. Refused with [Error] before anything changes: a file that is no TMC or declares no type, a GUID collision, or a name collision with another event class or a project type (a function block named like an event class is fine). A PLC sees the classes in TC_EVENT_CLASSES at its next build.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | `string` |  | Path of the existing .tmc file. |
 
 ### `twincat_plc_add_global_data_type`
 
@@ -1208,11 +1216,11 @@ Check whether a device's IODD is installed in TwinCAT's IODD folder. Identify th
 
 ### `twincat_link_variables`
 
-Link two TwinCAT variables given by their tree paths and save the project. Needs an open solution. I/O paths (TIID^...): twincat_get_fieldbus_topology; PLC paths (TIPC^...): twincat_plc_list. A refused link names the cause: type, bit size and direction of both variables, a path that does not resolve (with the deepest part that does and its children), or a path that is not a variable. Devices with slot modules (e.g. EP6228 and other MDP boxes) have a 'Module n (...)' node between box and PDO: 'TIID^...^Box 1 (EP6228-0042)^Module 2 (DeviceState Inputs)^DeviceState Inputs^State Ch1'.
+Link two TwinCAT variables given by their tree paths and save the project. Needs an open solution. I/O paths (TIID^...): twincat_get_fieldbus_topology. PLC variables (AT %I*/%Q*): 'TIPC^<PLC>^<PLC> Instance^<task reference> Inputs|Outputs^<symbol>', e.g. 'TIPC^PLC^PLC Instance^PlcTask Inputs^MAIN.bVar'; <task reference> is the name of the task reference in the PLC project, not of the system task. The nodes need a build (twincat_build_plc), for a new PLC project also twincat_plc_refresh_contexts. A refused link names the cause: type, bit size and direction of both variables, a path that does not resolve (with the deepest part that does and its children), or a path that is not a variable. Devices with slot modules (e.g. EP6228 and other MDP boxes) have a 'Module n (...)' node between box and PDO: 'TIID^...^Box 1 (EP6228-0042)^Module 2 (DeviceState Inputs)^DeviceState Inputs^State Ch1'.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `variable1TreePath` | `string` |  | Tree path of the first variable, e.g. 'TIPC^PLC^PLC Project^MAIN.bVar'. |
+| `variable1TreePath` | `string` |  | Tree path of the first variable, e.g. 'TIPC^PLC^PLC Instance^PlcTask Inputs^MAIN.bVar'. |
 | `variable2TreePath` | `string` |  | Tree path of the second variable, e.g. 'TIID^Device 1 (EtherCAT)^Box 1^Channel 1'. |
 | `bitOffset1` | `int` | `0` | Bit offset in the first variable (default 0). |
 | `bitOffset2` | `int` | `0` | Bit offset in the second variable (default 0). |
@@ -1248,13 +1256,13 @@ Enable or disable a TwinCAT I/O device by its tree path and save the project. Ne
 
 ### `twincat_task_list`
 
-List every real-time task: PLC, I/O and NC SAF/SVB tasks alike. The tasks under SYSTEM > Tasks (TIRT) and under TINC. Read-only; needs an open solution. Returns a summary line and JSON { tasks: [{ name, path, kind (plc | io | nc | other), image, priority, cycleTimeMs, cycleTime100ns, amsPort, autoStart, disabled }], warnings }. kind plc = a PLC task reference links it; io = a task with process image that no PLC calls; nc = under TINC. Values the XAE does not show are null.
+List every real-time task: PLC, I/O and NC SAF/SVB tasks alike. The tasks under SYSTEM > Tasks (TIRT) and under TINC. Read-only; needs an open solution. Returns a summary line and JSON { tasks: [{ name, path, kind (plc | io | nc | other), image, priority, cycleTimeMs, cycleTime100ns, amsPort, autoStart, disabled }], warnings }. kind plc = a PLC task reference links it; io = a task with process image that no PLC calls; nc = under TINC. Values the XAE does not show are null. warnings name a PLC task reference whose LinkedTask is empty or unreadable.
 
 _No parameters._
 
 ### `twincat_task_configure`
 
-Change priority, cycle time, AMS port or disabled flag of a real-time task. Any task under TIRT or TINC (e.g. the NC SAF/SVB tasks); only the values passed change. Refused with [Error] before the logout, nothing changed: unknown or ambiguous task, nothing to change, priority outside 1..63 or used by another task (TIRT and TINC), cycle time <= 0 or not a multiple of 100 ns, AMS port outside 1..65535 or used by another task. Logs the XAE out first, reads every value back and saves; a value the XAE did not take is reported with [Warn], none taken is an [Error] without saving. Effective at the next Activate Configuration. A new cycle time warns when it is not a multiple of the base time, and is also set in the task context of every PLC instance that calls the task (.tsproj/.xti Contexts/Context/CycleTime), which the XAE does not update by itself: the instance is disabled and enabled again so the XAE reads the context from the task (twincat_plc_refresh_contexts); read back, [Warn] when it still differs.
+Change priority, cycle time, AMS port or disabled flag of a real-time task. Any task under TIRT or TINC (e.g. the NC SAF/SVB tasks); only the values passed change. Refused with [Error] before the logout, nothing changed: unknown or ambiguous task, nothing to change, priority outside 1..63 or used by another task (TIRT and TINC), cycle time <= 0 or not a multiple of 100 ns, AMS port outside 1..65535 or used by another task. Logs the XAE out first, reads every value back and saves; a value the XAE did not take is reported with [Warn], none taken is an [Error] without saving. Effective at the next Activate Configuration. A new cycle time warns when it is not a multiple of the base time, and is also set in the task context of every PLC instance that calls the task (.tsproj/.xti Contexts/Context/CycleTime), which the XAE does not update by itself: the instance is disabled and enabled again so the XAE reads the context from the task (twincat_plc_refresh_contexts); read back, [Warn] when it still differs, and a message when no PLC task reference links the task. The PLC project's task object (.TcTTO) follows a new cycle time only with a priority change, so the priority is set to a free value and back when needed; compared after the save, [Warn] with both values when it still differs.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1784,6 +1792,7 @@ Create a PLC element (POU, DUT, GVL, member, folder, …) under parentPath. kind
 | `implLanguage` | `string?` | `null` | ST, IL, SFC, FBD, CFC or LD (POUs and members). Default ST. |
 | `accessors` | `string?` | `null` | PROPERTY only: GET, SET or BOTH (default). |
 | `implementation` | `string?` | `null` | Optional body written right after creation: ST text, or XAE's XML for SFC/FBD/CFC/LD. |
+| `excludeFromBuild` | `bool?` | `null` | POU, DUT, GVL, INTERFACE only: true excludes the new element from build (see twincat_plc_exclude_from_build). |
 
 ### `twincat_plc_read`
 
@@ -1841,6 +1850,16 @@ Move a PLC element into another folder, keeping its object GUIDs. kind POU, INTE
 | `path` | `string` |  | Caret-separated tree path of the element. |
 | `kind` | `string` |  | Kind the node must have: POU, INTERFACE, DUT, GVL or MEMBER (checked first). |
 | `targetFolderPath` | `string` |  | Caret-separated tree path of the existing target folder or the PLC project node; for MEMBER a folder in the same POU/INTERFACE or that POU/INTERFACE. |
+
+### `twincat_plc_exclude_from_build`
+
+Read or set ExcludeFromBuild of a PLC element that has its own file. POU, DUT, GVL, INTERFACE, …; not a MEMBER or FOLDER. Without exclude it only reads the saved .plcproj. With exclude it saves the whole solution, closes it, edits the element's Compile item in the .plcproj, reopens and reads back; editors and the Error List are lost with the reload. Setting the value it already has changes nothing further. Logs the XAE out first (refused if that fails).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | `string` |  | Caret-separated tree path of the element. |
+| `kind` | `string` |  | Kind the node must have, e.g. POU, DUT, GVL, INTERFACE. |
+| `exclude` | `bool?` | `null` | true excludes, false includes; omit to read. |
 
 ## PlcOnlineStatus
 
@@ -1979,7 +1998,7 @@ Replace an exact text snippet in a PLC element's declaration or implementation. 
 
 ### `twincat_plc_task_create`
 
-Create a real-time task for a PLC and link it to the PLC project. Creates the task under SYSTEM > Tasks, the PLC task reference linked to it and, with program, the call of that PROGRAM. Refused with [Error] before the logout, nothing changed: name not an IEC identifier or already used by a task, cycle time <= 0 or not a multiple of 100 ns, priority outside 1..63 or used by another task under TIRT or TINC (NC SAF/SVB; listed), unknown PLC project or PROGRAM. Logs the XAE out first. The XAE may adjust cycle time or priority silently: the result shows the read-back values and warns on a difference. If a later step fails, the [Error] names what was created and how to finish or remove it. Saves on success; effective at the next Activate Configuration.
+Create a real-time task for a PLC and link it to the PLC project. Creates the task under SYSTEM > Tasks, the PLC task reference linked to it and, with program, the call of that PROGRAM. Refused with [Error] before the logout, nothing changed: name not an IEC identifier or already used by a task, cycle time <= 0 or not a multiple of 100 ns, priority outside 1..63 or used by another task under TIRT or TINC (NC SAF/SVB; listed), unknown PLC project or PROGRAM. Logs the XAE out first. The XAE may adjust cycle time or priority silently: the result shows the read-back values and warns on a difference. If a later step fails, the [Error] names what was created and how to finish or remove it. Saves on success, then compares the PLC project's task object (.TcTTO) with the task ([Warn] when it differs). Effective at the next Activate Configuration.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -2473,7 +2492,7 @@ Export recorded scope data to a file next to the open solution. Returns the writ
 
 ### `twincat_start_scope_record`
 
-Start a TwinCAT Scope recording. Does not check the current state: call twincat_get_scope_record_state first. [Error] if the start fails or no scope project exists.
+Start a TwinCAT Scope recording. Does not check the current state: call twincat_get_scope_record_state first. [Error] with the XAE Error List text if the XAE refuses (e.g. the project holds a recorded .svdx) or no scope project exists; the result says when the start could not be confirmed.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -2481,7 +2500,7 @@ Start a TwinCAT Scope recording. Does not check the current state: call twincat_
 
 ### `twincat_stop_scope_record`
 
-Stop the active TwinCAT Scope recording. The scope then enters 'Reply' state; save the data with twincat_save_scope_data or twincat_export_scope_data. [Error] if the stop fails.
+Stop the active TwinCAT Scope recording. The scope then enters 'Reply' state; save the data with twincat_save_scope_data or twincat_export_scope_data. [Error] if the stop fails; the result says when it could not be confirmed.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

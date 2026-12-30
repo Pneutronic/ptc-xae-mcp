@@ -949,8 +949,8 @@ internal interface ITwinCatSession : IDisposable
     /// </summary>
     IReadOnlyList<string> ListTaskPaths();
 
-    /// <summary>The LinkedTask of every PLC task reference of every PLC project (e.g. "TIRT^PlcTask"); unreadable ones are left out.</summary>
-    IReadOnlyList<string> ListPlcTaskLinks();
+    /// <summary>Every PLC task reference of every PLC project with its LinkedTask (e.g. "TIRT^PlcTask"); empty or unreadable ones are included.</summary>
+    IReadOnlyList<PlcTaskLink> ListPlcTaskLinks();
 
     /// <summary>
     /// Name and ItemType of every child of <paramref name="treePath"/> through the item's enumerator, in tree order. Unlike
@@ -993,6 +993,12 @@ internal interface ITwinCatSession : IDisposable
     /// </summary>
     string ReplaceTypeSystemType(string guid, string name, string dataTypeXml, string previousXml);
 
+    /// <summary>
+    /// Enters <c>AdditionalTmcFile Name File</c> into the .tsproj: saves, closes the solution, writes and reopens it. Throws
+    /// when the entry is not in place; a failed reopen restores the previous .tsproj.
+    /// </summary>
+    void AddTypeSystemTmcFile(string tsprojPath, string name, string file);
+
     /// <summary>ExportXml(false) of every type of the type system (built-in, library, PLC and project types).</summary>
     IReadOnlyList<string> ReadTypeSystemXml();
 
@@ -1007,6 +1013,12 @@ internal interface ITwinCatSession : IDisposable
     /// and waits until its PLC projects are loaded again. Throws without changing a file when the solution does not close.
     /// </summary>
     void EditFilesWithSolutionClosed(IReadOnlyList<SolutionFileEdit> edits);
+
+    /// <summary>
+    /// Sets ExcludeFromBuild of one PLC object: <paramref name="include"/> is its Compile item in
+    /// <paramref name="plcprojPath"/>. The solution is saved, closed, the file edited and the solution reopened.
+    /// </summary>
+    void WritePlcExcludeFromBuild(string treePath, string plcprojPath, string include, bool exclude);
 
     // ---- persistent-snapshot ----
     /// <summary>Flatten each requested path into leaves and read them with sum commands over ONE connection / symbol load.

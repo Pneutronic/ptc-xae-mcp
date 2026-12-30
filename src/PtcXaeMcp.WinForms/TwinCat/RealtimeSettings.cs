@@ -100,6 +100,13 @@ internal static class PlcInstanceContextXml
         return list;
     }
 
+    /// <summary>The cycle time (ns, null = unreadable) of every context of the task, matched like <see cref="BuildCycleUpdate"/>.</summary>
+    public static List<ulong?> CyclesOfTask(string? instanceXml, string taskName, string? taskObjectId) =>
+        ContextsOf(instanceXml)?.Elements("Context")
+            .Where(c => IsOfTask(c, taskName, taskObjectId))
+            .Select(c => ulong.TryParse((string?)c.Element("CycleTime"), NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong v) ? v : (ulong?)null)
+            .ToList() ?? [];
+
     /// <summary><c>&lt;TreeItem&gt;&lt;ObjectId&gt;</c> of a task's ProduceXml, e.g. "#x02010030"; null when absent.</summary>
     public static string? ObjectIdOf(string? treeItemXml)
     {

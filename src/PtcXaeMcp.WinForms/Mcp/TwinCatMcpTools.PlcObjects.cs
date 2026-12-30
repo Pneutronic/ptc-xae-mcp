@@ -74,12 +74,13 @@ internal sealed partial class TwinCatMcpTools
         [Description("ST, IL, SFC, FBD, CFC or LD (POUs and members). Default ST.")] string? implLanguage = null,
         [Description("PROPERTY only: GET, SET or BOTH (default).")] string? accessors = null,
         [Description("Optional body written right after creation: ST text, or XAE's XML for SFC/FBD/CFC/LD.")] string? implementation = null,
+        [Description("POU, DUT, GVL, INTERFACE only: true excludes the new element from build (see twincat_plc_exclude_from_build).")] bool? excludeFromBuild = null,
         CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_plc_create",
-            new { kind, subtype, parentPath, name, declaration, returnType, implLanguage, accessors, implementation }, () =>
+            new { kind, subtype, parentPath, name, declaration, returnType, implLanguage, accessors, implementation, excludeFromBuild }, () =>
             bridge.Dispatcher.Run(() =>
                 new PlcObjectCoordinator(bridge.Dispatcher.Session)
-                    .Create(kind, subtype, parentPath, name, declaration, returnType, implLanguage, accessors, implementation)), cancellationToken);
+                    .Create(kind, subtype, parentPath, name, declaration, returnType, implLanguage, accessors, implementation, excludeFromBuild)), cancellationToken);
 
     [McpServerTool(Name = "twincat_plc_read", ReadOnly = true)]
     [Description("Read a PLC element's declaration and implementation by tree path. Only existing sections are returned " +
@@ -236,6 +237,20 @@ internal sealed partial class TwinCatMcpTools
         => bridge.Activity.Trace("twincat_plc_move", new { path, kind, targetFolderPath }, () =>
             bridge.Dispatcher.Run(() =>
                 new PlcObjectCoordinator(bridge.Dispatcher.Session).Move(path, kind, targetFolderPath)), cancellationToken);
+
+    [McpServerTool(Name = "twincat_plc_exclude_from_build", ReadOnly = false, Destructive = true)]
+    [Description("Read or set ExcludeFromBuild of a PLC element that has its own file. " +
+                 "POU, DUT, GVL, INTERFACE, …; not a MEMBER or FOLDER. Without exclude it only reads the saved .plcproj. With exclude it saves the whole solution, closes it, edits " +
+                 "the element's Compile item in the .plcproj, reopens and reads back; editors and the Error List are lost with the " +
+                 "reload. Setting the value it already has changes nothing further. Logs the XAE out first (refused if that fails). " + PlcKindHelp)]
+    public string PlcExcludeFromBuild(
+        [Description("Caret-separated tree path of the element.")] string path,
+        [Description("Kind the node must have, e.g. POU, DUT, GVL, INTERFACE.")] string kind,
+        [Description("true excludes, false includes; omit to read.")] bool? exclude = null,
+        CancellationToken cancellationToken = default)
+        => bridge.Activity.Trace("twincat_plc_exclude_from_build", new { path, kind, exclude }, () =>
+            bridge.Dispatcher.Run(() =>
+                new PlcObjectCoordinator(bridge.Dispatcher.Session).ExcludeFromBuild(path, kind, exclude)), cancellationToken);
 
     internal const string UpdateReferencesHelp =
         "Answer to TwinCAT's prompt to update all references, if shown: false (default) = \"Nein\", only the element is renamed " +

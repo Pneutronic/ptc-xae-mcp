@@ -47,6 +47,11 @@ internal static class LinkCandidates
         return suffixes.Select(suffix => $"{taskName} {suffix}");
     }
 
+    /// <summary>True for a node named like a process-image folder of the PLC instance ("&lt;task reference&gt; Inputs").</summary>
+    internal static bool IsImageFolderName(string name) =>
+        IoGroupFolderNames("I").Concat(IoGroupFolderNames("Q"))
+            .Any(suffix => name.EndsWith(" " + suffix, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Names of a terminal's IO group folder for one direction ("Inputs", "Eingänge", ...).</summary>
     internal static IReadOnlyList<string> IoGroupFolderNames(string direction) =>
         IsOutput(direction)

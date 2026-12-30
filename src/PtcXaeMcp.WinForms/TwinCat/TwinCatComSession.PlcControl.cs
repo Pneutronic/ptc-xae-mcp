@@ -319,17 +319,7 @@ internal sealed partial class TwinCatComSession
         try
         {
             string slnPath = (string)dte.Solution.FullName;
-            string? dir = Path.GetDirectoryName(slnPath);
-            if (string.IsNullOrEmpty(dir)) return map;
-
-            foreach (var bootDir in Directory.EnumerateDirectories(dir, "_Boot", SearchOption.AllDirectories))
-            {
-                foreach (var f in Directory.EnumerateFiles(bootDir, "*", SearchOption.AllDirectories))
-                {
-                    try { map[Path.GetRelativePath(dir, f)] = File.GetLastWriteTimeUtc(f); }
-                    catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
-                }
-            }
+            return PlcSourceFiles.BootFileTimes(slnPath);
         }
         catch (Exception comEx) when (ComCall.NotBusy(comEx)) { /* no _Boot folder — the caller reports "nothing changed" */ }
         return map;

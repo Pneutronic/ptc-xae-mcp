@@ -168,28 +168,28 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
         CheckedBuild(null, allProjects: true, ignoreStaleFiles, expectSymbols, () =>
         {
             var r = session.BuildSolution();
-            return (FormatBuildResult(r), r.Log);
+            return (PlcProcessImageCheck.Append(session, FormatBuildResult(r), r.Success, null), r.Log);
         });
 
     public BuildOutcome BuildPlcDetailed(string? plcProjectName, bool ignoreStaleFiles = false, IEnumerable<string>? expectSymbols = null) =>
         CheckedBuild(plcProjectName, allProjects: false, ignoreStaleFiles, expectSymbols, () =>
         {
             var r = session.BuildPlc(plcProjectName);
-            return (FormatBuildResult(r), r.Log);
+            return (PlcProcessImageCheck.Append(session, FormatBuildResult(r), r.Success, plcProjectName), r.Log);
         });
 
     public BuildOutcome RebuildSolutionDetailed(bool ignoreStaleFiles = false, IEnumerable<string>? expectSymbols = null) =>
         CheckedBuild(null, allProjects: true, ignoreStaleFiles, expectSymbols, () =>
         {
             var r = session.RebuildSolution();
-            return (FormatRebuildResult(r), r.Log);
+            return (PlcProcessImageCheck.Append(session, FormatRebuildResult(r), r.Success, null), r.Log);
         });
 
     public BuildOutcome RebuildPlcDetailed(string? plcProjectName, bool ignoreStaleFiles = false, IEnumerable<string>? expectSymbols = null) =>
         CheckedBuild(plcProjectName, allProjects: false, ignoreStaleFiles, expectSymbols, () =>
         {
             var r = session.RebuildPlc(plcProjectName);
-            return (FormatRebuildResult(r), r.Log);
+            return (PlcProcessImageCheck.Append(session, FormatRebuildResult(r), r.Success, plcProjectName), r.Log);
         });
 
     /// <summary>"Check all objects" of a PLC project, with the same preflights as a build.</summary>
@@ -247,6 +247,7 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
     {
         var tmcs = new List<TmcSymbolIndex>();
         var problems = new List<string>();
+        var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         IReadOnlyList<PlcProjectXml> projects;
         try { projects = session.ListPlcProjectXml(); }
         catch (Exception ex) { return $"[Error] Expected symbols not verified: the PLC projects could not be listed ({ex.Message})."; }
@@ -258,6 +259,8 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
                 && !project.PlcProject.Equals(plcProjectName, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(Path.GetFileNameWithoutExtension(relative), plcProjectName, StringComparison.OrdinalIgnoreCase))
                 continue;
+            if (PlcInstanceSettingsXml.ParseProjectPath(project.Xml) is { } plcproj)
+                excluded.UnionWith(PlcCompileItems.ExcludedNames(plcproj));
             if (relative is null)
             {
                 // A PLC instance made from a .tmc has no PlcProjectDef: nothing is compiled there.
@@ -280,7 +283,7 @@ internal sealed class BuildCoordinator(ITwinCatSession session)
         }
         if (plcProjectName is not null && tmcs.Count == 0 && problems.Count == 0)
             problems.Add($"no PLC project named '{plcProjectName}' under TIPC");
-        return CompiledSymbolCheck.Report(expected, tmcs, problems, buildStartedUtc);
+        return CompiledSymbolCheck.Report(expected, tmcs, problems, buildStartedUtc, excluded);
     }
 
     private (IReadOnlyList<string> Lines, string? Refuse, bool HadStale) StalePreflight(

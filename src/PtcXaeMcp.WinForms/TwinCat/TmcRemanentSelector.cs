@@ -34,7 +34,7 @@ internal static class TmcRemanentSelector
         try { doc = XDocument.Parse(tmcXml); }
         catch (XmlException ex) { error = $"TMC is not valid XML: {ex.Message}"; return false; }
 
-        var types = IndexTypes(doc);
+        var types = TmcDataTypeNames.Index(doc.Descendants("DataType"));
         var leaves = new Dictionary<string, TmcLeaf>(StringComparer.Ordinal);
         var skipped = new List<SnapshotSkip>();
         var ctx = new Walk(types, leaves, skipped, leafLimit);
@@ -46,7 +46,7 @@ internal static class TmcRemanentSelector
             foreach (var sym in area.Elements("Symbol"))
             {
                 string? name = (string?)sym.Element("Name");
-                string? type = (string?)sym.Element("BaseType");
+                string? type = TmcDataTypeNames.Reference(types, sym.Element("BaseType"));
                 if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(type)) continue;
                 bool persistent = HasMark(sym, PersistentMark);
                 string? mark = persistent ? "persistent" : retainArea ? "retain" : null;
@@ -97,7 +97,7 @@ internal static class TmcRemanentSelector
             if (subs.Count == 0)
             {
                 // alias of another type (possibly an array alias)
-                string? baseType = (string?)dt.Element("BaseType");
+                string? baseType = TmcDataTypeNames.Reference(types, dt.Element("BaseType"));
                 var aliasDims = ArrayDims(dt);
                 if (!string.IsNullOrWhiteSpace(baseType))
                 { Descend(path, baseType.Trim(), aliasDims, mark, depth + 1); return; }
@@ -108,7 +108,7 @@ internal static class TmcRemanentSelector
             foreach (var sub in subs)
             {
                 string? sn = (string?)sub.Element("Name");
-                string? st = (string?)sub.Element("Type") ?? (string?)sub.Element("BaseType");
+                string? st = TmcDataTypeNames.Reference(types, sub.Element("Type") ?? sub.Element("BaseType"));
                 if (string.IsNullOrWhiteSpace(sn) || string.IsNullOrWhiteSpace(st)) continue;
                 if (HasMark(sub, IgnoreMark)) continue;
                 string? subMark = HasMark(sub, PersistentMark) ? "persistent" : mark;
@@ -130,10 +130,10 @@ internal static class TmcRemanentSelector
                 foreach (var sub in dt.Elements("SubItem"))
                 {
                     if (HasMark(sub, IgnoreMark)) continue;
-                    string? st = (string?)sub.Element("Type") ?? (string?)sub.Element("BaseType");
+                    string? st = TmcDataTypeNames.Reference(types, sub.Element("Type") ?? sub.Element("BaseType"));
                     if (HasMark(sub, PersistentMark) || (!string.IsNullOrWhiteSpace(st) && ContainsMark(st))) { result = true; break; }
                 }
-                string? alias = dt.Elements("SubItem").Any() ? null : (string?)dt.Element("BaseType");
+                string? alias = dt.Elements("SubItem").Any() ? null : TmcDataTypeNames.Reference(types, dt.Element("BaseType"));
                 if (!result && !string.IsNullOrWhiteSpace(alias)) result = ContainsMark(alias);
             }
             _containsMark[key] = result;
@@ -147,23 +147,6 @@ internal static class TmcRemanentSelector
             if (leaves.TryGetValue(path, out var existing) && existing.Kind == "persistent") return;
             leaves[path] = new TmcLeaf(path, type, isEnum, mark);
         }
-    }
-
-    // Types are looked up by bare name and by "Namespace.Name" (library types carry a Namespace attribute).
-    private static Dictionary<string, XElement> IndexTypes(XDocument doc)
-    {
-        var map = new Dictionary<string, XElement>(StringComparer.OrdinalIgnoreCase);
-        foreach (var dt in doc.Descendants("DataType"))
-        {
-            var n = dt.Element("Name");
-            string? name = (string?)n;
-            if (string.IsNullOrWhiteSpace(name)) continue;
-            name = name.Trim();
-            map.TryAdd(name, dt);
-            string? ns = (string?)n!.Attribute("Namespace");
-            if (!string.IsNullOrWhiteSpace(ns)) map.TryAdd(ns + "." + name, dt);
-        }
-        return map;
     }
 
     private static bool IsIndirect(string norm) =>

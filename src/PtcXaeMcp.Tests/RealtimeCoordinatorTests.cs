@@ -433,4 +433,15 @@ public sealed class RealtimeCoordinatorTests
         new TaskCoordinator(fake).Configure("PlcTask", 21, null, null, null).Should().NotContain("[Warn]");
         fake.CallLog.Should().NotContain("ProduceTreeItemXml(TIRS)");
     }
+
+    [Fact]
+    public void SetBaseTime_UnreadableTaskCycle_IsWarnedAbout()
+    {
+        var fake = OpenFake();
+        fake.TreeItemXml["TIRT^PlcTask"] = fake.TreeItemXml["TIRT^PlcTask"].Replace("<CycleTime>100000</CycleTime>", "");
+
+        string result = new RealtimeCoordinator(fake).SetBaseTime(0.5, null);
+
+        result.Should().Contain("[Warn] The cycle time of task 'PlcTask' is unreadable");
+    }
 }

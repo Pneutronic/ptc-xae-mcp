@@ -24,8 +24,13 @@ public sealed class SolutionCreateTests : IDisposable
     }
 
     private Task<string> Create(FakeTwinCatSession fake, string dest, string name = "NewSolution", bool closeCurrentFirst = false,
-        IReadOnlyList<string>? candidates = null) =>
-        new LifecycleCoordinator(fake).CreateSolutionAsync(dest, name, closeCurrentFirst, CancellationToken.None,
+        IReadOnlyList<string>? candidates = null, bool shell64 = false, params string[] runningHosts) =>
+        new LifecycleCoordinator(fake)
+        {
+            ExeExists = exe => shell64 || !exe.StartsWith(@"C:\Program Files\", StringComparison.OrdinalIgnoreCase),
+            ShellHasTwinCat = _ => true,
+            RunningHosts = () => runningHosts,
+        }.CreateSolutionAsync(dest, name, closeCurrentFirst, CancellationToken.None,
             templateCandidates: candidates ?? [Path.Combine(_dir, "missing.tsproj"), _template]);
 
     [Fact]
@@ -55,6 +60,27 @@ public sealed class SolutionCreateTests : IDisposable
         string result = await Create(fake, Path.Combine(_dir, "out"));
 
         result.Should().StartWith("Created solution");
+        fake.CallLog.Should().Contain("ConnectOrLaunch(launchWith=<null>)");
+    }
+
+    // The plain launch started the 32-bit XAE next to an installed 64-bit one; the new project then selects the 64-bit one.
+    [Fact]
+    public async Task Create_NoXae_StartsThe64BitXaeWhenInstalled()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = false, ConnectCallback = () => true };
+
+        await Create(fake, Path.Combine(_dir, "out"), shell64: true);
+
+        fake.CallLog.Should().Contain("ConnectOrLaunch(launchWith=<null>, host=Shell64)");
+    }
+
+    [Fact]
+    public async Task Create_AnXaeAlreadyRuns_DoesNotForceAHost()
+    {
+        var fake = new FakeTwinCatSession { IsConnected = false, ConnectCallback = () => true };
+
+        await Create(fake, Path.Combine(_dir, "out"), shell64: true, runningHosts: "TcXaeShell.DTE.15.0");
+
         fake.CallLog.Should().Contain("ConnectOrLaunch(launchWith=<null>)");
     }
 

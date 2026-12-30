@@ -208,7 +208,7 @@ internal sealed partial class TwinCatMcpTools
     // ---- twincat_start_scope_record ----------------------------------------
 
     [McpServerTool(Name = "twincat_start_scope_record", ReadOnly = false, Destructive = true)]
-    [Description("Start a TwinCAT Scope recording. Does not check the current state: call twincat_get_scope_record_state first. [Error] if the start fails or no scope project exists.")]
+    [Description("Start a TwinCAT Scope recording. Does not check the current state: call twincat_get_scope_record_state first. [Error] with the XAE Error List text if the XAE refuses (e.g. the project holds a recorded .svdx) or no scope project exists; the result says when the start could not be confirmed.")]
     public string StartScopeRecord(
         [Description("Measurement project name; required only when the solution has several (else [Error] lists them).")] string? projectName = null,
         CancellationToken cancellationToken = default)
@@ -219,7 +219,7 @@ internal sealed partial class TwinCatMcpTools
     // ---- twincat_stop_scope_record -----------------------------------------
 
     [McpServerTool(Name = "twincat_stop_scope_record", ReadOnly = false, Destructive = true)]
-    [Description("Stop the active TwinCAT Scope recording. The scope then enters 'Reply' state; save the data with twincat_save_scope_data or twincat_export_scope_data. [Error] if the stop fails.")]
+    [Description("Stop the active TwinCAT Scope recording. The scope then enters 'Reply' state; save the data with twincat_save_scope_data or twincat_export_scope_data. [Error] if the stop fails; the result says when it could not be confirmed.")]
     public string StopScopeRecord(
         [Description("Measurement project name; required only when the solution has several (else [Error] lists them).")] string? projectName = null,
         CancellationToken cancellationToken = default)

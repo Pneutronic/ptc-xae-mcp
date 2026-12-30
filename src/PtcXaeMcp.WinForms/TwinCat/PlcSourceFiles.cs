@@ -34,7 +34,9 @@ internal static class PlcSourceFiles
         var result = new List<PlcProjectFile>();
         foreach (string p in SolutionFile.ProjectPaths(File.ReadAllText(slnPath)))
         {
-            if (!p.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase)) continue;
+            // .tspproj: the stand-alone PLC project the XAE wraps around a bare .plcproj.
+            if (!p.EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase)
+                && !p.EndsWith(".tspproj", StringComparison.OrdinalIgnoreCase)) continue;
             string tsproj = Path.GetFullPath(Path.Combine(slnDir, p));
             if (!File.Exists(tsproj)) continue;
             string tsprojDir = Path.GetDirectoryName(tsproj) ?? string.Empty;
@@ -58,6 +60,85 @@ internal static class PlcSourceFiles
         }
         return result;
     }
+
+    /// <summary><see cref="FindPlcProjects"/>, empty instead of throwing when the solution cannot be read.</summary>
+    public static IReadOnlyList<PlcProjectFile> DeclaredPlcProjects(string slnPath)
+    {
+        try
+        {
+            return FindPlcProjects(slnPath).DistinctBy(p => p.PlcprojPath, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return []; }
+    }
+
+    /// <summary>The existing folders of the solution's PLC projects, wherever they are (a project added in place
+    /// stays outside the solution folder).</summary>
+    public static IReadOnlyList<string> ProjectFolders(string slnPath) =>
+        ExistingFolders(DeclaredPlcProjects(slnPath));
+
+    /// <summary>The folder of the PLC project with that tree name; null when the solution declares none.</summary>
+    public static string? ProjectFolder(string slnPath, string plcName) =>
+        ExistingFolders(DeclaredPlcProjects(slnPath)
+            .Where(p => string.Equals(p.PlcName, plcName, StringComparison.OrdinalIgnoreCase))).FirstOrDefault();
+
+    /// <summary>
+    /// Everything that holds files of the solution: <see cref="SolutionFile.ContentDirectories"/> and the folders of
+    /// the PLC projects outside of them. No directory lies inside another, so a recursive search meets a file once.
+    /// </summary>
+    public static IReadOnlyList<string> SearchDirectories(string slnPath)
+    {
+        var all = SolutionFile.ContentDirectories(slnPath).Concat(ProjectFolders(slnPath))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return all.Where(d => !all.Any(o => IsBelow(d, o))).ToList();
+    }
+
+    /// <summary>
+    /// Where the build products of one built PLC project are: its .plcproj folder. <paramref name="builtProject"/> is
+    /// the .plcproj as the solution build context names it. A bare .plcproj opened on its own also builds next to its
+    /// generated wrapper. <see cref="SearchDirectories"/> when the project cannot be resolved.
+    /// </summary>
+    public static IReadOnlyList<string> BuildDirectories(string slnPath, string builtProject)
+    {
+        var declared = DeclaredPlcProjects(slnPath);
+        string slnDir = Path.GetDirectoryName(slnPath) ?? string.Empty;
+        string full = Path.GetFullPath(Path.Combine(slnDir, builtProject));
+        var built = declared.Where(p => string.Equals(p.PlcprojPath, full, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (built.Count == 0)
+        {
+            // The same match by file name the build uses to pick the project.
+            string stem = Path.GetFileNameWithoutExtension(builtProject);
+            built = declared.Where(p => string.Equals(Path.GetFileNameWithoutExtension(p.PlcprojPath), stem, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        var directories = ExistingFolders(built).ToList();
+        if (directories.Count == 0) return SearchDirectories(slnPath);
+        if (SolutionFile.SourceOfGenerated(slnPath) is { } source && SolutionFile.IsPlcProject(source)
+            && Path.GetDirectoryName(slnPath) is { Length: > 0 } generated)
+            directories.Add(generated);
+        return directories;
+    }
+
+    /// <summary>Last write time of every file below a _Boot folder of the solution, keyed by the path relative to
+    /// the solution folder.</summary>
+    public static Dictionary<string, DateTime> BootFileTimes(string slnPath)
+    {
+        var map = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        if (Path.GetDirectoryName(slnPath) is not { Length: > 0 } slnDir) return map;
+        foreach (string dir in SearchDirectories(slnPath).Where(Directory.Exists))
+            foreach (string bootDir in Directory.EnumerateDirectories(dir, "_Boot", SearchOption.AllDirectories))
+                foreach (string file in Directory.EnumerateFiles(bootDir, "*", SearchOption.AllDirectories))
+                    map[Path.GetRelativePath(slnDir, file)] = File.GetLastWriteTimeUtc(file);
+        return map;
+    }
+
+    private static IReadOnlyList<string> ExistingFolders(IEnumerable<PlcProjectFile> projects) =>
+        projects.Select(p => Path.GetDirectoryName(p.PlcprojPath))
+            .Where(d => !string.IsNullOrEmpty(d) && Directory.Exists(d))
+            .Select(d => d!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private static bool IsBelow(string directory, string parent) =>
+        directory.StartsWith(Path.TrimEndingDirectorySeparator(parent) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<XElement> PlcProjectElements(string tsproj) =>
         LoadOrNull(tsproj)?.Descendants("Plc").Elements("Project") ?? [];
@@ -87,6 +168,20 @@ internal static class PlcSourceFiles
             .Select(e => (string?)e.Attribute("Include"))
             .Where(i => i is not null && ComparableExtensions.Contains(Path.GetExtension(i)))
             .Select(i => Path.GetFullPath(Path.Combine(dir, i!)))
+            .ToList();
+    }
+
+    /// <summary>The PLC task objects (.TcTTO) a .plcproj compiles, as full paths.</summary>
+    public static IReadOnlyList<string> TaskObjectFiles(string plcprojPath)
+    {
+        string dir = Path.GetDirectoryName(plcprojPath) ?? string.Empty;
+        var doc = LoadOrNull(plcprojPath);
+        if (doc is null) return [];
+        return doc.Descendants()
+            .Where(e => e.Name.LocalName == "Compile")
+            .Select(e => (string?)e.Attribute("Include"))
+            .Where(i => i is not null && i.EndsWith(".TcTTO", StringComparison.OrdinalIgnoreCase))
+            .Select(i => Path.GetFullPath(Path.Combine(dir, MsBuildEscaping.Unescape(i!))))
             .ToList();
     }
 

@@ -9,13 +9,16 @@ internal sealed partial class TwinCatMcpTools
 {
     [McpServerTool(Name = "twincat_link_variables", ReadOnly = false, Destructive = true)]
     [Description("Link two TwinCAT variables given by their tree paths and save the project. " +
-                 "Needs an open solution. I/O paths (TIID^...): twincat_get_fieldbus_topology; PLC paths (TIPC^...): " +
-                 "twincat_plc_list. A refused link names the cause: type, bit size and direction of both variables, " +
+                 "Needs an open solution. I/O paths (TIID^...): twincat_get_fieldbus_topology. PLC variables (AT %I*/%Q*): " +
+                 "'TIPC^<PLC>^<PLC> Instance^<task reference> Inputs|Outputs^<symbol>', e.g. " +
+                 "'TIPC^PLC^PLC Instance^PlcTask Inputs^MAIN.bVar'; <task reference> is the name of the task reference in the PLC " +
+                 "project, not of the system task. The nodes need a build (twincat_build_plc), for a new PLC project also " +
+                 "twincat_plc_refresh_contexts. A refused link names the cause: type, bit size and direction of both variables, " +
                  "a path that does not resolve (with the deepest part that does and its children), or a path that is not a variable. " +
                  "Devices with slot modules (e.g. EP6228 and other MDP boxes) have a 'Module n (...)' node between box and PDO: " +
                  "'TIID^...^Box 1 (EP6228-0042)^Module 2 (DeviceState Inputs)^DeviceState Inputs^State Ch1'.")]
     public string LinkVariables(
-        [Description("Tree path of the first variable, e.g. 'TIPC^PLC^PLC Project^MAIN.bVar'.")] string variable1TreePath,
+        [Description("Tree path of the first variable, e.g. 'TIPC^PLC^PLC Instance^PlcTask Inputs^MAIN.bVar'.")] string variable1TreePath,
         [Description("Tree path of the second variable, e.g. 'TIID^Device 1 (EtherCAT)^Box 1^Channel 1'.")] string variable2TreePath,
         [Description("Bit offset in the first variable (default 0).")] int bitOffset1 = 0,
         [Description("Bit offset in the second variable (default 0).")] int bitOffset2 = 0,

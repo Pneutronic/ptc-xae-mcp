@@ -100,7 +100,7 @@ internal sealed partial class TwinCatComSession
         // Issue #124: like a user's double-click — select the row AND activate it (Enter). Selection alone does
         // not open the shared system-manager editor while none is open (live 2026-10-08), and a Scope view
         // (a separate measurement project, not in the sysman tree) opens only on activation.
-        bool selected = SolutionExplorerAutomation.TryActivatePath(hwnd, display, bringToFront, out string note);
+        bool selected = SolutionExplorerAutomation.TryActivatePath(hwnd, display, bringToFront, out string note, out _);
         if (!selected)
         {
             // Activation needs the XAE in the foreground (raised only with bringToFront); still surface the node by selecting it.

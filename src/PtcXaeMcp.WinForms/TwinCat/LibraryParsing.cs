@@ -398,16 +398,12 @@ internal static class LibraryParsing
         return doc.ToString(SaveOptions.DisableFormatting);
     }
 
-    // B-10 fix: a solution with more than one PLC project (e.g. two PLC instances under one
-    // TwinCAT solution) previously resolved to whichever .plcproj Directory.EnumerateFiles
-    // happened to return first — silently reading/writing the wrong PLC's library references.
-    // With exactly one candidate we still return it (unchanged single-PLC behaviour); with
-    // more than one, an exact filename match against the solution's own base name is a safe
-    // disambiguator (the common one-PLC-per-solution naming convention), and anything else
-    // throws instead of guessing.
-    // plcName (the PLC instance name under TIPC) picks that PLC's .plcproj: the file named after it, else the one in a
-    // folder named after it (the XAE's layout, "<plc>\<plc>.plcproj"). Without a match it throws, never guesses.
-    public static string? FindPlcprojNear(string solutionPath, string? plcName = null)
+    // The .plcproj of a PLC project of the solution. The solution says where each one is (PrjFilePath in the .tsproj /
+    // .xti): a project added in place lies outside the solution folder. plcName (the instance name under TIPC) picks
+    // one. firstPlcName is the instance the XAE works on when no name is given, so the file read or written is the same
+    // project's. Without either, one declared project is taken, else the one named like the solution (B-10: never
+    // "whichever comes first"). The folder search below only serves a solution that declares no PLC project.
+    public static string? FindPlcprojNear(string solutionPath, string? plcName = null, string? firstPlcName = null)
     {
         if (string.IsNullOrEmpty(solutionPath)) return null;
         string? solutionDir = Path.GetDirectoryName(solutionPath);
@@ -417,6 +413,9 @@ internal static class LibraryParsing
             if (SolutionFile.IsPlcProject(source)) return source;
             solutionDir = Path.GetDirectoryName(source);
         }
+
+        var declared = PlcSourceFiles.DeclaredPlcProjects(solutionPath);
+        if (declared.Count > 0) return DeclaredPlcproj(solutionPath, declared, plcName, firstPlcName);
         if (string.IsNullOrEmpty(solutionDir)) return null;
 
         List<string> candidates;
@@ -437,8 +436,39 @@ internal static class LibraryParsing
                 : $"Ambiguous .plcproj for PLC '{plcName}': {string.Join(", ", named)}.");
         }
 
+        return OnlyOrNamedLikeSolution(solutionPath, candidates);
+    }
+
+    private static string? DeclaredPlcproj(
+        string solutionPath, IReadOnlyList<PlcProjectFile> declared, string? plcName, string? firstPlcName)
+    {
+        string? wanted = plcName ?? firstPlcName;
+        if (wanted is null) return OnlyOrNamedLikeSolution(solutionPath, declared.Select(p => p.PlcprojPath).ToList());
+
+        var named = declared.Where(p => string.Equals(p.PlcName, wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (named.Count == 0)
+            named = declared.Where(p => string.Equals(Path.GetFileNameWithoutExtension(p.PlcprojPath), wanted, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (named.Count > 1)
+            throw new InvalidOperationException(
+                $"Ambiguous .plcproj for PLC '{wanted}': {string.Join(", ", named.Select(p => p.PlcprojPath))}.");
+        if (named.Count == 0)
+        {
+            // The XAE's first PLC has no .plcproj of its own (a referenced stand-alone project): nothing to read.
+            if (plcName is null) return null;
+            throw new InvalidOperationException(
+                $"No .plcproj of PLC '{plcName}' in the solution (PLC projects: " +
+                $"{string.Join(", ", declared.Select(p => $"{p.PlcName} = {p.PlcprojPath}"))}).");
+        }
+        string path = named[0].PlcprojPath;
+        return File.Exists(path)
+            ? path
+            : throw new InvalidOperationException($"The solution names '{path}' for PLC '{wanted}', which does not exist.");
+    }
+
+    private static string? OnlyOrNamedLikeSolution(string solutionPath, IReadOnlyList<string> candidates)
+    {
         if (candidates.Count == 0) return null;
-        if (candidates.Count == 1) return candidates[0];
+        if (candidates.Count == 1) return File.Exists(candidates[0]) ? candidates[0] : null;
 
         string solutionBaseName = Path.GetFileNameWithoutExtension(solutionPath);
         var byName = candidates
@@ -447,8 +477,8 @@ internal static class LibraryParsing
         if (byName.Count == 1) return byName[0];
 
         throw new InvalidOperationException(
-            $"Ambiguous .plcproj — {candidates.Count} candidates found under '{solutionDir}': " +
-            string.Join(", ", candidates.Select(Path.GetFileName)) +
+            $"Ambiguous .plcproj — {candidates.Count} candidates in the solution: " +
+            string.Join(", ", candidates) +
             ". Name the PLC with plcProjectName (library tools), or rename one to match the solution.");
     }
 

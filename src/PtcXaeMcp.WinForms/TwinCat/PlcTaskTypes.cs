@@ -10,6 +10,9 @@ internal sealed record RealtimeTaskInfo(string Name, string Path, uint? CycleTim
 /// <summary>One PLC task reference (ItemType 621) under a PLC project and the real-time task it is linked to (null = not readable).</summary>
 internal sealed record PlcTaskReferenceInfo(string Name, string Path, string? LinkedTask);
 
+/// <summary>A PLC task reference of any PLC project, as the task list needs it (<see cref="LinkedTask"/> null = not readable).</summary>
+internal sealed record PlcTaskLink(string PlcName, string Name, string Path, string? LinkedTask);
+
 /// <summary>
 /// The PLC project a task is created for: its name under TIPC, the tree path of its project node (the parent of the PLC
 /// task references), the task references it has and the names of its PROGRAM POUs.

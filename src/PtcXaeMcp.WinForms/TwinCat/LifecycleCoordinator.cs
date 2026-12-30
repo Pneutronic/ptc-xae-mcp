@@ -44,7 +44,8 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
 
         if (session.MultiXaeBlockReason() is { } multi) return multi;
         if (!session.IsConnected)
-            await session.ConnectOrLaunchAsync(launchWithSlnPath: null, timeout: LaunchTimeout, ct: ct, hostOverride: hostOverride);
+            await session.ConnectOrLaunchAsync(launchWithSlnPath: null, timeout: LaunchTimeout, ct: ct,
+                hostOverride: hostOverride ?? NewSolutionHost());
         if (!session.IsConnected)
             return "[Error] Unable to connect to TwinCAT XAE after launch attempt.";
         if (session.HasOpenSolution())
@@ -83,8 +84,10 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
         string? active = session.ActiveSolutionPath();
         if (!SolutionPathMatch.Equal(active, sln))
             return $"[Error] The solution was created as '{sln}', but the open solution is '{active ?? "<none>"}'. Open it with twincat_open_project.";
-        return $"Created solution {sln} with the empty TwinCAT project {tsproj} (template {template}). " +
-               $"read-back: both files exist, the open solution is {active}.\n" +
+        HostReport? hostReport = HostReportFor(sln, hostOverride);
+        string hostWarnings = hostReport is null ? "" : string.Concat(hostReport.Warnings.Select(w => w + "\n"));
+        return hostWarnings + $"Created solution {sln} with the empty TwinCAT project {tsproj} (template {template}). " +
+               $"read-back: both files exist, the open solution is {active}.{(hostReport is null ? "" : " " + hostReport.Info)}\n" +
                $"{McpErrors.NextPrefix}twincat_plc_project_create adds a PLC project; twincat_set_target sets the target and platform.";
     }
 
@@ -302,6 +305,16 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
     {
         try { return XaeHostReport.ForSolution(slnPath, HostResolver, ExeExists, RunningHosts, hostOverride); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // A new solution has no TcVersion to select the host from, and the plain launch can start the 32-bit XAE next to an
+    // installed 64-bit one (live 2026-12-29); the project it then creates carries a TcVersion that selects the 64-bit
+    // one. So the 64-bit XAE is started when it is installed with TwinCAT; null leaves the launch as it was.
+    private XaeHostClass? NewSolutionHost()
+    {
+        if (RunningHosts().Count > 0) return null;
+        XaeHostSelection shell64 = HostResolver.Resolve(XaeHostClass.Shell64);
+        return ExeExists(shell64.ExePath) && ShellHasTwinCat(shell64.ExePath) != false ? XaeHostClass.Shell64 : null;
     }
 
     // An override never starts a second XAE and never attaches to the other bitness: the requested

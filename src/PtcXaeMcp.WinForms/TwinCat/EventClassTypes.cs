@@ -38,6 +38,9 @@ internal sealed record PlcExternalTypesInfo(
 /// <summary>A DUT, POU or INTERFACE of a PLC project: its name, kind and tree path.</summary>
 internal sealed record PlcTypeObject(string Name, string Kind, string Path);
 
+/// <summary>A type-system call failed after the definition was written: it is in the type system, unsaved.</summary>
+internal sealed class TypeSystemWrittenException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
+
 /// <summary>A file the session rewrites while the solution is closed: <c>Transform</c> gets the current text (null = no file).</summary>
 internal sealed record SolutionFileEdit(string Path, Func<string?, string> Transform);
 
@@ -130,6 +133,35 @@ internal static class EventClassXml
             IsTrue(name.Attribute("PersistentType")),
             IsTrue(name.Attribute("TcBaseType")),
             events);
+    }
+
+    /// <summary>
+    /// The export of the type just written among <paramref name="sameName"/> (ExportXml of every type of that name). With
+    /// <paramref name="guid"/> the one of that GUID, null when there is none. Without it: not an
+    /// <c>AutoDeleteType</c> one before an AutoDeleteType one, then one with events (a function block may carry the same
+    /// name), then a persistent one; null only when the list is empty.
+    /// </summary>
+    public static string? SelectReadBack(IReadOnlyList<string> sameName, string? guid)
+    {
+        if (!string.IsNullOrWhiteSpace(guid))
+        {
+            string wanted = NormalizeGuid(guid);
+            return sameName.FirstOrDefault(x => wanted.Length > 0 && NormalizeGuid((string?)NameElement(x)?.Attribute("GUID")) == wanted);
+        }
+        return sameName.OrderBy(IsAutoDelete)
+            .ThenBy(x => Parse(x) is null)
+            .ThenBy(x => !IsTrue(NameElement(x)?.Attribute("PersistentType")))
+            .FirstOrDefault();
+    }
+
+    /// <summary>Whether the DataType in <paramref name="xml"/> is one TwinCAT drops by itself (<c>AutoDeleteType="true"</c>).</summary>
+    public static bool IsAutoDelete(string xml) => IsTrue(NameElement(xml)?.Attribute("AutoDeleteType"));
+
+    private static XElement? NameElement(string xml)
+    {
+        var root = TryParse(xml)?.Root;
+        var type = root?.Name.LocalName == "DataType" ? root : root?.Descendants().FirstOrDefault(e => e.Name.LocalName == "DataType");
+        return type?.Elements().FirstOrDefault(e => e.Name.LocalName == "Name");
     }
 
     private static bool IsTrue(XAttribute? a) => string.Equals((string?)a, "true", StringComparison.OrdinalIgnoreCase);
@@ -240,14 +272,11 @@ internal static class EventClassXml
         var types = root.Elements().FirstOrDefault(e => e.Name.LocalName == "DataTypes");
         if (types is null) { types = new XElement(root.Name.Namespace + "DataTypes"); root.Add(types); }
 
-        var same = types.Elements().Where(e => e.Name.LocalName == "DataType").FirstOrDefault(t =>
-        {
-            var n = t.Elements().FirstOrDefault(x => x.Name.LocalName == "Name");
-            if (n is null) return false;
-            string guid = NormalizeGuid((string?)n.Attribute("GUID"));
-            return (addedGuid.Length > 0 && guid == addedGuid)
-                   || string.Equals(n.Value.Trim(), addedName, StringComparison.OrdinalIgnoreCase);
-        });
+        // The GUID first: a type of the same name earlier in the file must not be replaced in its place.
+        XElement? Named(XElement t) => t.Elements().FirstOrDefault(x => x.Name.LocalName == "Name");
+        var entries = types.Elements().Where(e => e.Name.LocalName == "DataType").ToList();
+        var same = entries.FirstOrDefault(t => addedGuid.Length > 0 && NormalizeGuid((string?)Named(t)?.Attribute("GUID")) == addedGuid)
+                   ?? entries.FirstOrDefault(t => string.Equals(Named(t)?.Value.Trim(), addedName, StringComparison.OrdinalIgnoreCase));
         if (same is not null) same.ReplaceWith(added);
         else types.Add(added);
 

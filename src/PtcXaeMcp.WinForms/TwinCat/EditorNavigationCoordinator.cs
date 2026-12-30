@@ -142,6 +142,10 @@ internal sealed class EditorNavigationCoordinator(ITwinCatSession session)
             string why = !r.PaneFocused ? $"{sec} pane could not be focused"
                 : !r.DialogSeen ? "the Go-To dialog never appeared"
                 : "the Go-To dialog did not close on OK";
+            // A refused foreground is why the pane or the dialog is missing: name it first, with what helps.
+            if (r.ForegroundRequested && !r.ForegroundConfirmed && !r.DialogSeen)
+                return $"[Error] Windows refused to bring the XAE to the foreground: click the XAE window, then call again. " +
+                       $"Cursor NOT confirmed for {sec} line {r.Line} of '{r.TreePath}': {why}.{notePart}";
             return $"[Error] Cursor NOT confirmed for {sec} line {r.Line} of '{r.TreePath}': {why}; {fgPart}.{notePart}";
         }
 

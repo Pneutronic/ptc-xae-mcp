@@ -62,6 +62,7 @@ internal static class HmiRemoteTypes
         var types = new Dictionary<string, XElement>(StringComparer.OrdinalIgnoreCase);
         foreach (XElement dt in doc.Descendants("DataTypes").Elements("DataType"))
         {
+            if (dt.Element("EventId") is not null) continue; // an event class, often named like a function block
             string? name = ((string?)dt.Element("Name"))?.Trim();
             if (!string.IsNullOrEmpty(name)) types.TryAdd(name, dt);
         }

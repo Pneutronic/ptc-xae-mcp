@@ -19,6 +19,28 @@ pull-request numbers refer to those.
 ### Fixed
 - README: the *No telemetry* paragraph named ADS and the update check as the only outbound traffic. It now also names the TwinCAT HMI server and the page opened by `twincat_hmi_check_liveview`.
 
+## [4.13.0] - 2026-12-29
+
+Fixes #166, #167, #168, #169, #170, #171, #172, #173, #174, #175.
+
+### Added
+- New tool `twincat_add_tmc_file`: adds an existing `.tmc` file to the project's type system (`AdditionalTmcFile`), with the GUIDs and events of its event classes unchanged. A file outside the project folder is copied next to the `.tsproj`; GUID and name collisions are refused before anything is written (#174).
+- New tool `twincat_plc_exclude_from_build` reads or sets `ExcludeFromBuild` on a PLC object, and `twincat_plc_create` takes `excludeFromBuild`. `expectSymbols` names an excluded object as the reason, and a task call to an excluded PROGRAM is refused (#175).
+
+### Changed
+- `twincat_start_scope_record` and `twincat_stop_scope_record`, scope export and save, removing a scope project, logout, add route and restart runtime report success only when the effect was read back, and say so when it could not be confirmed (#169).
+
+### Fixed
+- `twincat_plc_project_create`, `_add_existing`, `_import` and `twincat_plc_instance_from_tmc` refuse on a stand-alone PLC solution (`.tspproj`, also the one generated around a bare `.plcproj`) instead of calling the XAE. After a failed call the result names a folder that may have stayed behind (#166).
+- Event classes: create, update and take-over read back the type just written, so a class named like its function block no longer fails with "reads back without events". A failed read-back no longer claims that nothing was saved. Same-named event classes and `.tmc` types are told apart (#167).
+- `twincat_task_configure` brings the PLC project's task object (`.TcTTO`) in line with a new cycle time. Before, it kept the old value; at the next open the XAE then dropped the link of the task reference, the task showed as `kind=other` and the PLC did not build. The XAE takes the value over only together with a priority change, so the priority is set to a free value and back. The tool and `twincat_plc_task_create` warn when the values still differ; a skipped context step and task references without a readable `LinkedTask` are reported, with the way to repair them (#168).
+- `twincat_start_scope_record` returns the XAE's reason as `[Error]` instead of "Recording started", and refuses a measurement project that holds a recorded `.svdx`, with the hint to run Extract Configuration (#169).
+- Library tools find the `.plcproj` through the project path stored in the solution, so PLC projects added in place outside the solution folder work, with and without `plcProjectName` (#170).
+- A PLC build is judged by the compile information of the project that was built. Solution builds, `twincat_release_check`, the boot-project proof and the persistent snapshot also see PLC projects outside the solution folder (#171).
+- `twincat_open_license_manager_and_request_trial` retries bringing the XAE to the foreground, names a Windows refusal first with what to do, and waits for a busy XAE after a project reload (#172).
+- `twincat_link_variables` names the next step when a PLC instance has no process-image nodes, and its description gives the path form of a PLC variable. A build warns about `AT %I*`/`%Q*` variables without process-image nodes (#173).
+- `twincat_solution_create` starts the 64-bit XAE when it is installed; it could start the 32-bit one, which does not match the project it creates.
+
 ## [4.12.1] - 2026-12-23
 
 Fixes #163, #164.

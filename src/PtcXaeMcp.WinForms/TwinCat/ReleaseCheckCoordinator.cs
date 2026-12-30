@@ -15,6 +15,8 @@ internal sealed record SolutionFileFacts
     public DateTime? NewestSourceUtc { get; init; }
     public string? NewestSource { get; init; }
     public DateTime? NewestCompileInfoUtc { get; init; }
+    /// <summary>Per PLC project folder that has both: its newest source and its newest compile information.</summary>
+    public IReadOnlyList<ProjectBuildTimes> Projects { get; init; } = [];
     public DateTime? NewestBootAppUtc { get; init; }
     public string? NewestBootApp { get; init; }
     public string? SarifPath { get; init; }
@@ -176,6 +178,10 @@ internal sealed class ReleaseCheckCoordinator(
             return Item(id, title, Light.Unknown,
                 $"{counts}, but no compile information (*.compileinfo) was found, so it is not known that a build ran. Build with twincat_build_plc.",
                 details);
+        // Project by project: the newer build of one PLC project says nothing about another one's sources.
+        if (files.Projects.FirstOrDefault(p => p.SourceUtc > p.CompileInfoUtc + Tolerance) is { } stale)
+            return Item(id, title, Light.Yellow,
+                $"{counts}; {stale.Source} changed {Utc(stale.SourceUtc)}, after the last build of its PLC project ({Utc(stale.CompileInfoUtc)}). Build again.", details);
         if (files.NewestSourceUtc is { } src && src > files.NewestCompileInfoUtc.Value + Tolerance)
             return Item(id, title, Light.Yellow,
                 $"{counts}; {files.NewestSource} changed {Utc(src)}, after the last build ({Utc(files.NewestCompileInfoUtc.Value)}). Build again.", details);
@@ -391,6 +397,9 @@ internal sealed class ReleaseCheckCoordinator(
         string.Equals(a?.Trim('{', '}', ' '), b?.Trim('{', '}', ' '), StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>The newest source and compile information of one PLC project folder.</summary>
+internal sealed record ProjectBuildTimes(string Source, DateTime SourceUtc, DateTime CompileInfoUtc);
+
 /// <summary>The production <see cref="ReleaseCheckSources.ScanFiles"/>: timestamps of the PLC sources and build products of a solution directory.</summary>
 internal static class SolutionFileScan
 {
@@ -401,7 +410,8 @@ internal static class SolutionFileScan
     {
         string solutionDirectory = Path.GetDirectoryName(solutionPath) ?? solutionPath;
         // A generated solution (.tsproj opened without .sln) sits in %TEMP%; sources and build products are next to the project (#86).
-        var directories = SolutionFile.ContentDirectories(solutionPath).Where(Directory.Exists).ToList();
+        // So are PLC projects added in place, outside the solution folder.
+        var directories = PlcSourceFiles.SearchDirectories(solutionPath).Where(Directory.Exists).ToList();
         if (directories.Count == 0)
             return new SolutionFileFacts { Problem = $"{solutionDirectory} does not exist" };
 
@@ -412,6 +422,17 @@ internal static class SolutionFileScan
                 source = Newest(Walk(directory, pattern, includeBuildDirectories: false), source);
             compileInfo = Newest(Walk(directory, "*.compileinfo", includeBuildDirectories: true), compileInfo);
             bootApp = Newest(Walk(directory, "*.app", includeBuildDirectories: true), bootApp);
+        }
+
+        var projects = new List<ProjectBuildTimes>();
+        foreach (string folder in PlcSourceFiles.ProjectFolders(solutionPath))
+        {
+            (string? Path, DateTime? Utc) own = (null, null), built = (null, null);
+            foreach (string pattern in SourcePatterns)
+                own = Newest(Walk(folder, pattern, includeBuildDirectories: false), own);
+            built = Newest(Walk(folder, "*.compileinfo", includeBuildDirectories: true), built);
+            if (own is { Path: { } path, Utc: { } changed } && built.Utc is { } compiled)
+                projects.Add(new ProjectBuildTimes(path, changed, compiled));
         }
 
         string sarif = StaticAnalysisCoordinator.ReportPath(StaticAnalysisCoordinator.DefaultDirectory, solutionPath);
@@ -427,6 +448,7 @@ internal static class SolutionFileScan
         {
             NewestSource = source.Path, NewestSourceUtc = source.Utc,
             NewestCompileInfoUtc = compileInfo.Utc,
+            Projects = projects,
             NewestBootApp = bootApp.Path, NewestBootAppUtc = bootApp.Utc,
             SarifPath = sarif, SarifWriteUtc = sarifWrite, SarifText = sarifText,
         };

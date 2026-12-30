@@ -93,13 +93,30 @@ internal static class LinkFailureDiagnosis
         string next = rest.Split('^')[0];
         text += $" It resolves up to '{e.ResolvedPrefix}'; the next segment '{next}' is not one of its children";
         var children = e.PrefixChildren ?? Array.Empty<string>();
-        if (children.Count == 0) return text + " (it has none that could be read).";
+        string instanceHint = IsPlcInstance(e.ResolvedPrefix) ? PlcInstanceHint(children) : "";
+        if (children.Count == 0) return text + " (it has none that could be read)." + instanceHint;
         text += ": " + string.Join(", ", children.Take(MaxChildrenListed).Select(c => $"'{c}'")) +
                 (children.Count > MaxChildrenListed ? $", … ({children.Count} in all)." : ".");
         if (children.Any(c => c.StartsWith("Module ", StringComparison.OrdinalIgnoreCase)))
             text += " This device keeps its process data in slot modules: put the 'Module n (...)' node between the box and the PDO.";
-        return text;
+        return text + instanceHint;
     }
+
+    /// <summary>The path form of a PLC variable in the process image.</summary>
+    public const string PlcVariablePathForm = "TIPC^<PLC>^<PLC> Instance^<task reference> Inputs|Outputs^<symbol>";
+
+    // "TIPC^<plc>^<plc> Instance"
+    private static bool IsPlcInstance(string path)
+    {
+        string[] s = path.Split('^');
+        return s.Length == 3 && Root(path) == "TIPC" && s[2].EndsWith(" Instance", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string PlcInstanceHint(IReadOnlyList<string> children) =>
+        children.Any(Schema.LinkCandidates.IsImageFolderName)
+            ? " The process-image nodes are named after the task reference in the PLC project, not after the system task."
+            : " The PLC instance shows no process-image nodes: build the PLC (twincat_build_plc), then call " +
+              "twincat_plc_refresh_contexts, then link again.";
 
     /// <summary>
     /// #138: a terminal's PDO nodes are not listed by ChildCount/Child(i) (live: EL1008, EL3174 report ChildCount 0,
@@ -153,7 +170,8 @@ internal static class LinkFailureDiagnosis
                 if (missing.Count == 0) break;
                 return $"LinkVariables failed (TSM_E_ITEMNOTFOUND): " +
                        string.Join(" ", missing.Select(DescribeMissing)) +
-                       " Get valid paths from twincat_get_fieldbus_topology (TIID^...) and twincat_plc_list (TIPC^...).";
+                       " I/O paths (TIID^...) come from twincat_get_fieldbus_topology; a PLC variable is " +
+                       PlcVariablePathForm + ".";
             }
             case InvalidItemType:
             {

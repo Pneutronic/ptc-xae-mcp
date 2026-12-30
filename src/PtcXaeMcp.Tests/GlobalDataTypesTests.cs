@@ -201,4 +201,18 @@ public sealed class GlobalDataTypesTests
     [InlineData("E_Mode", EnumGuid, false)]
     public void IsElementary(string name, string guid, bool expected) =>
         GlobalDataTypeXml.IsElementary(new TypeReference(name, guid, null)).Should().Be(expected);
+
+    [Fact]
+    public void Resolve_AMemberNamedLikeAnEventClass_IsTheFunctionBlockNotTheClass()
+    {
+        var all = All(
+            "<DataType><Name PersistentType=\"true\">ST_Holder</Name><SubItem><Name>fb</Name><Type>Valve</Type></SubItem></DataType>",
+            "<DataType><Name PersistentType=\"true\">Valve</Name><EventId><Name Id=\"1\">A</Name></EventId></DataType>",
+            "<DataType><Name>Valve</Name><SubItem><Name>n</Name><Type>INT</Type></SubItem></DataType>");
+
+        var closure = GlobalDataTypeClosure.Resolve(all[0], all);
+
+        closure.Types.Select(t => t.Name).Should().Equal("ST_Holder");
+        closure.Skipped.Should().ContainSingle(s => s.Reference.Name == "Valve");
+    }
 }

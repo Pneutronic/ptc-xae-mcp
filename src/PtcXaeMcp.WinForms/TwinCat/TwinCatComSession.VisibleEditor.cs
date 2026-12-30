@@ -216,7 +216,9 @@ internal sealed partial class TwinCatComSession
         string solutionDir = TryGetSolutionDir(dte);
         if (string.IsNullOrEmpty(solutionDir)) return null;
 
-        string plcRoot = Path.Combine(solutionDir, seg[1]); // seg[1] = PLC project folder
+        // seg[1] = PLC project name; its .plcproj says where the folder is (a project added in place is elsewhere).
+        string slnPath = ComCall.ReadProp(() => (string?)dte.Solution.FullName, null) ?? string.Empty;
+        string plcRoot = PlcSourceFiles.ProjectFolder(slnPath, seg[1]) ?? Path.Combine(solutionDir, seg[1]);
 
         // Exact relative path first: seg[3..^1] are on-disk folders, last = file stem.
         string subTypeName = ""; try { subTypeName = (string)node.ItemSubTypeName ?? ""; } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }

@@ -22,17 +22,16 @@ internal sealed partial class TwinCatComSession
         return TaskItems(sysMan).Select(t => (string)PathOf(t)).ToList();
     }, OpenTimeout);
 
-    public IReadOnlyList<string> ListPlcTaskLinks() => ComBusyRetry.Run<IReadOnlyList<string>>(() =>
+    public IReadOnlyList<PlcTaskLink> ListPlcTaskLinks() => ComBusyRetry.Run<IReadOnlyList<PlcTaskLink>>(() =>
     {
         dynamic dte = GetActiveTcDte();
-        var links = new List<string>();
+        var links = new List<PlcTaskLink>();
         foreach (PlcSourceProject project in EnumeratePlcSourceProjects(dte))
         {
             foreach (object child in (List<object>)Children(project.Nested))
             {
                 if ((int)ItemTypeOf(child) != PlcItemType.Task) continue;
-                string? link = ReadLinkedTask(child);
-                if (!string.IsNullOrWhiteSpace(link)) links.Add(link.Trim());
+                links.Add(new PlcTaskLink(project.Name, (string)NameOf(child), (string)PathOf(child), ReadLinkedTask(child)?.Trim()));
             }
         }
         return links;

@@ -42,13 +42,18 @@ internal static class SolutionExplorerAutomation
     /// <paramref name="bringToFront"/>. Otherwise, when the XAE is not in front, the node is only selected and
     /// false is returned. Never throws.
     /// </summary>
-    public static bool TryActivatePath(IntPtr xaeMainWindow, IReadOnlyList<string> segments, bool bringToFront, out string note)
+    /// <param name="foregroundRefused">True when the raise was asked for and Windows did not give the XAE the
+    /// foreground (or took it away before Enter).</param>
+    public static bool TryActivatePath(IntPtr xaeMainWindow, IReadOnlyList<string> segments, bool bringToFront, out string note,
+        out bool foregroundRefused)
     {
+        foregroundRefused = false;
         if (!TrySelect(xaeMainWindow, segments, mayExpand: bringToFront, out var match, out note)) return false;
 
         if (bringToFront) Win32DialogAutomation.BringXaeToFront(xaeMainWindow);
         if (!Win32DialogAutomation.IsXaeForeground(xaeMainWindow))
         {
+            foregroundRefused = bringToFront;
             note += bringToFront
                 ? "; Windows refused to bring the XAE to the foreground, so its editor was not opened"
                 : "; the XAE is not the foreground window (it is raised only with bringToFront=true), so its editor was not opened";
@@ -59,6 +64,7 @@ internal static class SolutionExplorerAutomation
 
         if (!GoToDialogAutomation.SendEnterToXae(xaeMainWindow))
         {
+            foregroundRefused = bringToFront && !Win32DialogAutomation.IsXaeForeground(xaeMainWindow);
             note += "; the XAE is not the foreground window, so Enter was not sent (the editor did not open)";
             return false;
         }

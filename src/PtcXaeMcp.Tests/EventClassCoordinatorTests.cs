@@ -364,6 +364,108 @@ public sealed class EventClassCoordinatorTests
         Changed(fake).Should().BeFalse();
     }
 
+    // ---- same name, other type (#167) -----------------------------------------------------------
+
+    private static string FunctionBlock(string name, bool autoDelete = false) =>
+        $"<DataType><Name GUID=\"{{5A1B0000-0000-0000-0000-0000000000F1}}\"{(autoDelete ? " AutoDeleteType=\"true\"" : "")}>{name}</Name>" +
+        "<BitSize>32</BitSize><SubItem><Name>n</Name><Type>INT</Type></SubItem></DataType>";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Create_ClassNamedLikeAFunctionBlock_ReadsBackTheClass(bool autoDelete)
+    {
+        var fake = OpenFake();
+        fake.TypeSystem.Add(FunctionBlock("FB_Valve", autoDelete));
+
+        string result = Coordinator(fake).Create("FB_Valve", null, Events);
+
+        result.Should().StartWith("Created event class 'FB_Valve'").And.Contain("2 event(s)").And.Contain("Project saved.");
+    }
+
+    [Fact]
+    public void Update_ClassNamedLikeAFunctionBlock_ReadsBackTheClass()
+    {
+        var fake = WithClass("FB_Valve");
+        fake.TypeSystem.Insert(0, FunctionBlock("FB_Valve"));
+
+        string result = Coordinator(fake).Update("FB_Valve", "renamed", null);
+
+        result.Should().StartWith("Updated event class 'FB_Valve'").And.Contain("'renamed'").And.Contain("Project saved.");
+    }
+
+    [Fact]
+    public void TakeOver_ClassNamedLikeAFunctionBlock_ReadsBackTheClass()
+    {
+        var fake = WithExternalClasses(("FB_Valve", TmcGuid));
+        fake.TypeSystem.Insert(0, FunctionBlock("FB_Valve"));
+
+        Coordinator(fake).TakeOver(null).Should().Contain($"Took event class 'FB_Valve' {TmcGuid}").And.NotContain("[Error]");
+    }
+
+    [Fact]
+    public void Update_PrefersTheProjectClass_OverASameNamedTmcClass()
+    {
+        var fake = WithClass("Shared");
+        fake.TypeSystem.Insert(0, TmcClass("Shared", TmcGuid));
+
+        Coordinator(fake).Update("Shared", "renamed", null).Should().StartWith("Updated event class 'Shared'");
+    }
+
+    [Fact]
+    public void TakeOver_PrefersTheClassOfExternalTypes_OverAnotherSameNamedTmcClass()
+    {
+        var fake = WithExternalClasses(("Shared", TmcGuid));
+        fake.TypeSystem.Insert(0, TmcClass("Shared", TmcGuid2, "other"));
+
+        Coordinator(fake).TakeOver(["Shared"]).Should().Contain($"Took event class 'Shared' {TmcGuid}");
+    }
+
+    [Fact]
+    public void Read_PinState_ComparesTheCopyOfTheSameGuid()
+    {
+        var fake = WithExternalClasses(("Shared", TmcGuid));
+        string other = EventClassXml.UpsertIntoTmc(null, TmcClass("Shared", TmcGuid2, "other"));
+        fake.Files[ExternalTypes] = other.Replace("</DataTypes>", TmcClass("Shared", TmcGuid) + "</DataTypes>", StringComparison.Ordinal);
+
+        using var doc = JsonDocument.Parse(Coordinator(fake).Read("Shared", false));
+
+        doc.RootElement.GetProperty("pinnedIn")[0].GetProperty("upToDate").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public void Create_ReadBackFails_DoesNotClaimNothingWasSavedOrDone()
+    {
+        var fake = OpenFake();
+        fake.ReadBackFails = true;
+
+        string result = Coordinator(fake).Create("MyEvents", null, Events);
+
+        result.Should().StartWith("[Error]").And.Contain("may already be in the type system").And.Contain("do not create it again")
+            .And.NotContain("Nothing was");
+        fake.CallLog.Should().NotContain("SaveAll()");
+    }
+
+    [Fact]
+    public void Update_ReadBackFails_SaysTheNewDefinitionMayBeThere_AndNamesThePin()
+    {
+        var fake = WithClass();
+        Coordinator(fake).AddGlobalDataType("MyEvents", null);
+        fake.ReadBackFails = true;
+
+        Coordinator(fake).Update("MyEvents", "renamed", null).Should().StartWith("[Error]")
+            .And.Contain("may already be in the type system").And.Contain("Saving drops the pin").And.NotContain("Nothing was");
+    }
+
+    [Fact]
+    public void TakeOver_ReadBackFails_SaysTheClassIsAlreadyReplaced()
+    {
+        var fake = WithExternalClasses(("FromTmc", TmcGuid));
+        fake.ReadBackFails = true;
+
+        Coordinator(fake).TakeOver(null).Should().StartWith("[Error]").And.Contain("already replaced in the type system");
+    }
+
     // ---- add global data type -------------------------------------------------------------------
 
     [Fact]

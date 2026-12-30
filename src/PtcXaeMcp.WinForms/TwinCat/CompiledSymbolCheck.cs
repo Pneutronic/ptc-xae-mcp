@@ -74,26 +74,26 @@ internal static class CompiledSymbolCheck
     {
         var doc = XDocument.Parse(tmcXml);
         var symbols = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var named = TmcDataTypeNames.Index(doc.Descendants().Where(e => e.Name.LocalName == "DataType"));
         var types = new Dictionary<string, TmcDataType>(StringComparer.OrdinalIgnoreCase);
-        foreach (var e in doc.Descendants())
+        var read = new Dictionary<XElement, TmcDataType>();
+        foreach (var (name, e) in named)
         {
-            string kind = e.Name.LocalName;
-            if (kind != "Symbol" && kind != "DataType") continue;
-            string? name = Child(e, "Name");
-            if (string.IsNullOrEmpty(name)) continue;
-            if (kind == "Symbol") { symbols.TryAdd(name, Child(e, "BaseType")); continue; }
-
-            var members = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-            foreach (var sub in e.Elements().Where(c => c.Name.LocalName == "SubItem"))
-                if (Child(sub, "Name") is { Length: > 0 } member) members.TryAdd(member, Child(sub, "Type"));
-            var dataType = new TmcDataType(members, Child(e, "ExtendsType"));
-            types.TryAdd(name, dataType);
-            // A library type carries its namespace as an attribute (<Name Namespace="MyLib">ST_Button</Name>);
-            // the caller may name it either way.
-            string? ns = e.Elements().FirstOrDefault(c => c.Name.LocalName == "Name")?.Attribute("Namespace")?.Value.Trim();
-            if (!string.IsNullOrEmpty(ns)) types.TryAdd(ns + "." + name, dataType);
+            if (!read.TryGetValue(e, out var dataType))
+            {
+                var members = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+                foreach (var sub in e.Elements().Where(c => c.Name.LocalName == "SubItem"))
+                    if (Child(sub, "Name") is { Length: > 0 } member) members.TryAdd(member, Reference(sub, "Type"));
+                read[e] = dataType = new TmcDataType(members, Reference(e, "ExtendsType"));
+            }
+            types[name] = dataType;
         }
+        foreach (var e in doc.Descendants().Where(e => e.Name.LocalName == "Symbol"))
+            if (Child(e, "Name") is { Length: > 0 } name) symbols.TryAdd(name, Reference(e, "BaseType"));
         return new TmcSymbolIndex(path, lastWriteUtc, symbols, types);
+
+        string? Reference(XElement e, string child) =>
+            TmcDataTypeNames.Reference(named, e.Elements().FirstOrDefault(c => c.Name.LocalName == child));
 
         static string? Child(XElement e, string name) =>
             e.Elements().FirstOrDefault(c => c.Name.LocalName == name)?.Value.Trim();
@@ -158,7 +158,8 @@ internal static class CompiledSymbolCheck
     /// first line an [Error] — the expectation failed, whatever the compiler said.
     /// </summary>
     internal static string Report(
-        IReadOnlyList<string> expected, IReadOnlyList<TmcSymbolIndex> tmcs, IReadOnlyList<string> tmcProblems, DateTime buildStartedUtc)
+        IReadOnlyList<string> expected, IReadOnlyList<TmcSymbolIndex> tmcs, IReadOnlyList<string> tmcProblems, DateTime buildStartedUtc,
+        IReadOnlySet<string>? excludedObjects = null)
     {
         var sb = new StringBuilder();
         if (tmcs.Count == 0)
@@ -178,9 +179,15 @@ internal static class CompiledSymbolCheck
             else found.Add(tmcs.Count == 1 ? $"{name} ({hit.Where})" : $"{name} ({hit.Where}, {System.IO.Path.GetFileName(hit.Tmc.Path)})");
         }
 
+        // The object a name belongs to is its first segment, without an array index.
+        string? ExcludedObject(string name) =>
+            name.Split('.', '[')[0] is var owner && excludedObjects?.Contains(owner) == true ? owner : null;
+        var described = missing.Select(n => ExcludedObject(n) is { } owner ? $"{n} ({owner} is excluded from build)" : n).ToList();
+        string hint = missing.All(n => ExcludedObject(n) is not null) ? "" : " " + LinkAlwaysHint;
+
         sb.AppendLine(missing.Count == 0
             ? $"Expected symbols: all {expected.Count} found in the compiled PLC."
-            : $"[Error] Expected symbols: {missing.Count} of {expected.Count} missing from the compiled PLC: {string.Join(", ", missing)}. {LinkAlwaysHint}");
+            : $"[Error] Expected symbols: {missing.Count} of {expected.Count} missing from the compiled PLC: {string.Join(", ", described)}.{hint}");
         if (found.Count > 0) sb.AppendLine(CultureInfo.InvariantCulture, $"Found: {string.Join(", ", found)}");
         foreach (var tmc in tmcs)
         {

@@ -55,17 +55,16 @@ internal sealed class PersistentSnapshotCoordinator(
 
     /// <summary>Picks the TMC: the explicit path, else the newest <c>Port_&lt;port&gt;.tmc</c> under the solution's
     /// <c>_Boot</c>, else the one PLC-project TMC. Several candidates are ambiguous, never guessed.</summary>
-    internal static (string? Path, string? Error) FindTmc(string? solutionDirectory, int adsPort)
+    internal static (string? Path, string? Error) FindTmc(IEnumerable<string> directories, int adsPort)
     {
-        if (string.IsNullOrWhiteSpace(solutionDirectory) || !Directory.Exists(solutionDirectory))
-            return (null, null);
+        var roots = directories.Where(Directory.Exists).ToList();
         try
         {
-            var boot = Directory.EnumerateFiles(solutionDirectory, $"Port_{adsPort}.tmc", SearchOption.AllDirectories)
+            var boot = roots.SelectMany(r => Directory.EnumerateFiles(r, $"Port_{adsPort}.tmc", SearchOption.AllDirectories))
                 .Select(f => new FileInfo(f)).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
             if (boot is not null) return (boot.FullName, null);
 
-            var candidates = Directory.EnumerateFiles(solutionDirectory, "*.tmc", SearchOption.AllDirectories)
+            var candidates = roots.SelectMany(r => Directory.EnumerateFiles(r, "*.tmc", SearchOption.AllDirectories))
                 .Where(f => !f.Contains(@"\_CompileInfo\", StringComparison.OrdinalIgnoreCase) &&
                             !f.Contains(@"\_Boot\", StringComparison.OrdinalIgnoreCase))
                 .Where(f => TmcFile.Inspect(f).Facts is not null).ToList();
@@ -111,7 +110,7 @@ internal sealed class PersistentSnapshotCoordinator(
             }
             else
             {
-                var (found, ambiguous) = FindTmc(solDir, port);
+                var (found, ambiguous) = FindTmc(SearchDirectories(), port);
                 if (ambiguous is not null && selection == "tmc") return (null, "[Error] " + ambiguous);
                 path = found;
             }
@@ -143,6 +142,13 @@ internal sealed class PersistentSnapshotCoordinator(
             warnings.Add("selection source 'ads': RETAIN variables are not detectable over ADS — add them via roots[] or a TMC.");
         return (new Selection(explicitRoots.Count > 0 ? "ads+roots" : "ads",
             new SnapshotReadRequest(explicitRoots, AdsPersistentRoots: true), [], warnings, new List<string>(explicitRoots)), null);
+    }
+
+    // The solution folder and the folders of its PLC projects, also those outside of it.
+    private IReadOnlyList<string> SearchDirectories()
+    {
+        string? sln = session.ActiveSolutionPath();
+        return string.IsNullOrWhiteSpace(sln) ? [] : PlcSourceFiles.SearchDirectories(sln);
     }
 
     private string? SolutionDirectory()

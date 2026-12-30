@@ -165,7 +165,9 @@ internal sealed partial class TwinCatComSession
 
             routes.ConsumeXml(xml);
             string routeType = projectRoute ? "project route" : "system route";
-            return $"Added {routeType} to {netId}.";
+            // ConsumeXml returns also when the target turned the route down (credentials, address).
+            return $"Added {routeType} to {netId}. The XAE accepted the request; the route itself was not " +
+                   "verified, so check that the target answers.";
         }, RouteTimeout);
 
     public string SetTarget(string netId, string? platform) =>
@@ -257,7 +259,8 @@ internal sealed partial class TwinCatComSession
             dynamic dte = GetActiveTcDte();
             object sysObj = RequireSystemManager(dte);
             ((dynamic)sysObj).StartRestartTwinCAT();
-            return "Runtime restart initiated on target.";
+            return "Runtime restart initiated on target. Not verified: a runtime already in Run may ignore it " +
+                   "(twincat_set_system_mode confirms the state).";
         }, RouteTimeout);
 
     // ---- Helpers ---------------------------------------------------------------

@@ -191,10 +191,8 @@ internal sealed partial class TwinCatComSession
         {
             var sln = ActiveSolutionPath();
             if (string.IsNullOrEmpty(sln) || !File.Exists(sln)) return null;
-            var slnDir = Path.GetDirectoryName(sln);
-            if (slnDir is null) return null;
-            var plcprojs = Directory.GetFiles(slnDir, "*.plcproj", SearchOption.AllDirectories);
-            return plcprojs.Length > 0 ? Path.GetDirectoryName(plcprojs[0]) : null;
+            // The first PLC project; projectFolder names another one.
+            return PlcSourceFiles.ProjectFolders(sln).FirstOrDefault();
         }
         catch (Exception comEx) when (ComCall.NotBusy(comEx)) { return null; }
     }

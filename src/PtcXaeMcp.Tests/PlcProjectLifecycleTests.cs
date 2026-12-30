@@ -380,6 +380,81 @@ public sealed class PlcProjectLifecycleTests : IDisposable
         File.Exists(Path.Combine(projectDir, "Plc2", "Plc2.plcproj")).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Create_ComFailure_AndTipcUnreadable_NamesTheFolderThatStayedBehind(bool folderLeft)
+    {
+        string projectDir = Path.Combine(_dir, "Sol4");
+        Directory.CreateDirectory(projectDir);
+        File.WriteAllText(Path.Combine(projectDir, "Sol4.sln"), "");
+        var fake = OpenFake();
+        fake.ActiveSlnPath = Path.Combine(projectDir, "Sol4.sln");
+        fake.CreatePlcProjectChildThrows = new InvalidOperationException("The remote procedure call failed.");
+        fake.CreatePlcProjectChildLeavesFolderIn = folderLeft ? projectDir : null;
+        fake.CreatePlcProjectChildKillsXae = true;
+
+        string result = Coordinator(fake).CreateProject("Plc2", null);
+
+        result.Should().StartWith("[Error]").And.Contain("TIPC could not be read after the failure, so nothing was removed.")
+            .And.Contain(folderLeft
+                ? $"may have left this behind: {Path.Combine(projectDir, "Plc2")}."
+                : "Check for a new folder 'Plc2' next to the solution.");
+        Directory.Exists(Path.Combine(projectDir, "Plc2")).Should().Be(folderLeft);
+    }
+
+    // ---- stand-alone PLC solution (issue #166) ---------------------------------------------
+
+    private string Solution(params string[] projects)
+    {
+        string dir = Directory.CreateDirectory(Path.Combine(_dir, "Kind")).FullName;
+        string sln = Path.Combine(dir, "Kind.sln");
+        File.WriteAllLines(sln, projects.Select(p =>
+            $"Project(\"{{DFBE7525-6864-4E62-8B2E-D530D69D9D96}}\") = \"P\", \"{p}\", \"{{00000000-0000-0000-0000-000000000001}}\""));
+        return sln;
+    }
+
+    [Theory]
+    [InlineData("create")]
+    [InlineData("add_existing")]
+    [InlineData("add_existing_tpzip")]
+    [InlineData("import")]
+    [InlineData("instance_from_tmc")]
+    public void StandalonePlcSolution_RefusesBeforeTheXaeIsChanged(string tool)
+    {
+        var fake = OpenFake();
+        fake.ActiveSlnPath = Solution("Lib.tspproj");
+        string tpzip = Path.Combine(_dir, "P.tpzip");
+        File.WriteAllText(tpzip, "tpzip");
+        var coordinator = Coordinator(fake);
+
+        string result = tool switch
+        {
+            "create" => coordinator.CreateProject("Plc2", null),
+            "add_existing" => coordinator.AddExisting(Plcproj("Ext", "Ext", null), "IN_PLACE", null),
+            "add_existing_tpzip" => coordinator.AddExisting(tpzip, "COPY", "Plc2"),
+            "import" => coordinator.Import(tpzip, "Plc2"),
+            _ => coordinator.InstanceFromTmc(null, Tmc("Inst1")),
+        };
+
+        result.Should().StartWith("[Error] The open solution is a stand-alone PLC project (.tspproj")
+            .And.Contain("not supported. Nothing was changed.")
+            .And.Contain("twincat_solution_create").And.Contain("twincat_plc_project_create");
+        CalledXae(fake).Should().BeFalse();
+    }
+
+    // A TwinCAT project that references a stand-alone PLC project is a full project.
+    [Theory]
+    [InlineData("Machine.tsproj")]
+    [InlineData("Machine.tsproj", @"Lib\Lib.tspproj")]
+    public void TwinCatSolution_IsNotRefused(params string[] projects)
+    {
+        var fake = OpenFake();
+        fake.ActiveSlnPath = Solution(projects);
+
+        Coordinator(fake).CreateProject("Plc2", null).Should().StartWith("Created PLC project 'Plc2'");
+    }
+
     // ---- add_existing ----------------------------------------------------------------------
 
     private string Plcproj(string folder, string fileName, string? innerName)
@@ -478,6 +553,25 @@ public sealed class PlcProjectLifecycleTests : IDisposable
         Coordinator(fake).AddExisting(tpzip, "COPY", null).Should().StartWith("[Error] name is required");
         Coordinator(fake).AddExisting(tpzip, "COPY", "P2").Should().StartWith("Imported");
         fake.CallLog.Should().Contain($"CreatePlcProjectChild(P2,0,{tpzip},vInfoNull=True)");
+    }
+
+    [Theory]
+    [InlineData("COPY")]
+    [InlineData("MOVE")]
+    public void AddExisting_Failure_NamesTheLeftoverFolder_AndNeverSuggestsDeletingAfterAMove(string mode)
+    {
+        var fake = OpenFake();
+        fake.ActiveSlnPath = Path.Combine(_dir, "sln", "S.sln");
+        Directory.CreateDirectory(Path.Combine(_dir, "sln"));
+        fake.CreatePlcProjectChildThrows = new InvalidOperationException("Cannot insert project");
+        fake.CreatePlcProjectChildLeavesFolderIn = Path.Combine(_dir, "sln");
+
+        string result = Coordinator(fake).AddExisting(Plcproj("src", "Ext", "Ext"), mode, null);
+
+        result.Should().StartWith("[Error]").And.Contain(Path.Combine(_dir, "sln", "Ext"));
+        if (mode == "MOVE") result.Should().Contain("may be the only copy").And.NotContain("remove it");
+        else result.Should().Contain("remove it by hand");
+        Directory.Exists(Path.Combine(_dir, "sln", "Ext")).Should().BeTrue();
     }
 
     // ---- export ----------------------------------------------------------------------------

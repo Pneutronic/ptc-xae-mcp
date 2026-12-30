@@ -29,7 +29,7 @@ public sealed class PlatformRestoreTests : IDisposable
     private static ProjectTargetInfo Info(string platform, bool? target64Bit) => new(platform, null, [], [], target64Bit);
 
     private Task<string> Open(FakeTwinCatSession fake) =>
-        new LifecycleCoordinator(fake) { StaleGuard = new StaleBufferGuard(), PlatformRetryDelay = TimeSpan.Zero }.OpenProjectAsync(_sln, false, CancellationToken.None);
+        new LifecycleCoordinator(fake) { StaleGuard = new StaleBufferGuard(), PlatformRetryDelay = TimeSpan.Zero, RunningHosts = () => [] }.OpenProjectAsync(_sln, false, CancellationToken.None);
 
     [Theory]
     [InlineData("TwinCAT RT (x86)", true, "TwinCAT RT (x64)")]

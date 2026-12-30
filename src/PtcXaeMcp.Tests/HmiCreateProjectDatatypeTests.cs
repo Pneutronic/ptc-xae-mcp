@@ -54,6 +54,18 @@ public class HmiCreateProjectDatatypeTests : IDisposable
         </TcModuleClass>
         """;
 
+    [Fact]
+    public void An_event_class_named_like_a_type_is_not_taken_for_it()
+    {
+        string tmc = Tmc.Replace("<DataTypes>",
+            "<DataTypes><DataType><Name>ST_Base</Name><EventId><Name Id=\"1\">A</Name></EventId></DataType>", StringComparison.Ordinal);
+
+        var (result, error) = HmiRemoteTypes.Build(tmc, Ns, "ST_Base");
+
+        error.Should().BeNull();
+        result!.Definitions[0].Value.ToJsonString().Should().Contain("nBase");
+    }
+
     private readonly string _root;
     private readonly string _projectDir;
     private readonly string _tmcPath;

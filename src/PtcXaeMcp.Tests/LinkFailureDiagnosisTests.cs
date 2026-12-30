@@ -193,4 +193,45 @@ public class LinkFailureDiagnosisTests
         Assert.Equal(new[] { "Module 2 (DeviceState Inputs)", "AI Standard Channel 1", "AI Standard Channel 2" }, names);
         Assert.Empty(LinkFailureDiagnosis.ChildNamesFromDeviceXml("broken <"));
     }
+
+    // ── #173: a PLC instance without process-image nodes ─────────────────────────────────
+
+    private const string Instance = "TIPC^PLC_Sim^PLC_Sim Instance";
+
+    [Fact]
+    public void ItemNotFound_InstanceWithoutImageNodes_NamesBuildAndRefresh()
+    {
+        var missing = LinkEndpoint.Missing(Instance + "^PlcTask1 Inputs^MAIN.bIn", Instance, new[] { "PLC_Sim" });
+
+        string text = LinkFailureDiagnosis.Describe(LinkFailureDiagnosis.ItemNotFound, "x", missing, Var(IoInput1, "BOOL", 1, 0));
+
+        Assert.Contains("shows no process-image nodes", text, StringComparison.Ordinal);
+        Assert.Contains("twincat_build_plc", text, StringComparison.Ordinal);
+        Assert.Contains("twincat_plc_refresh_contexts", text, StringComparison.Ordinal);
+        Assert.Contains("TIPC^<PLC>^<PLC> Instance^<task reference> Inputs|Outputs^<symbol>", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("twincat_plc_list", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ItemNotFound_InstanceWithImageNodes_NamesTheTaskReference()
+    {
+        var missing = LinkEndpoint.Missing(Instance + "^PlcTask1 Inputs^MAIN.bIn", Instance, new[] { "PlcTask Inputs" });
+
+        string text = LinkFailureDiagnosis.DescribeMissing(missing);
+
+        Assert.Contains("named after the task reference", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("twincat_plc_refresh_contexts", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LinkTool_DescribesThePlcVariablePathForm()
+    {
+        var method = typeof(PtcXaeMcp.WinForms.TwinCatMcpTools).GetMethod("LinkVariables")!;
+        string text = string.Join(' ', method.GetParameters().Cast<System.Reflection.ICustomAttributeProvider>().Prepend(method)
+            .SelectMany(p => p.GetCustomAttributes(typeof(System.ComponentModel.DescriptionAttribute), false))
+            .Cast<System.ComponentModel.DescriptionAttribute>().Select(a => a.Description));
+
+        Assert.Contains("TIPC^PLC^PLC Instance^PlcTask Inputs^MAIN.bVar", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("PLC Project^MAIN", text, StringComparison.Ordinal);
+    }
 }

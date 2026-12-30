@@ -10,6 +10,15 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Changed
+- `twincat_save_project` compares the source file of every PLC object written by this server with the text the XAE holds. A file that still has the old text is an `[Error]` naming it. A `File.SaveAll` that fails while changes are unsaved is reported instead of ignored (#179).
+- `twincat_ethercat_scan_compare` returns `assignmentAmbiguous`: true when another box of the same product could be the missing or extra one (#180).
+
+### Fixed
+- The path of an independent PLC project (`_Config\PLC\*.xti`) is resolved against the folder of the `.xti`. Since 4.13.0 the library tools failed on such projects with "which does not exist" (#178).
+- `twincat_ethercat_scan_compare`: a missing station is reported as one block instead of being mixed with the terminals of the next station, and the E-bus coupler of a CX is recognised when the scan names it `EK1200` without a suffix (#180).
+- EtherCAT master and slave reads over ADS no longer send a loopback NetId from the project to the local router when the target is remote: the target's prefix is used. If `twincat_ethercat_read_identities` gets no answer, it names the local NetId in the project as the likely cause (#181).
+
 ## [4.13.0] - 2026-12-29
 
 Fixes #166, #167, #168, #169, #170, #171, #172, #173, #174, #175.

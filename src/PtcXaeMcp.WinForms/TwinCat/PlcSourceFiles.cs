@@ -26,7 +26,8 @@ internal static class PlcSourceFiles
     /// <summary>
     /// Every PLC project of the solution: the TwinCAT projects (.tsproj) it declares, and per project each
     /// &lt;Plc&gt;&lt;Project Name=… PrjFilePath=…&gt; — inline in the .tsproj or in the independent project
-    /// file its File= attribute names. PrjFilePath is relative to the .tsproj folder.
+    /// file its File= attribute names. PrjFilePath is relative to the folder of the file it is written in: the
+    /// .tsproj for an inline project, the .xti (_Config\PLC) for an independent one (#178).
     /// </summary>
     public static IReadOnlyList<PlcProjectFile> FindPlcProjects(string slnPath)
     {
@@ -46,15 +47,17 @@ internal static class PlcSourceFiles
                 string? name = (string?)project.Attribute("Name");
                 string? prj = (string?)project.Attribute("PrjFilePath");
                 string? file = (string?)project.Attribute("File");
+                string baseDir = tsprojDir;
                 if (prj is null && file is not null)
                 {
                     string? xti = FindIndependentFile(tsprojDir, "PLC", file);
                     XElement? inner = xti is null ? null : LoadOrNull(xti)?.Descendants("Project").FirstOrDefault();
                     name ??= (string?)inner?.Attribute("Name");
                     prj = (string?)inner?.Attribute("PrjFilePath");
+                    baseDir = Path.GetDirectoryName(xti) ?? tsprojDir;
                 }
                 if (string.IsNullOrEmpty(prj)) continue;
-                string plcproj = Path.GetFullPath(Path.Combine(tsprojDir, prj));
+                string plcproj = Path.GetFullPath(Path.Combine(baseDir, prj));
                 result.Add(new PlcProjectFile(name ?? Path.GetFileNameWithoutExtension(plcproj), plcproj));
             }
         }

@@ -16,12 +16,13 @@ internal sealed record EtherCatScanDifference(
     int Position, string Kind, EtherCatScanBox? Configured, EtherCatScanBox? Scanned);
 
 internal sealed record EtherCatScanComparison(
-    bool Identical, IReadOnlyList<EtherCatScanDifference> Differences);
+    bool Identical, IReadOnlyList<EtherCatScanDifference> Differences, bool Ambiguous = false);
 
 /// <summary>
 /// Compares the configured chain with the scanned one by position, not by box name. The chains are aligned on
-/// (vendor, product) with the longest common subsequence, so a box inserted or pulled in the middle is one
-/// difference, not one per box behind it.
+/// (vendor, product): as many boxes as possible match, and among those alignments the one with the fewest gaps wins,
+/// so a box or a whole station missing in the middle is one gap, not terminals of the next station spread over the
+/// missing one (#180). Of equal ones, a gap that starts at a coupler is preferred.
 /// </summary>
 internal static class EtherCatScanComparer
 {
@@ -30,6 +31,13 @@ internal static class EtherCatScanComparer
     internal const string DifferentProduct = "different_product";
     internal const string DifferentRevision = "different_revision";
 
+    // One matched box outweighs every possible gap; one gap outweighs where the gaps start.
+    private const long MatchScore = 1L << 40, GapCost = 1L << 20;
+
+    // A bus coupler (EK1100, EK1101-0080, EKM1101, EPP/BK1120 …) opens a station.
+    private static readonly System.Text.RegularExpressions.Regex Coupler =
+        new(@"(?<![A-Z0-9])(?:EKM?1[0145]\d{2}|BK1\d{3})", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     private static string Key(EtherCatScanBox b) =>
         b.VendorId is not null && b.ProductCode is not null ? $"{b.VendorId}:{b.ProductCode}" : $"name:{b.Name}";
 
@@ -37,19 +45,58 @@ internal static class EtherCatScanComparer
         IReadOnlyList<EtherCatScanBox> configured, IReadOnlyList<EtherCatScanBox> scanned)
     {
         int n = configured.Count, m = scanned.Count;
-        var lcs = new int[n + 1, m + 1];
-        for (int i = n - 1; i >= 0; i--)
-            for (int j = m - 1; j >= 0; j--)
-                lcs[i, j] = Key(configured[i]) == Key(scanned[j])
-                    ? lcs[i + 1, j + 1] + 1
-                    : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
+        string[] keysConfigured = configured.Select(Key).ToArray(), keysScanned = scanned.Select(Key).ToArray();
+
+        static long Open(EtherCatScanBox b) => (Coupler.IsMatch(b.Name) ? 1 : 0) - GapCost;
+
+        // best[i, j, g]: the score of aligning the rest from (i, j); g = 1 while a gap is open.
+        var best = new long[n + 1, m + 1, 2];
+        long Match(int i, int j) =>
+            i < n && j < m && keysConfigured[i] == keysScanned[j] ? best[i + 1, j + 1, 0] + MatchScore : long.MinValue;
+        long SkipConfigured(int i, int j, int g) =>
+            i < n ? best[i + 1, j, 1] + (g == 0 ? Open(configured[i]) : 0) : long.MinValue;
+        long SkipScanned(int i, int j, int g) =>
+            j < m ? best[i, j + 1, 1] + (g == 0 ? Open(scanned[j]) : 0) : long.MinValue;
+
+        for (int i = n; i >= 0; i--)
+            for (int j = m; j >= 0; j--)
+                if (i < n || j < m)
+                    for (int g = 0; g < 2; g++)
+                        best[i, j, g] = Math.Max(Match(i, j), Math.Max(SkipConfigured(i, j, g), SkipScanned(i, j, g)));
+
+        // The partner of every configured box (-1 = none), matching as early or as late as the best score allows.
+        int[] Align(bool early)
+        {
+            var partner = Enumerable.Repeat(-1, n).ToArray();
+            int i = 0, j = 0, g = 0;
+            while (i < n || j < m)
+            {
+                long target = best[i, j, g];
+                bool canMatch = Match(i, j) == target;
+                if (canMatch && (early || (SkipConfigured(i, j, g) != target && SkipScanned(i, j, g) != target)))
+                {
+                    partner[i++] = j++;
+                    g = 0;
+                }
+                else
+                {
+                    if (SkipConfigured(i, j, g) == target) i++; else j++;
+                    g = 1;
+                }
+            }
+            return partner;
+        }
+
+        int[] match = Align(early: true);
+        bool ambiguous = !match.SequenceEqual(Align(early: false));
 
         var differences = new List<EtherCatScanDifference>();
+        int next = 0; // the first scanned box not accounted for yet
         var gapConfigured = new List<EtherCatScanBox>();
-        var gapScanned = new List<EtherCatScanBox>();
 
-        void FlushGap()
+        void FlushGap(int scannedEnd)
         {
+            var gapScanned = scanned.Skip(next).Take(scannedEnd - next).ToList();
             int pairs = Math.Min(gapConfigured.Count, gapScanned.Count);
             for (int k = 0; k < pairs; k++)
                 differences.Add(new(gapScanned[k].Position, DifferentProduct, gapConfigured[k], gapScanned[k]));
@@ -58,28 +105,21 @@ internal static class EtherCatScanComparer
             for (int k = pairs; k < gapScanned.Count; k++)
                 differences.Add(new(gapScanned[k].Position, Extra, null, gapScanned[k]));
             gapConfigured.Clear();
-            gapScanned.Clear();
         }
 
-        int a = 0, b = 0;
-        while (a < n && b < m)
+        for (int i = 0; i < n; i++)
         {
-            if (Key(configured[a]) == Key(scanned[b]))
-            {
-                FlushGap();
-                if (configured[a].RevisionNo != scanned[b].RevisionNo)
-                    differences.Add(new(scanned[b].Position, DifferentRevision, configured[a], scanned[b]));
-                a++; b++;
-            }
-            else if (lcs[a + 1, b] >= lcs[a, b + 1]) gapConfigured.Add(configured[a++]);
-            else gapScanned.Add(scanned[b++]);
+            int j = match[i];
+            if (j < 0) { gapConfigured.Add(configured[i]); continue; }
+            FlushGap(j);
+            next = j + 1;
+            if (configured[i].RevisionNo != scanned[j].RevisionNo)
+                differences.Add(new(scanned[j].Position, DifferentRevision, configured[i], scanned[j]));
         }
-        while (a < n) gapConfigured.Add(configured[a++]);
-        while (b < m) gapScanned.Add(scanned[b++]);
-        FlushGap();
+        FlushGap(m);
 
         differences.Sort((x, y) => x.Position.CompareTo(y.Position));
-        return new EtherCatScanComparison(differences.Count == 0, differences);
+        return new EtherCatScanComparison(differences.Count == 0, differences, ambiguous);
     }
 }
 
@@ -88,12 +128,14 @@ internal static class EtherCatScanChain
 {
     /// <summary>
     /// End caps and the E-bus coupler of a CX (EK1200-5xxx) have no fixed address in the project but the scan
-    /// reports the coupler with one, so a passive box is recognised by its name on both sides (#118).
+    /// reports the coupler with one, so a passive box is recognised by its name on both sides (#118). The scan can name
+    /// the coupler without its suffix; "EK1200" as the first box of the chain is that coupler too (#180).
     /// </summary>
     internal static List<EtherCatScanBox> From(IEnumerable<EtherCatProjectedSlave> slaves)
     {
         var result = new List<EtherCatScanBox>();
-        foreach (var s in slaves.Where(x => !x.Passive && !EtherCatProjection.LooksPassive(x.Name)))
+        foreach (var s in slaves.Where((x, index) => !x.Passive && !EtherCatProjection.LooksPassive(x.Name)
+                     && !(index == 0 && EtherCatProjection.LooksLikeCxCoupler(x.Name))))
             result.Add(new EtherCatScanBox(result.Count + 1, s.Name, s.VendorId, s.ProductCode, s.RevisionNo));
         return result;
     }

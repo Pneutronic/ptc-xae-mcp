@@ -31,7 +31,7 @@ internal sealed record EtherCatProjectedSlave(
 /// <summary>An EtherCAT master of the project with its projected boxes. <see cref="RawSnippet"/> is set only when no address was found.</summary>
 internal sealed record EtherCatMasterConfig(
     string TreePath, string Name, string? NetId, int? Port, string? AddressSource, string? RawSnippet,
-    IReadOnlyList<EtherCatProjectedSlave> Slaves);
+    IReadOnlyList<EtherCatProjectedSlave> Slaves, string? AddressHint = null);
 
 internal sealed record EtherCatIdentity(long VendorId, long ProductCode, long RevisionNo, long SerialNo);
 
@@ -156,6 +156,11 @@ internal static class EtherCatProjection
 
     public static bool LooksPassive(string? name) => name is not null && PassiveName.IsMatch(name);
 
+    private static readonly Regex CxCouplerWithoutSuffix = new(@"(?<![A-Z0-9])EK1200(?![-0-9])", RegexOptions.CultureInvariant);
+
+    /// <summary>"EK1200" without a suffix, as a scan names the E-bus coupler of a CX.</summary>
+    public static bool LooksLikeCxCoupler(string? name) => name is not null && CxCouplerWithoutSuffix.IsMatch(name);
+
     /// <summary>
     /// The projected identity of a box, or null when the node is no box. A node without slave info is a (passive) box only
     /// when its name says so. A box is passive when it has no fixed address and is an end cap / E-bus coupler.
@@ -238,18 +243,34 @@ internal static class EtherCatProjection
 
     /// <summary>
     /// The master NetId of a project is relative to its target ("0.0.0.0.2.1"): the first four octets of the target NetId
-    /// replace the leading 0.0.0.0. Returns the NetId unchanged when it is absolute, null when it is relative and no
-    /// target NetId is known.
+    /// replace the leading 0.0.0.0. A project saved for the local system carries the loopback (127.0.0.1.2.1) instead;
+    /// with a remote target that would address this computer, so it is completed the same way (#181). Returns the NetId
+    /// unchanged when it is absolute, null when it is relative and no target NetId is known.
     /// </summary>
-    public static string? ApplyTargetPrefix(string netId, string? targetNetId, out bool relative)
+    public static string? ApplyTargetPrefix(string netId, string? targetNetId, out bool relative, string? localNetId = null)
     {
-        relative = netId.StartsWith("0.0.0.0.", StringComparison.Ordinal);
+        relative = netId.StartsWith("0.0.0.0.", StringComparison.Ordinal) || IsLoopbackForRemote(netId, targetNetId, localNetId);
         if (!relative) return netId;
         if (!AmsNetIdText.IsUsable(targetNetId)) return null;
         string[] target = targetNetId!.Trim().Split('.');
         string[] master = netId.Split('.');
         return string.Join('.', target.Take(4).Concat(master.Skip(4)));
     }
+
+    /// <summary>True for a loopback NetId in the project while the target is another computer.</summary>
+    public static bool IsLoopbackForRemote(string netId, string? targetNetId, string? localNetId) =>
+        netId.Trim().StartsWith(LoopbackPrefix, StringComparison.Ordinal)
+        && AmsNetIdText.IsUsable(targetNetId)
+        && !targetNetId.Trim().StartsWith(LoopbackPrefix, StringComparison.Ordinal)
+        && !string.Equals(targetNetId.Trim(), localNetId?.Trim(), StringComparison.Ordinal);
+
+    private const string LoopbackPrefix = "127.0.0.1.";
+
+    /// <summary>What to say when a master behind such a NetId does not answer.</summary>
+    public static string LoopbackHint(string netId, string targetNetId) =>
+        $"The project carries the local NetId {netId} for this master, but the target is the remote system {targetNetId}. " +
+        "If the running configuration was activated with that NetId, the master cannot be addressed from here: correct its NetId " +
+        "in the XAE (EtherCAT tab of the device) and activate again, or pass amsNetId if the master has another NetId.";
 
     public static string Snippet(string? xml)
     {
@@ -305,6 +326,7 @@ internal sealed class EtherCatIdentityReader(Func<string, int, IAdsRawReader> op
 
         EtherCatMasterIdentities Fail(string status, string message, AdsRawReadResult? error = null)
         {
+            if (string.IsNullOrWhiteSpace(netIdOverride)) message = WithHint(message, master);
             warnings.Add($"Safety identity could not be checked for master '{master.Name}' ({status}).");
             return new(
                 master.TreePath, master.Name, status, message, netId, port, master.AddressSource,
@@ -337,6 +359,9 @@ internal sealed class EtherCatIdentityReader(Func<string, int, IAdsRawReader> op
         }
     }
 
+    private static string WithHint(string message, EtherCatMasterConfig master) =>
+        master.AddressHint is null ? message : $"{message} {master.AddressHint}";
+
     private static List<EtherCatSlaveRecord> ProjectedOnly(EtherCatMasterConfig master, string netId, int port) =>
         master.Slaves.Select(p => Record(p.FixedAddress, p, null, null, null, null, netId, port, null, null)).ToList();
 
@@ -345,6 +370,7 @@ internal sealed class EtherCatIdentityReader(Func<string, int, IAdsRawReader> op
     {
         EtherCatMasterIdentities Fail(string message, AdsRawReadResult error)
         {
+            if (netId == master.NetId) message = WithHint(message, master);
             warnings.Add($"Safety identity could not be checked for master '{master.Name}' ({EtherCatMasterStatus.MasterUnreachable}).");
             return new(
                 master.TreePath, master.Name, EtherCatMasterStatus.MasterUnreachable, message, netId, port, master.AddressSource,

@@ -21,7 +21,7 @@ internal sealed partial class TwinCatComSession
         if (rawNetId is null || port is null)
             throw new InvalidOperationException(
                 $"'{treePath}' has no usable ADS address (EtherCAT/AmsAddress) in its device XML — is it an EtherCAT box?");
-        string netId = EtherCatProjection.ApplyTargetPrefix(rawNetId, targetNetId, out _)
+        string netId = EtherCatProjection.ApplyTargetPrefix(rawNetId, targetNetId, out _, LocalAmsNetIdResolver.Shared.Resolve().NetId)
             ?? throw new InvalidOperationException(
                 $"The master NetId {rawNetId} of '{treePath}' is relative to the target and no target NetId is known.");
 

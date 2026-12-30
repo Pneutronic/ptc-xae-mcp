@@ -159,6 +159,8 @@ internal sealed partial class TwinCatComSession
         catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
     }
 
+    public PlcWriteLog PlcWrites { get; } = new();
+
     public void WritePouBody(string treePath, string? declaration, string? implementation) => ComBusyRetry.Run(() =>
     {
         if (string.IsNullOrWhiteSpace(treePath))
@@ -222,6 +224,7 @@ internal sealed partial class TwinCatComSession
                     $"ImplementationText verify failed on '{treePath}'. " +
                     $"Expected (first 200): {Preview(implementation)} | Actual (first 200): {Preview(actual)}");
         }
+        PlcWrites.Add(treePath);
     }, OpenTimeout);
 
     // Create a new POU under an existing folder/POUs container.

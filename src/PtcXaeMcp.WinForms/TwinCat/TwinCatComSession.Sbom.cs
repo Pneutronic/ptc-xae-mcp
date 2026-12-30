@@ -62,11 +62,19 @@ internal sealed partial class TwinCatComSession
             string path = ComCall.ReadProp(() => (string?)master.PathName ?? name, name);
             string xml = ComCall.ReadProp(() => (string?)master.ProduceXml(false) ?? string.Empty, string.Empty);
             var (netId, port, source) = EtherCatProjection.ParseMasterAddress(xml);
+            string? hint = null;
             if (netId is not null)
             {
                 // The master NetId of a project is relative to its target (0.0.0.0.2.1): the target's first four octets complete it.
-                string? resolved = EtherCatProjection.ApplyTargetPrefix(netId, ProjectTargetNetIdOrNull(), out bool relative);
-                if (relative)
+                string? target = ProjectTargetNetIdOrNull();
+                string local = LocalAmsNetIdResolver.Shared.Resolve().NetId;
+                string? resolved = EtherCatProjection.ApplyTargetPrefix(netId, target, out bool relative, local);
+                if (EtherCatProjection.IsLoopbackForRemote(netId, target, local))
+                {
+                    source = $"{source} (local NetId {netId}, target prefix)";
+                    hint = EtherCatProjection.LoopbackHint(netId, target!);
+                }
+                else if (relative)
                     source = resolved is null
                         ? $"{source} (relative NetId {netId}, but no target NetId is known)"
                         : $"{source} (relative, target prefix)";
@@ -74,7 +82,7 @@ internal sealed partial class TwinCatComSession
             }
             var slaves = EtherCatProjection.CollectSlaves(new ComProjectionNode(master), MaxTreeDepth);
             bool complete = netId is not null && port is not null;
-            result.Add(new EtherCatMasterConfig(path, name, netId, port, source, complete ? null : EtherCatProjection.Snippet(xml), slaves));
+            result.Add(new EtherCatMasterConfig(path, name, netId, port, source, complete ? null : EtherCatProjection.Snippet(xml), slaves, hint));
         }
         return result;
     }

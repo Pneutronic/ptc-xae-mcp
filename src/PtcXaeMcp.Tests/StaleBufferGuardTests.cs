@@ -180,6 +180,7 @@ public sealed class StaleBufferGuardTests : IDisposable
         var p = Assert.Single(PlcSourceFiles.FindPlcProjects(_sln));
 
         Assert.Equal("MyPlc", p.PlcName);
+        Assert.Equal(Path.Combine(tsprojDir, "MyPlc", "MyPlc.plcproj"), p.PlcprojPath); // relative to the .xti (#178)
     }
 
     [Fact]

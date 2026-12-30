@@ -566,6 +566,7 @@ internal sealed partial class TwinCatComSession
                     $"ImplementationText verify failed on '{memberPath}'. " +
                     $"Expected (first 200): {Preview(implementation)} | Actual (first 200): {Preview(actual)}");
         }
+        PlcWrites.Add(memberPath);
     }, OpenTimeout);
 
     public PlcNodeInfo ProbePlcNode(string treePath) => ComBusyRetry.Run(() =>

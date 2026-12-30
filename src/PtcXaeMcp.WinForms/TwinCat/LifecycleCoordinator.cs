@@ -401,6 +401,7 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
     private void EstablishStaleBaseline()
     {
         StaleGuard.Reset();
+        session.PlcWrites.Clear();
         try { StaleGuard.Establish(session); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException) { }
     }
@@ -429,11 +430,13 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
 
         string? referenceWarn = MissingReferencesWarn();
         var r = ConfirmUnchangedByContent(session.SaveProjectVerified());
-        if (r.Documents.Count == 0) return referenceWarn is null ? r.Message : $"{referenceWarn}\n{r.Message}";
+        var written = PlcWriteCheck.Run(session);
 
         var sb = new System.Text.StringBuilder();
+        if (written.Error is not null) sb.AppendLine(written.Error);
         if (referenceWarn is not null) sb.AppendLine(referenceWarn);
         sb.AppendLine(r.Message);
+        if (written.Note is not null) sb.AppendLine(written.Note);
         foreach (var d in r.Documents)
             sb.AppendLine(CultureInfo.InvariantCulture,
                 $"  {(d.Flushed ? "ok " : d.AlreadyOnDisk ? "ok (already on disk)" : "NOT FLUSHED")} {d.Path}");
@@ -506,6 +509,7 @@ internal sealed class LifecycleCoordinator(ITwinCatSession session)
         if (r.SavePromptFailed)
             return $"[Error] Closed{target}, but the save prompt was not answered as asked.{note}";
 
+        session.PlcWrites.Clear();
         string verb = saveFirst ? "Saved and closed" : "Closed (without save)";
         string closed = $"{verb}{(path is null ? "." : target)}{note}";
         string? referenceWarn = saveFirst ? MissingReferencesWarn(path) : null;

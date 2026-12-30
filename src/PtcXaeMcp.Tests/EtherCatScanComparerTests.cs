@@ -112,6 +112,47 @@ public class EtherCatScanComparerTests
         Assert.Equal(["different_product", "missing"], r.Differences.Select(d => d.Kind).ToArray());
     }
 
+    // #180: a whole station is missing and the one behind it has the same terminal types.
+    [Fact]
+    public void MissingStation_IsOneBlock_NotSpreadOverTheNextStation()
+    {
+        EtherCatScanBox[] Chain(params string[] types) => types.Select((t, i) =>
+            Box(i + 1, $"Term {i + 1} ({t})", t.GetHashCode(StringComparison.Ordinal))).ToArray();
+        string[] local = ["EL6070", "EL1008"];
+        string[] first = ["EK1100", "ED1809", "ED1809", "EL2008", "ED2809", "EL1918", "EL1918", "EL1918", "EL3064"];
+        string[] second = ["EK1100", "ED1809", "ED1809", "ED2809", "EL1918", "EL1918", "EL1918"];
+
+        var r = EtherCatScanComparer.Compare(Chain([.. local, .. first, .. second]), Chain([.. local, .. second]));
+
+        Assert.All(r.Differences, d => Assert.Equal("missing", d.Kind));
+        Assert.Equal(Enumerable.Range(3, first.Length), r.Differences.Select(d => d.Position));
+        Assert.False(r.Ambiguous);
+    }
+
+    [Fact]
+    public void MissingOneOfSeveralEqualBoxes_IsAmbiguous()
+    {
+        var cfg = new[] { Ek1100, El1008, El1008 with { Position = 3 }, El2008 with { Position = 4 } };
+
+        var r = EtherCatScanComparer.Compare(cfg, [Ek1100, El1008, El2008]);
+
+        Assert.Equal("missing", Assert.Single(r.Differences).Kind);
+        Assert.True(r.Ambiguous);
+    }
+
+    [Fact]
+    public void DifferentProductsMissing_IsNotAmbiguous() =>
+        Assert.False(EtherCatScanComparer.Compare([Ek1100, El1008, El2008], [Ek1100, El2008]).Ambiguous);
+
+    [Fact]
+    public void ScannedCxCouplerWithoutSuffix_IsNotPartOfTheChain_ButOnlyAsTheFirstBox()
+    {
+        EtherCatProjectedSlave Slave(string name) => new("p", name, 2, 1, 3, 1000);
+
+        Assert.Equal(["Term 2 (EL6070)"], EtherCatScanChain.From([Slave("Term 1 (EK1200)"), Slave("Term 2 (EL6070)")]).Select(b => b.Name));
+        Assert.Equal(2, EtherCatScanChain.From([Slave("Term 2 (EL6070)"), Slave("Term 1 (EK1200)")]).Count);
+    }
+
     [Fact]
     public void BoxWithoutIdentity_IsComparedByName()
     {

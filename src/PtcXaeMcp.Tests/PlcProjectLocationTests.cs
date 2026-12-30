@@ -96,7 +96,7 @@ public sealed class PlcProjectLocationTests : IDisposable
         string tsprojDir = Path.Combine(SolutionDir, "TC");
         Write(Path.Combine(tsprojDir, "TC.tsproj"), "<TcSmProject><Project><Plc><Project File=\"PLC.xti\"/></Plc></Project></TcSmProject>");
         Write(Path.Combine(tsprojDir, "_Config", "PLC", "PLC.xti"),
-            $"<TcSmItem>{PlcElement("PLC", @"..\..\Shared\PLC\PLC.plcproj")}</TcSmItem>");
+            $"<TcSmItem>{PlcElement("PLC", @"..\..\..\..\Shared\PLC\PLC.plcproj")}</TcSmItem>");
 
         Assert.Equal(OutsidePlc, LibraryParsing.FindPlcprojNear(Sln, "PLC"));
     }

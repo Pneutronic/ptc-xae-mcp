@@ -106,6 +106,8 @@ internal static class SaveProjectReport
 
     public static string Message(string? slnPath, IReadOnlyList<SavedDocument> results, IReadOnlyList<string> failures)
     {
+        if (results.Count == 0 && failures.Count > 0)
+            return $"[Error] The save failed: {string.Join("; ", failures)}. Unsaved changes are still open in the XAE.";
         if (results.Count == 0)
             return slnPath is null
                 ? "Saved. No dirty editor documents were open."

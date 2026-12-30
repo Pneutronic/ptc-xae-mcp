@@ -31,6 +31,35 @@ public class EtherCatProjectionTests
         Assert.True(relative);
     }
 
+    // #181: a project saved for the local system, now with a remote target.
+    [Fact]
+    public void LoopbackNetId_WithARemoteTarget_TakesTheTargetPrefix()
+    {
+        Assert.Equal("192.0.2.10.2.1", EtherCatProjection.ApplyTargetPrefix("127.0.0.1.2.1", "192.0.2.10.1.1", out bool relative, "192.0.2.99.1.1"));
+        Assert.True(relative);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1.1.1")]
+    [InlineData("192.0.2.99.1.1")]
+    [InlineData(null)]
+    public void LoopbackNetId_WithTheLocalTarget_IsKept(string? target)
+    {
+        Assert.Equal("127.0.0.1.2.1", EtherCatProjection.ApplyTargetPrefix("127.0.0.1.2.1", target, out bool relative, "192.0.2.99.1.1"));
+        Assert.False(relative);
+    }
+
+    [Fact]
+    public void UnreachableMaster_WithALocalNetIdInTheProject_SaysSo_UnlessTheCallerGaveTheNetId()
+    {
+        string hint = EtherCatProjection.LoopbackHint("127.0.0.1.2.1", "192.0.2.10.1.1");
+        var config = new EtherCatMasterConfig("TIID^D", "D", "192.0.2.10.2.1", 0xFFFF, "x", null, [], hint);
+        var reader = new EtherCatIdentityReader((_, _) => throw new InvalidOperationException("no route"));
+
+        Assert.Contains("carries the local NetId 127.0.0.1.2.1", reader.Read(config, null, null, false).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("local NetId", reader.Read(config, "192.0.2.10.3.1", null, false).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void MasterWithoutNetId_IsAddressNotFound_AndNamesTheSource()
     {

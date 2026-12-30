@@ -40,6 +40,7 @@ internal sealed class EtherCatScanCoordinator(ITwinCatSession session)
             summary = comparison.Identical
                 ? $"Configuration is identical: {data.Configured.Count} box(es) match the scan."
                 : $"{comparison.Differences.Count} difference(s): configured {data.Configured.Count} box(es), scanned {data.Scanned.Count}.",
+            assignmentAmbiguous = comparison.Ambiguous,
             configured = data.Configured,
             scanned = data.Scanned,
             differences = comparison.Differences.Select(d => new
@@ -51,6 +52,10 @@ internal sealed class EtherCatScanCoordinator(ITwinCatSession session)
             }),
             note = "The project is unchanged: the scan ran on a temporary device that was removed again (and its folder under _Config/IO), and nothing was saved. " +
                    "Passive boxes (end caps, the E-bus coupler EK1200-5xxx of a CX) are not part of the comparison." +
+                   (comparison.Ambiguous
+                       ? " The assignment is ambiguous: boxes of the same product stand next to each other or repeat, so another " +
+                         "of them can be the one that is missing or extra. Check at the hardware which one it is."
+                       : "") +
                    (data.LeftoverNote is null ? "" : " " + data.LeftoverNote),
         }, JsonOpts);
     }

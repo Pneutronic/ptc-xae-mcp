@@ -79,6 +79,7 @@ internal sealed partial class FakeTwinCatSession
             Declaration = declaration ?? existing.Declaration,
             Implementation = implementation ?? existing.Implementation,
         };
+        PlcWrites.Add(memberPath);
     }
 
     /// <summary>ItemType per path for <see cref="ProbePlcNode"/>; a null value = unreadable ItemType.</summary>

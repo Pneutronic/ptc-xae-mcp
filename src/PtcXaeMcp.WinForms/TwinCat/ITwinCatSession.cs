@@ -351,6 +351,8 @@ internal interface ITwinCatSession : IDisposable
     string AddPouMember(string pouPath, string kind, string name, string? returnType, string? implLanguage, PropertyAccessors accessors);
     PouBody ReadPouMember(string memberPath);
     void WritePouMember(string memberPath, string? declaration, string? implementation);
+    /// <summary>The PLC objects <see cref="WritePouBody"/> / <see cref="WritePouMember"/> changed and no save has proven on disk yet.</summary>
+    PlcWriteLog PlcWrites { get; }
     /// <summary>
     /// Resolve <paramref name="treePath"/> and read its ItemType without changing anything
     /// (issue #148): mutating PLC tools validate their target with this BEFORE the automatic

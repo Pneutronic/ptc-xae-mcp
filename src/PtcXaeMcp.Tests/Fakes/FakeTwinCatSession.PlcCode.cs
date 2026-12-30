@@ -92,7 +92,10 @@ internal sealed partial class FakeTwinCatSession
         // A DUT/GVL is read back through ReadGvl: keep that view in step with the write.
         if (declaration is not null && GvlDeclarationsByPath.ContainsKey(treePath))
             GvlDeclarationsByPath[treePath] = declaration;
+        PlcWrites.Add(treePath);
     }
+
+    public PlcWriteLog PlcWrites { get; } = new();
 
     public string CreatePou(string parentPath, string name, string pouType, string returnType, string implLanguage)
     {

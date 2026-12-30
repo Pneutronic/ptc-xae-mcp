@@ -299,8 +299,12 @@ internal sealed partial class TwinCatComSession
         }
 
         // 3. Still run the command form afterwards: it additionally covers the
-        //    project/solution files, which are not Documents.
-        try { dte.ExecuteCommand("File.SaveAll"); } catch (Exception comEx) when (ComCall.NotBusy(comEx)) { }
+        //    project/solution files, which are not Documents. A refused command with nothing left to save is no failure.
+        try { dte.ExecuteCommand("File.SaveAll"); }
+        catch (Exception ex) when (ComCall.NotBusy(ex))
+        {
+            if (HasUnsavedChanges(dte)) failures.Add($"File.SaveAll: {ex.Message}");
+        }
 
         // 4. Verify against the files.
         var results = new List<SavedDocument>();

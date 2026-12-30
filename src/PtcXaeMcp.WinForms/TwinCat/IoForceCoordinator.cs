@@ -296,6 +296,12 @@ internal sealed class IoForceCoordinator : IDisposable
         if (force is not null)
             return $"[Error] '{channel.Path}' is already forced to {force} by somebody else. It is not touched; release it in the XAE.";
 
+        // The release needs the value from before, and a channel that cannot be read could not be proven either.
+        IoImageReading before;
+        using (var image = _session.OpenIoImage(channel.Address.Port)) before = image.Read(channel.Address);
+        if (before.Error is not null)
+            return $"[Error] The process image of '{channel.Path}' cannot be read on the target ({before.Error}). Nothing was set.";
+
         string answer;
         lock (_ioGate)
         {
@@ -307,7 +313,8 @@ internal sealed class IoForceCoordinator : IDisposable
                 DateTime set = _clock();
                 DateTime until = set.AddSeconds(hold);
                 if (until > _window!.ExpiresUtc) until = _window.ExpiresUtc;
-                entry = new IoForceEntry(channel.Path, window.Target, wanted, channel.IsOutput, channel.InterlockGroup, set, until);
+                entry = new IoForceEntry(channel.Path, window.Target, wanted, channel.IsOutput, channel.InterlockGroup, set, until,
+                    Address: channel.Address, Before: before.Value, LinkedTo: channel.LinkedTo);
                 // On disk first: if the host dies after this line, the next start knows about the force.
                 try { _journal.Save([.. _active, entry]); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -334,7 +341,7 @@ internal sealed class IoForceCoordinator : IDisposable
             }
             else
             {
-                string? left = ReleaseOne(entry);
+                string? left = ReleaseOne(entry, out _);
                 answer = $"[Error] The force on '{entry.Path}' did not take effect: {failed}. " +
                          (left is null ? "It was released and the release read back." : $"RELEASING IT FAILED TOO: {left}. Release it in the XAE.");
                 Audit($"force on {entry.Path} failed: {failed}{(left is null ? "; released" : $"; release failed: {left}")}");
@@ -416,6 +423,7 @@ internal sealed class IoForceCoordinator : IDisposable
         string? wanted = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
         var released = new List<string>();
         var failed = new List<string>();
+        var notes = new List<string>();
         // A force being prepared must not land after a stop: Set compares the epoch under _ioGate.
         if (wanted is null) lock (_gate) _epoch++;
         lock (_ioGate)
@@ -427,24 +435,32 @@ internal sealed class IoForceCoordinator : IDisposable
                 return $"[Error] '{wanted}' is not forced by this server. Forces set elsewhere are never released here; release them in the XAE.";
             foreach (var entry in entries)
             {
-                if (ReleaseOne(entry) is { } why) failed.Add($"'{entry.Path}': {why}");
+                if (ReleaseOne(entry, out string? note) is { } why) failed.Add($"'{entry.Path}': {why}");
                 else released.Add(entry.Path);
+                if (note is not null) notes.Add($"'{entry.Path}': {note}");
             }
         }
-        if (released.Count > 0) Audit($"released {string.Join(", ", released)}");
+        if (released.Count > 0) Audit($"released {string.Join(", ", released)}{(notes.Count > 0 ? $" ({string.Join("; ", notes)})" : string.Empty)}");
         if (failed.Count > 0) Audit($"RELEASE FAILED {string.Join("; ", failed)}");
         if (released.Count + failed.Count > 0) StateChanged?.Invoke();
         if (failed.Count > 0)
             return $"[Error] {failed.Count} force(s) could NOT be released, the channel(s) may still be forced: {string.Join("; ", failed)}. " +
                    "The server keeps trying; new forces are blocked. Release them in the XAE if this persists." +
                    (released.Count > 0 ? $" Released: {string.Join(", ", released)}." : string.Empty);
-        return Json(new { released, readBack = released.Count > 0 ? "XAE" : null, note = released.Count > 0 ? "The channel now follows the PLC again." : "No force of this server was active." });
+        return Json(new
+        {
+            released,
+            readBack = released.Count > 0 ? "XAE and ADS" : null,
+            note = released.Count == 0 ? "No force of this server was active."
+                : notes.Count > 0 ? string.Join("; ", notes) + "." : "The channel now follows the PLC again.",
+        });
     }
 
     /// <summary>Releases and reads back; the entry leaves the list only then. Caller holds <see cref="_ioGate"/>. Null on success.</summary>
-    private string? ReleaseOne(IoForceEntry entry)
+    private string? ReleaseOne(IoForceEntry entry, out string? note)
     {
         string? why = null;
+        note = null;
         try
         {
             string? target = _session.ProjectTargetNetId();
@@ -452,10 +468,8 @@ internal sealed class IoForceCoordinator : IDisposable
                 why = $"it was set on {entry.Target}, but the open project targets {target ?? "no known system"}";
             else
             {
-                _session.ConsumeTreeItemXml(entry.Path, IoForceRules.ForceXml(null));
-                string xml = _session.ProduceTreeItemXml(entry.Path);
-                if (IoForceRules.ParseChannel(xml, out string? parse) is not { } after) why = $"the read-back failed: {parse}";
-                else if (after.ForceValue is not null) why = $"the XAE still shows the force value {after.ForceValue}";
+                why = ClearInXae(entry.Path);
+                if (why is null && entry.Address is not null) why = ProveOnTarget(entry, entry.Address, out note);
             }
         }
         catch (Exception ex)
@@ -477,6 +491,72 @@ internal sealed class IoForceCoordinator : IDisposable
         return why;
     }
 
+    private string? ClearInXae(string path)
+    {
+        _session.ConsumeTreeItemXml(path, IoForceRules.ForceXml(null));
+        if (IoForceRules.ParseChannel(_session.ProduceTreeItemXml(path), out string? parse) is not { } after) return $"the read-back failed: {parse}";
+        return after.ForceValue is null ? null : $"the XAE still shows the force value {after.ForceValue}";
+    }
+
+    /// <summary>
+    /// The XAE's word is not enough. Measured on hardware: with a stopped PLC a released output keeps the forced value, because
+    /// nothing writes the image. Null when the target no longer holds the force; <paramref name="note"/> says what was special.
+    /// </summary>
+    private string? ProveOnTarget(IoForceEntry entry, IoImageAddress address, out string? note)
+    {
+        note = null;
+        using var image = _session.OpenIoImage(address.Port);
+        bool forced = entry.Value == "1";
+        var read = WaitFor(image, address, !forced);
+        if (read.Unreachable) return $"the target does not answer ({read.Error}), so the channel may still be forced there";
+        if (read.Error is not null)
+        {
+            note = $"the target has no process image at the moment ({read.Error}), so nothing is forced there";
+            return null;
+        }
+        if (read.Value != forced || entry.Before is not { } before || before == forced) return null;
+
+        // The channel still reads the forced value. After a first release that is fine for an input (it is really on) and for
+        // an output a running PLC writes. After a failed one the target may have missed it: force the old value, then release.
+        bool retry = entry.ReleaseError is not null || entry.Leftover;
+        bool plcRuns = entry.IsOutput && PlcRuns(entry.LinkedTo);
+        if (!retry && (!entry.IsOutput || plcRuns))
+        {
+            note = entry.IsOutput ? $"the PLC itself drives it to {entry.Value}" : null;
+            return null;
+        }
+        _session.ConsumeTreeItemXml(entry.Path, IoForceRules.ForceXml(before ? "1" : "0"));
+        read = WaitFor(image, address, before);
+        if (ClearInXae(entry.Path) is { } still) return still;
+        if (read.Error is not null || read.Value != before)
+            return $"the target still reads {read.Error ?? entry.Value} and could not be set back to {(before ? 1 : 0)}";
+        if (!entry.IsOutput || plcRuns) return null;
+        note = $"no running PLC writes this output, so it was set back to {(before ? 1 : 0)}, its value before the force";
+        return null;
+    }
+
+    private IoImageReading WaitFor(IIoImageReader image, IoImageAddress address, bool wanted)
+    {
+        var waited = Stopwatch.StartNew();
+        IoImageReading read;
+        while ((read = image.Read(address)).Error is null && read.Value != wanted && waited.Elapsed < ReadBackFor) _sleep(20);
+        return read;
+    }
+
+    /// <summary>True only when a PLC the channel is linked to is proven to run.</summary>
+    private bool PlcRuns(IReadOnlyList<string>? linkedTo)
+    {
+        foreach (string project in (linkedTo ?? []).Select(l => string.Join('^', l.Split('^').Take(2))).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                if (PlcInstanceSettingsXml.ParseAdsPort(_session.ProduceTreeItemXml(project)) is { } port && _session.ReadTargetAdsState(port).IsRun) return true;
+            }
+            catch (Exception ex) when (ComCall.NotBusy(ex)) { /* not proven */ }
+        }
+        return false;
+    }
+
     // ---- time ----
 
     /// <summary>Hold times, the end of the window and the retry of failed releases. Internal so tests drive it without a timer.</summary>
@@ -490,19 +570,20 @@ internal sealed class IoForceCoordinator : IDisposable
             if (_pending is not null && now >= _pending.ExpiresUtc) { _answered = (_pending.Id, IoForceRequestState.Expired); _pending = null; windowEnded = true; }
             if (_window is not null && now >= _window.ExpiresUtc) { _window = null; _epoch++; windowEnded = true; }
             // Leftovers wait for a decision: the open project may not be the one they were set with.
-            due = _active.Where(e => !e.Leftover && (_window is null || now >= e.ReleaseAtUtc)
-                                     && (e.ReleaseError is null || now >= _nextRetryUtc)).ToArray();
+            due = _active.Where(e => !e.Leftover && (e.ReleaseError is null
+                                         ? _window is null || now >= e.ReleaseAtUtc
+                                         : now >= _nextRetryUtc)).ToArray();
         }
         if (windowEnded) StateChanged?.Invoke();
         foreach (var entry in due)
         {
-            string? why;
+            string? why, note;
             lock (_ioGate)
             {
                 lock (_gate) if (!_active.Any(e => e.Path == entry.Path && e.SetUtc == entry.SetUtc)) continue;
-                why = ReleaseOne(entry);
+                why = ReleaseOne(entry, out note);
             }
-            Audit(why is null ? $"released {entry.Path} (time over)" : $"RELEASE FAILED '{entry.Path}': {why}");
+            Audit(why is null ? $"released {entry.Path} (time over){(note is null ? string.Empty : $": {note}")}" : $"RELEASE FAILED '{entry.Path}': {why}");
             StateChanged?.Invoke();
         }
     }

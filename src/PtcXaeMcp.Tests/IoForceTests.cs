@@ -426,6 +426,88 @@ public sealed class IoForceTests : IDisposable
         c.List(null).Should().Contain("\"status\":\"ended\"");
     }
 
+    // ── the release is proven on the target ─────────────────────────────────────
+
+    // With a stopped PLC nothing writes the image: it keeps the last forced value (measured on a CX with an EL2024).
+    private void ImageKeepsForcedValue() => _session.ConsumeXmlApplier = (path, current, payload) =>
+    {
+        var held = _session.IoImage.ToDictionary();
+        string after = ApplyForce(path, current, payload);
+        if (IoForceRules.ForceValue(after) is null) foreach (var (k, v) in held) _session.IoImage[k] = v;
+        return after;
+    };
+
+    private void LinkOut1(string plcState)
+    {
+        _session.MappingInfoXml = $"<VarLinks><OwnerA Name=\"TIPC^P\"><OwnerB Name=\"{Net}\"><Link VarA=\"x\" VarB=\"{Out1[(Net.Length + 1)..]}\"/></OwnerB></OwnerA></VarLinks>";
+        _session.TreeItemXml["TIPC^P"] = "<TreeItem><PlcProjectDef><AdsPort>851</AdsPort></PlcProjectDef></TreeItem>";
+        _session.TargetAdsStates[851] = plcState;
+    }
+
+    [Fact]
+    public void An_output_that_a_stopped_plc_does_not_write_goes_back_to_its_value_before()
+    {
+        LinkOut1("Stop");
+        using var c = Released(Create(), 1, Item(Out1));
+        ImageKeepsForcedValue();
+        c.Set(Out1, "1", null).Should().Contain("\"forced\":true");
+
+        c.Release(null).Should().Contain("\"released\"").And.Contain("no running PLC writes this output");
+        _session.IoImage[1].Should().BeFalse();
+        IsForced(Out1).Should().BeFalse();
+    }
+
+    [Fact]
+    public void An_output_the_running_plc_drives_is_not_switched_by_the_release()
+    {
+        LinkOut1("Run");
+        using var c = Released(Create(), 1, Item(Out1));
+        ImageKeepsForcedValue();
+        c.Set(Out1, "1", null);
+        int before = _session.ConsumedXml.Count;
+
+        c.Release(null).Should().Contain("the PLC itself drives it to 1");
+        _session.IoImage[1].Should().BeTrue();
+        _session.ConsumedXml.Count.Should().Be(before + 1, "only the release was written");
+    }
+
+    [Fact]
+    public void A_silent_target_keeps_the_force_listed_until_it_answers()
+    {
+        LinkOut1("Run");
+        using var c = Released(Create(), 1, Item(Out1));
+        c.Set(Out1, "1", null);
+        ImageKeepsForcedValue(); // the XAE drops the force, the target missed it
+        _session.TargetSilent = true;
+
+        c.Release(null).Should().StartWith("[Error]").And.Contain("does not answer");
+        new IoForceJournal(JournalPath).Load(out _).Should().ContainSingle();
+        c.Set(Out1, "1", null).Should().StartWith("[Error]");
+
+        _session.TargetSilent = false;
+        _now = _now.AddSeconds(5);
+        c.Tick();
+        c.ActiveSnapshot().Should().BeEmpty();
+        _session.IoImage[1].Should().BeFalse("the old value was forced once more before the release");
+    }
+
+    [Fact]
+    public void Nothing_is_set_when_the_target_is_silent()
+    {
+        using var c = Released(Create(), 1, Item(Out1));
+        _session.TargetSilent = true;
+        c.Set(Out1, "1", null).Should().StartWith("[Error] The process image").And.Contain("Nothing was set");
+        _session.ConsumedXml.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(6u, true)]
+    [InlineData(1821u, true)]
+    [InlineData(7u, false)]
+    [InlineData(1861u, false)]
+    public void Only_an_answer_of_the_target_counts_as_one(uint adsError, bool answered) =>
+        RawIoImageReader.AnsweredByTarget(adsError).Should().Be(answered);
+
     // ── leftovers ───────────────────────────────────────────────────────────────
 
     [Fact]

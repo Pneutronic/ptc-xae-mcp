@@ -39,6 +39,7 @@ internal sealed class ServerHost : IDisposable
                 : Path.Combine(Path.GetTempPath(), $"ptc-xae-mcp-io-force-{Guid.NewGuid():N}.json")),
             enableTimers);
         IoForce.Audited += line => RunLog.Append(line);
+        IoForce.Audited += line => PtcXaeMcp.WinForms.Diagnostics.HostLog.Shared.Info(line);
         // The engineer's popup is skipped only when the access policy's human confirmation is "off"
         // (AttachHmiConfirmPolicy) or for a TEMP fixture with PTC_XAE_MCP_HMI_AUTOCONFIRM_TEMP=1.
         // The outermost decorator records every answer for the Approvals view (#272) and returns

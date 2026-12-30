@@ -1207,7 +1207,7 @@ Force one channel of the released list: a forced output MOVES the machine. Needs
 
 ### `twincat_io_force_release`
 
-Release one force of this server, or all of them; always allowed. The channel follows the PLC again, so an output may switch. Read back in the XAE; [Error] names every channel that may still be forced. Forces set by somebody else are never touched. Returns JSON { released: [path] }.
+Release one force of this server, or all of them; always allowed. The channel follows the PLC again, so an output may switch; an output no running PLC writes goes back to its value before the force. Read back in the XAE and over ADS; [Error] names every channel that may still be forced. Forces set by somebody else are never touched. Returns JSON { released: [path] }.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

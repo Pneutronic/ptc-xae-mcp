@@ -47,6 +47,9 @@ internal sealed record IoForceRequest(
 
 /// <summary>A force this host set (or was about to set) and has not proven released.</summary>
 /// <param name="Leftover">Read from the journal of an earlier run.</param>
+/// <param name="Address">Where the release is proven on the target.</param>
+/// <param name="Before">The value before the force: an output no running PLC writes goes back to it.</param>
+/// <param name="LinkedTo">The PLC variables of the channel.</param>
 /// <param name="ReleaseError">Why the last attempt to release it failed; null while it is simply active.</param>
 internal sealed record IoForceEntry(
     string Path,
@@ -57,4 +60,7 @@ internal sealed record IoForceEntry(
     DateTime SetUtc,
     DateTime ReleaseAtUtc,
     bool Leftover = false,
-    string? ReleaseError = null);
+    string? ReleaseError = null,
+    IoImageAddress? Address = null,
+    bool? Before = null,
+    IReadOnlyList<string>? LinkedTo = null);

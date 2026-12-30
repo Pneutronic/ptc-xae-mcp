@@ -55,8 +55,8 @@ internal sealed partial class TwinCatMcpTools
 
     [McpServerTool(Name = "twincat_io_force_release", ReadOnly = false, Destructive = true)]
     [Description("Release one force of this server, or all of them; always allowed. " +
-                 "The channel follows the PLC again, so an output may switch. Read back in the XAE; [Error] names every channel that may still " +
-                 "be forced. Forces set by somebody else are never touched. Returns JSON { released: [path] }.")]
+                 "The channel follows the PLC again, so an output may switch; an output no running PLC writes goes back to its value before the " +
+                 "force. Read back in the XAE and over ADS; [Error] names every channel that may still be forced. Forces set by somebody else are never touched. Returns JSON { released: [path] }.")]
     public string IoForceRelease(
         [Description("Tree path of the forced channel. Omit to release every force of this server.")] string? path = null,
         CancellationToken cancellationToken = default)

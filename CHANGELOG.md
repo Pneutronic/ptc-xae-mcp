@@ -10,6 +10,10 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+## [4.14.0] - 2026-12-30
+
+Fixes #178, #180, #181, #182.
+
 ### Added
 - Forcing digital I/O channels for a guided I/O check (#182): `twincat_io_force_request` proposes a channel list and waits for the answer (`approved`, `denied`, `expired`), `twincat_io_force_set` forces one channel of it, `twincat_io_force_release` ends one or all forces, `twincat_io_force_list` shows the forces and the remaining time, `twincat_io_watch` waits for a channel to change. A person releases exactly this list for 10 minutes in the window; no tool can, also with the human confirmation off. TwinSAFE and FSoE channels, channels linked to anything but a PLC, drives, analog boxes and unknown types are locked. One output at a time unless the release names more; a force ends after at most 60 s, with the window and with the host. Every force is recorded on disk first and read back in the XAE and over ADS, its release too; one that cannot be ended is shown in red and blocks new forces. An output that no running PLC writes goes back to its value before the force.
 

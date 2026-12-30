@@ -5,7 +5,8 @@ MCP protocol and a small set of tools that can read and write a TwinCAT XAE
 project and control a real PLC runtime. This document describes its
 security model. What the connected clients may do (access level, NetId lists,
 variable-write lists, human confirmation) is set by the access policy described
-in the README, section *Security model*.
+in the README, section *Security model*. Which data the app stores and sends is
+described in [PRIVACY.md](PRIVACY.md).
 
 ## Threat model
 

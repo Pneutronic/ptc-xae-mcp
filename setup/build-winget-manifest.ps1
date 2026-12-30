@@ -35,8 +35,10 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 
 $packageId = 'Pneutronic.XaeMcp'
-$manifestVersion = '1.10.0'
+$manifestVersion = '1.28.0'
 $releaseBase = 'https://github.com/Pneutronic/ptc-xae-mcp'
+# The privacy policy of the product (winget policy 1.5.1). The URL must stay stable: published manifests point at it.
+$privacyUrl = "$releaseBase/blob/master/PRIVACY.md"
 # AppId from setup.iss; Inno Setup registers the uninstaller as "<AppId>_is1".
 $productCode = '{E4B7C2A1-3F8D-4E56-9A0C-1D2E3F4A5B6C}_is1'
 
@@ -130,6 +132,7 @@ PackageLocale: en-US
 Publisher: Pneutronic AG
 PublisherUrl: https://www.pneutronic.ch
 PublisherSupportUrl: $releaseBase/issues
+PrivacyUrl: $privacyUrl
 PackageName: Pneutronic XAE MCP
 PackageUrl: $releaseBase
 License: Apache-2.0

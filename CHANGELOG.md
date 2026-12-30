@@ -10,6 +10,15 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Added
+- `PRIVACY.md`: the privacy policy of the product. It covers what a connected MCP client and its AI provider receive, every file the app stores with its retention, how to delete it, the network connections, consent and security.
+
+### Changed
+- `setup\build-winget-manifest.ps1` writes manifests of schema 1.28.0 with `PrivacyUrl`.
+
+### Fixed
+- README: the *No telemetry* paragraph named ADS and the update check as the only outbound traffic. It now also names the TwinCAT HMI server and the page opened by `twincat_hmi_check_liveview`.
+
 ## [4.13.0] - 2026-12-29
 
 Fixes #166, #167, #168, #169, #170, #171, #172, #173, #174, #175.

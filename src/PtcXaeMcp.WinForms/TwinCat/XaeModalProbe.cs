@@ -66,6 +66,7 @@ internal static class XaeModalProbe
     {
         if (!w.Visible || !InScope(w.Pid, IntPtr.Zero, xaePids, IntPtr.Zero, selfPid)) return false;
         if (OwnedXaeDialogs.Contains(w.Hwnd)) return false; // a tool is filling it in itself
+        if (XaeFloatingWindow.IsBorderShadow(w.ClassName)) return false;
         if (w.Owner != IntPtr.Zero) return !w.OwnerEnabled;
         return string.Equals(w.ClassName, "#32770", StringComparison.Ordinal);
     }

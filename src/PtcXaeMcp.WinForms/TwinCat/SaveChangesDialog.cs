@@ -105,21 +105,27 @@ internal static class PromptWindowReader
     /// <summary>
     /// Candidate windows only: windows owned by another window (how a modal dialog of the main window looks),
     /// message boxes, and WPF windows (the XAE main window itself is skipped by
-    /// <see cref="XaeDialogs.Snapshot"/>). Never throws.
+    /// <see cref="XaeDialogs.Snapshot"/>), without undocked tool and document windows
+    /// (<see cref="XaeFloatingWindow"/>). Never throws.
     /// </summary>
     internal static List<PromptWindow> Snapshot(XaeWindowScope scope)
     {
         var result = new List<PromptWindow>();
-        foreach (XaeDialog d in XaeDialogs.Snapshot(scope, keep: (_, owner, cls) =>
-                     owner != IntPtr.Zero ||
-                     string.Equals(cls, "#32770", StringComparison.Ordinal) ||
-                     cls.StartsWith("HwndWrapper", StringComparison.Ordinal)))
+        foreach (XaeDialog d in XaeDialogs.Snapshot(scope, keep: (hwnd, owner, cls) =>
+                     IsCandidate(hwnd, owner, cls, XaeFloatingWindow.IsDockHost)))
         {
             try { result.Add(Read(d)); }
             catch (Exception) { /* window vanished or UIA hiccup — skip it this pass */ }
         }
         return result;
     }
+
+    /// <summary>Whether a window may be a dialog; <paramref name="isDockHost"/> (hwnd, class name) tells a floating
+    /// tool or document window. Pure — unit-tested.</summary>
+    internal static bool IsCandidate(IntPtr hwnd, IntPtr owner, string className, Func<IntPtr, string, bool> isDockHost) =>
+        XaeDialogs.IsMessageBoxClass(className) ||
+        ((owner != IntPtr.Zero || className.StartsWith("HwndWrapper", StringComparison.Ordinal)) &&
+         !XaeFloatingWindow.IsBorderShadow(className) && !isDockHost(hwnd, className));
 
     private static PromptWindow Read(XaeDialog d)
     {

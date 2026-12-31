@@ -61,15 +61,22 @@ internal sealed record XaeWindowScope(IReadOnlySet<uint> XaePids, IntPtr XaeMain
 
     // Not Process.MainWindowHandle: that is the first visible ownerless window, and an ownerless message box on top
     // (the XAE's assertion box, raised from a timer) is one. Taken as the main window, Snapshot skipped it (#103).
-    private static IntPtr MainWindowOf(uint pid) => ChooseMainWindow(XaeDialogs.TopLevelWindowsOf(pid));
+    private static IntPtr MainWindowOf(uint pid) =>
+        ChooseMainWindow(XaeDialogs.TopLevelWindowsOf(pid), XaeFloatingWindow.IsDockHost);
 
     /// <summary>
     /// The XAE main window among a process's top-level windows (Z-order): the first visible ownerless window that is
-    /// not a message box (<c>#32770</c>); zero when there is none. Pure — unit-tested.
+    /// neither a message box (<c>#32770</c>), a border shadow nor an undocked document window; zero when there is none.
+    /// <paramref name="isDockHost"/> (hwnd, class name) is asked only when several windows qualify. Pure — unit-tested.
     /// </summary>
-    internal static IntPtr ChooseMainWindow(IEnumerable<(IntPtr Hwnd, IntPtr Owner, string ClassName, bool Visible)> windows) =>
-        windows.FirstOrDefault(w => w.Visible && w.Owner == IntPtr.Zero &&
-                                    !string.Equals(w.ClassName, "#32770", StringComparison.Ordinal)).Hwnd;
+    internal static IntPtr ChooseMainWindow(IEnumerable<(IntPtr Hwnd, IntPtr Owner, string ClassName, bool Visible)> windows,
+        Func<IntPtr, string, bool>? isDockHost = null)
+    {
+        var candidates = windows.Where(w => w.Visible && w.Owner == IntPtr.Zero && !XaeDialogs.IsMessageBoxClass(w.ClassName) &&
+                                            !XaeFloatingWindow.IsBorderShadow(w.ClassName)).ToList();
+        if (candidates.Count <= 1 || isDockHost is null) return candidates.FirstOrDefault().Hwnd;
+        return candidates.FirstOrDefault(w => !isDockHost(w.Hwnd, w.ClassName)).Hwnd;
+    }
 
     public bool IsEmpty => XaePids.Count == 0 && XaeMain == IntPtr.Zero;
 }
@@ -169,6 +176,7 @@ internal static class XaeDialogs
                 IntPtr owner = GetWindow(hwnd, GW_OWNER);
                 if (!scope.Includes(pid, owner)) return true;
                 string className = ClassOf(hwnd);
+                if (XaeFloatingWindow.IsBorderShadow(className)) return true;
                 // The ownerless XAE main window is huge and never a dialog — skip its child walk. A message box is
                 // never the main window, even when the scope was given one (#103).
                 if (hwnd == scope.XaeMain && !includeMainWindow && !IsMessageBoxClass(className)) return true;

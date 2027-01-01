@@ -172,9 +172,68 @@ internal interface IConfirmAsker
 internal enum ConfirmAnswer { Yes, No, Failed }
 
 /// <summary>
+/// An asker that knows which call its question belongs to and how long the human took. A question that travels as a
+/// multi round-trip request is answered in a second call, so the time between the two is not the time of one await.
+/// </summary>
+internal interface IBoundConfirmAsker : IConfirmAsker
+{
+    /// <param name="binding">The tool, the arguments and the target the answer is valid for.</param>
+    /// <returns>The answer and, when the asker measured it itself, how long the human took.</returns>
+    Task<(ConfirmAnswer Answer, TimeSpan? Took)> AskAsync(string message, string binding, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The questions of the multi round-trip path that wait for their answer. The client echoes the id of its question
+/// with the answer; an id is taken once, only for the call it was opened for and only until it runs out, so an
+/// answer can neither be made up without a question nor be used a second time.
+/// </summary>
+internal sealed class PendingQuestions(Func<DateTime>? clock = null)
+{
+    private const int Capacity = 100;
+
+    private readonly Func<DateTime> _clock = clock ?? (() => DateTime.UtcNow);
+    private readonly object _gate = new();
+    private readonly Dictionary<string, (string Binding, DateTime Asked)> _open = new(StringComparer.Ordinal);
+
+    /// <summary>Opens a question for the call and returns its id.</summary>
+    public string Open(string binding, TimeSpan lifetime)
+    {
+        string id = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        DateTime now = _clock();
+        lock (_gate)
+        {
+            foreach (string due in _open.Where(q => now - q.Value.Asked > lifetime).Select(q => q.Key).ToList())
+                _open.Remove(due);
+            while (_open.Count >= Capacity)
+                _open.Remove(_open.MinBy(q => q.Value.Asked).Key);
+            _open[id] = (binding, now);
+        }
+        return id;
+    }
+
+    /// <summary>Takes the question out. True when it was open, belongs to this call and has not run out.</summary>
+    public bool Take(string id, string binding, TimeSpan lifetime, out TimeSpan took)
+    {
+        took = TimeSpan.Zero;
+        (string Binding, DateTime Asked) question;
+        lock (_gate)
+        {
+            if (!_open.Remove(id, out question)) return false;
+        }
+        took = _clock() - question.Asked;
+        return string.Equals(question.Binding, binding, StringComparison.Ordinal) && took <= lifetime;
+    }
+
+    /// <summary>Questions that wait for an answer.</summary>
+    public int Count { get { lock (_gate) return _open.Count; } }
+}
+
+/// <summary>
 /// A human confirms an action with effect on a target system before it runs. The call-tool filter
 /// (<see cref="Filter"/>) asks through MCP elicitation when the client can answer it, else it refuses the call with a
-/// one-time token that a human releases in the window (<see cref="ConfirmationRegistry"/>). Which calls ask follows
+/// one-time token that a human releases in the window (<see cref="ConfirmationRegistry"/>). A client with a session
+/// gets the question as a request on that session; a client on protocol revision 2026-07-28 has no session and gets
+/// it as a multi round-trip request (<see cref="PendingQuestions"/>). Which calls ask follows
 /// <see cref="ToolInfo.Confirm"/> and the policy's <see cref="ConfirmMode"/>. A call the access policy refuses anyway is
 /// let through to be refused there: nobody confirms an action that is blocked afterwards.
 /// </summary>
@@ -200,6 +259,8 @@ internal sealed class HumanConfirmation(
 
     private static readonly string[] Reserved = [TokenArgument, "requestKey"];
 
+    private readonly PendingQuestions _questions = new();
+
     // ---- the call-tool filter -------------------------------------------------------------------------------
 
     public McpRequestHandler<CallToolRequestParams, CallToolResult> Filter(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
@@ -207,7 +268,9 @@ internal sealed class HumanConfirmation(
         {
             if (context.Params?.Name is { } name)
             {
-                var asker = context.Server is { } server ? new ServerAsker(server) : (IConfirmAsker)NoAsker.Instance;
+                var asker = context.Server is { } server
+                    ? new ServerAsker(server, context.Params, _questions, AskTimeout)
+                    : (IConfirmAsker)NoAsker.Instance;
                 var answer = await CheckAsync(name, context.Params.Arguments, asker, cancellationToken);
                 if (answer is not null) return answer;
             }
@@ -238,11 +301,13 @@ internal sealed class HumanConfirmation(
         if (asker.CanAsk)
         {
             var asked = System.Diagnostics.Stopwatch.StartNew();
-            var answer = await AskWithTimeoutAsync(asker, Question(toolName, humanTarget, summary), cancellationToken);
+            var (answer, measured) = await AskWithTimeoutAsync(asker, Question(toolName, humanTarget, summary),
+                string.Join('\n', toolName, hash, netId), cancellationToken);
             asked.Stop();
-            if (answer == ConfirmAnswer.No && asked.Elapsed < MinHumanAnswer)
+            TimeSpan took = measured ?? asked.Elapsed;
+            if (answer == ConfirmAnswer.No && took < MinHumanAnswer)
             {
-                failure = $"The client refused the confirmation after {asked.ElapsedMilliseconds} ms, too fast for a human " +
+                failure = $"The client refused the confirmation after {(long)took.TotalMilliseconds} ms, too fast for a human " +
                           "who read it: it probably declined the question without showing it.";
                 answer = ConfirmAnswer.Failed;
             }
@@ -314,17 +379,20 @@ internal sealed class HumanConfirmation(
         return Text(text, isError: false);
     }
 
-    private async Task<ConfirmAnswer> AskWithTimeoutAsync(IConfirmAsker asker, string message, CancellationToken cancellationToken)
+    private async Task<(ConfirmAnswer Answer, TimeSpan? Took)> AskWithTimeoutAsync(
+        IConfirmAsker asker, string message, string binding, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(AskTimeout);
         try
         {
-            return await asker.AskAsync(message, timeout.Token);
+            return asker is IBoundConfirmAsker bound
+                ? await bound.AskAsync(message, binding, timeout.Token)
+                : (await asker.AskAsync(message, timeout.Token), null);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return ConfirmAnswer.Failed;
+            return (ConfirmAnswer.Failed, null);
         }
     }
 
@@ -452,44 +520,91 @@ internal sealed class HumanConfirmation(
         public Task<ConfirmAnswer> AskAsync(string message, CancellationToken cancellationToken) => Task.FromResult(ConfirmAnswer.Failed);
     }
 
-    /// <summary>Asks through MCP elicitation of the calling session.</summary>
-    internal sealed class ServerAsker(McpServer server) : IConfirmAsker
+    /// <summary>
+    /// Asks through MCP elicitation: as a request on the calling session, or for a call without a session as a multi
+    /// round-trip request (the call ends with the question, the client repeats it with the answer).
+    /// </summary>
+    internal sealed class ServerAsker(McpServer server, CallToolRequestParams? call, PendingQuestions questions, TimeSpan lifetime)
+        : IBoundConfirmAsker
     {
         internal const string Field = "confirmed";
 
-        public bool CanAsk => CanElicit(server.ClientCapabilities);
+        /// <summary>The key of the question in a multi round-trip request, and the mark of its state.</summary>
+        internal const string InputKey = "confirm";
+        internal const string StatePrefix = "confirm:";
+
+        // Without a session the server cannot send a request of its own: the question goes back with the call.
+        private bool RoundTrip => server.SessionId is null;
+
+        public bool CanAsk => CanElicit(server.ClientCapabilities) && (!RoundTrip || server.IsMrtrSupported);
+
+        public async Task<ConfirmAnswer> AskAsync(string message, CancellationToken cancellationToken) =>
+            (await AskAsync(message, message, cancellationToken)).Answer;
+
+        public async Task<(ConfirmAnswer Answer, TimeSpan? Took)> AskAsync(string message, string binding, CancellationToken cancellationToken)
+        {
+            if (!RoundTrip) return (await ElicitAsync(message, cancellationToken), null);
+
+            if (call?.RequestState is { } state)
+            {
+                // The repeated call. Anything but the answer to the question of this very call goes the token path.
+                if (!state.StartsWith(StatePrefix, StringComparison.Ordinal)
+                    || !questions.Take(state[StatePrefix.Length..], binding, lifetime, out TimeSpan took)
+                    || call.InputResponses is not { } responses
+                    || !responses.TryGetValue(InputKey, out var response))
+                {
+                    HostLog.Shared.Warn("Confirmation answer of the client does not belong to an open question of this call.");
+                    return (ConfirmAnswer.Failed, null);
+                }
+                try
+                {
+                    return (IsYes(response.Deserialize(InputResponse.ElicitResultJsonTypeInfo)) ? ConfirmAnswer.Yes : ConfirmAnswer.No, took);
+                }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException or NotSupportedException)
+                {
+                    HostLog.Shared.Warn($"Confirmation answer of the client could not be read: {ex.Message}");
+                    return (ConfirmAnswer.Failed, null);
+                }
+            }
+
+            throw new InputRequiredException(
+                inputRequests: new Dictionary<string, InputRequest> { [InputKey] = InputRequest.ForElicitation(Request(message)) },
+                requestState: StatePrefix + questions.Open(binding, lifetime));
+        }
 
         /// <summary>The client can show a form (an old client that only says <c>elicitation: {}</c> can).</summary>
         internal static bool CanElicit(ClientCapabilities? capabilities) =>
             capabilities?.Elicitation is { } e && (e.Form is not null || e.Url is null);
 
-        public async Task<ConfirmAnswer> AskAsync(string message, CancellationToken cancellationToken)
+        private static ElicitRequestParams Request(string message) => new()
+        {
+            Message = message,
+            RequestedSchema = new ElicitRequestParams.RequestSchema
+            {
+                Properties =
+                {
+                    [Field] = new ElicitRequestParams.BooleanSchema
+                    {
+                        Title = Loc.Get("confirm.field.title"),
+                        Description = Loc.Get("confirm.field.description"),
+                        Default = false,
+                    },
+                },
+                Required = [Field],
+            },
+        };
+
+        /// <summary>Only an accepted form whose box is ticked is a yes.</summary>
+        private static bool IsYes(ElicitResult? result) =>
+            result is { IsAccepted: true, Content: { } content }
+            && content.TryGetValue(Field, out var value)
+            && value.ValueKind == JsonValueKind.True;
+
+        private async Task<ConfirmAnswer> ElicitAsync(string message, CancellationToken cancellationToken)
         {
             try
             {
-                var result = await server.ElicitAsync(new ElicitRequestParams
-                {
-                    Message = message,
-                    RequestedSchema = new ElicitRequestParams.RequestSchema
-                    {
-                        Properties =
-                        {
-                            [Field] = new ElicitRequestParams.BooleanSchema
-                            {
-                                Title = Loc.Get("confirm.field.title"),
-                                Description = Loc.Get("confirm.field.description"),
-                                Default = false,
-                            },
-                        },
-                        Required = [Field],
-                    },
-                }, cancellationToken);
-
-                bool yes = result.IsAccepted
-                           && result.Content is { } content
-                           && content.TryGetValue(Field, out var value)
-                           && value.ValueKind == JsonValueKind.True;
-                return yes ? ConfirmAnswer.Yes : ConfirmAnswer.No;
+                return IsYes(await server.ElicitAsync(Request(message), cancellationToken)) ? ConfirmAnswer.Yes : ConfirmAnswer.No;
             }
             catch (Exception ex) when (ex is McpException or InvalidOperationException or IOException or NotSupportedException)
             {

@@ -13,15 +13,36 @@ using PtcXaeMcp.WinForms.Mcp;
 
 namespace PtcXaeMcp.Tests;
 
-/// <summary>
-/// The human confirmation through a real MCP server and client over HTTP (a loopback port of its own): the question
-/// travels as an elicitation request and the answer decides whether the tool body runs. Every call has a deadline,
-/// so a broken exchange fails the test instead of hanging it.
-/// </summary>
-public sealed class HumanConfirmationEndToEndTests : IAsyncLifetime
+/// <summary>A client that opens with initialize: it has a session and the question is a request on it.</summary>
+[Collection(HumanConfirmationEndToEndTests.Collection)]
+public sealed class HumanConfirmationOverASessionTests() : HumanConfirmationEndToEndTests("2025-11-25")
 {
+    [Fact]
+    public async Task TheClientHasASession() => Assert.NotNull((await ConnectAsync(null)).SessionId);
+}
+
+/// <summary>A client on protocol revision 2026-07-28: no session, the question comes back with the call.</summary>
+[Collection(HumanConfirmationEndToEndTests.Collection)]
+public sealed class HumanConfirmationOverRoundTripsTests() : HumanConfirmationEndToEndTests("2026-07-28")
+{
+    [Fact]
+    public async Task TheClientHasNoSession() => Assert.Null((await ConnectAsync(null)).SessionId);
+}
+
+/// <summary>
+/// The human confirmation through a real MCP server and client over HTTP (a loopback port of its own), with the
+/// server in the session mode of the product: the question travels as an elicitation, on the session of an older
+/// client or as a multi round-trip request of a newer one, and the answer decides whether the tool body runs. Every
+/// call has a deadline, so a broken exchange fails the test instead of hanging it.
+/// </summary>
+public abstract class HumanConfirmationEndToEndTests(string protocolVersion) : IAsyncLifetime
+{
+    /// <summary>The tools count their runs in a static, so the classes of this collection never run side by side.</summary>
+    public const string Collection = "HumanConfirmationEndToEnd";
+
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(30);
 
+    private const string ClientName = "e2e-client";
     private const string Remote = "10.1.1.1.1.1";
     private const string Local = "127.0.0.1.1.1";
 
@@ -42,6 +63,9 @@ public sealed class HumanConfirmationEndToEndTests : IAsyncLifetime
 
         [McpServerTool(Name = "twincat_get_status", ReadOnly = true)]
         public string Status() => "status";
+
+        [McpServerTool(Name = "e2e_client_name", ReadOnly = true)]
+        public string ClientName(McpServer server) => server.ClientInfo?.Name ?? "(none)";
     }
 
     public async Task InitializeAsync()
@@ -59,7 +83,7 @@ public sealed class HumanConfirmationEndToEndTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddMcpServer()
-            .WithHttpTransport()
+            .WithHttpTransport(o => o.SessionMode = ModelContextProtocol.AspNetCore.HttpServerSessionMode.StatefulForInitializeClients)
             .WithTools<E2eTools>()
             .WithRequestFilters(filters =>
             {
@@ -78,9 +102,10 @@ public sealed class HumanConfirmationEndToEndTests : IAsyncLifetime
         try { Directory.Delete(_receiptsDir, recursive: true); } catch (IOException) { }
     }
 
-    private async Task<McpClient> ConnectAsync(Func<ElicitRequestParams, ValueTask<ElicitResult>>? onQuestion)
+    protected async Task<McpClient> ConnectAsync(Func<ElicitRequestParams, ValueTask<ElicitResult>>? onQuestion)
     {
-        var options = new McpClientOptions();
+        // Pinned, so the client does not fall back to the other way of asking without the test noticing.
+        var options = new McpClientOptions { ProtocolVersion = protocolVersion, ClientInfo = new() { Name = ClientName, Version = "1" } };
         if (onQuestion is not null)
             options.Handlers = new McpClientHandlers { ElicitationHandler = (request, _) => onQuestion(request!) };
         var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(_url) });
@@ -149,6 +174,15 @@ public sealed class HumanConfirmationEndToEndTests : IAsyncLifetime
         Assert.StartsWith("activated", TextOf(result));
         Assert.Equal(0, asked);
         Assert.Equal(before + 1, E2eTools.Runs);
+    }
+
+    /// <summary>The tool profile follows the client's name, so a call must carry it with or without a session.</summary>
+    [Fact]
+    public async Task TheServerKnowsTheClientsName()
+    {
+        await using var client = await ConnectAsync(null);
+
+        Assert.Equal(ClientName, TextOf(await CallAsync(client, "e2e_client_name")));
     }
 
     [Fact]

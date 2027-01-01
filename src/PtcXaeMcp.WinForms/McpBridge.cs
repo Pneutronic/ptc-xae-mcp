@@ -201,10 +201,16 @@ internal sealed class McpBridge : IDisposable
                     opts.Capabilities.Tools.ListChanged = true;
                 })
                 .WithHttpTransport(opts =>
+                {
+                    // A client that opens with initialize keeps its session: it carries the tool-list-changed
+                    // notification and the client registry. A client on protocol revision 2026-07-28 has none and
+                    // is served per request; the human confirmation reaches it as a multi round-trip request.
+                    opts.SessionMode = ModelContextProtocol.AspNetCore.HttpServerSessionMode.StatefulForInitializeClients;
                     // Register every client at the real connect boundary (the
                     // initialize handshake) instead of relying on a single
                     // diagnostic tool to populate the registry (issue #71).
-                    opts.SessionMigrationHandler = new McpSessionTracker(Sessions))
+                    opts.SessionMigrationHandler = new McpSessionTracker(Sessions);
+                })
                 .WithTools<TwinCatMcpTools>()
                 // Workflow prompts and context resources; every resource read goes through the matching tool.
                 .WithPrompts<McpPrompts>()

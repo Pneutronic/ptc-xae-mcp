@@ -10,6 +10,9 @@ pull-request numbers refer to those.
 
 ## [Unreleased]
 
+### Changed
+- The MCP SDK is now version 2.5.0, and the server also answers clients on MCP protocol revision 2026-07-28. Such a client has no session; the human confirmation reaches it as a multi round-trip request: the call ends with the question and the client repeats it with the answer. An answer counts once, only for the call it was asked for and only for 180 s, else the request goes through the Approvals tab as before. Clients that open with `initialize` keep their session and are asked as before.
+
 ### Fixed
 - `twincat_xae_dialogs` no longer lists undocked tool and document windows as dialogs, and `twincat_xae_dialog_answer` cannot press their buttons. While a real dialog was open they were even reported as blocking. In the 32-bit XAE the same goes for the border shadows of its windows. Modal and non-modal dialogs and message boxes without an owner are listed as before.
 - With an undocked document window in front, the tools that find the XAE window without the Automation Interface took that window for the main window.

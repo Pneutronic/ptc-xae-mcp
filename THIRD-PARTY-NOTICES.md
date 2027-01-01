@@ -8,9 +8,12 @@ column reflects each package's declared license at that version.
 
 | Package | Version | License | Used by |
 |---|---|---|---|
-| ModelContextProtocol | 1.4.1 | Apache-2.0 | PtcXaeMcp.WinForms |
-| ModelContextProtocol.AspNetCore | 1.4.1 | Apache-2.0 | PtcXaeMcp.WinForms |
-| ModelContextProtocol.Core | 1.4.1 | Apache-2.0 | (transitive) |
+| ModelContextProtocol | 2.5.0 | Apache-2.0 | PtcXaeMcp.WinForms |
+| ModelContextProtocol.AspNetCore | 2.5.0 | Apache-2.0 | PtcXaeMcp.WinForms |
+| ModelContextProtocol.Core | 2.5.0 | Apache-2.0 | (transitive) |
+| Microsoft.Extensions.AI.Abstractions | 11.1.0 | MIT | (transitive) |
+| Microsoft.Extensions.* abstractions, Options, Primitives | 11.0.1 | MIT | (transitive) |
+| System.Diagnostics.DiagnosticSource | 11.0.1 | MIT | (transitive) |
 | Beckhoff.TwinCAT.Ads | 7.0.389 | MIT | PtcXaeMcp.WinForms — managed ADS client, P/Invoke only at runtime |
 | Microsoft.Data.Sqlite.Core | 9.0.21 | MIT | PtcXaeMcp.WinForms |
 | SQLitePCLRaw.bundle_winsqlite3 | 2.1.11 | Apache-2.0 | PtcXaeMcp.WinForms |

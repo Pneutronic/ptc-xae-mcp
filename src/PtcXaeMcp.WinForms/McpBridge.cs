@@ -191,6 +191,8 @@ internal sealed class McpBridge : IDisposable
             builder.Services.AddSingleton(this);
             builder.Services.AddSingleton(Sessions);
             builder.Services.AddSingleton(Activity);
+            var subscriptions = new ToolListSubscriptions(ct);
+            Surface.ToolListChanged += subscriptions.Notify;
             var mcpBuilder = builder.Services
                 .AddMcpServer(opts =>
                 {
@@ -215,8 +217,14 @@ internal sealed class McpBridge : IDisposable
                 // Workflow prompts and context resources; every resource read goes through the matching tool.
                 .WithPrompts<McpPrompts>()
                 .WithResources<McpResources>()
+                // A client without a session holds this request open to hear that its tool list changed.
+                .WithSubscriptionsListenHandler(subscriptions.HandleAsync)
                 .WithRequestFilters(filters =>
                 {
+                    // Around everything else: a client gives up on a call that stays silent, also while a human is asked.
+                    filters.AddCallToolFilter(Mcp.ProgressHeartbeat.Filter);
+                    filters.AddCallToolFilter(next => McpSessionTracker.CallFilter(Sessions, next));
+                    filters.AddListToolsFilter(next => McpSessionTracker.ListFilter(Sessions, next));
                     filters.AddListPromptsFilter(next => McpPrompts.ListFilter(Surface, next));
                     // An argument a tool does not declare is refused before the tool runs (it used to be dropped silently).
                     filters.AddCallToolFilter(Mcp.UnknownArguments.Filter);

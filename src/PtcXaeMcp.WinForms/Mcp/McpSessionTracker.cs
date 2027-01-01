@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using PtcXaeMcp.WinForms.Diagnostics;
 
 namespace PtcXaeMcp.WinForms.Mcp;
@@ -30,6 +31,49 @@ internal sealed class McpSessionTracker(McpSessionRegistry registry) : ISessionM
 {
     /// <summary>Header carrying the session id on every post-initialize request.</summary>
     public const string SessionIdHeader = "Mcp-Session-Id";
+
+    /// <summary>
+    /// The registry key of a client without a session (protocol revision 2026-07-28): it has no id of its own, so two
+    /// running copies of the same client version count as one.
+    /// </summary>
+    internal static string SessionlessId(string name, string version) => $"none ({name} {version})";
+
+    /// <summary>
+    /// Registers the client of a call. A client without a session never passes <see cref="OnSessionInitializedAsync"/>,
+    /// so without this the window shows 0 clients while one is working.
+    /// </summary>
+    public static McpClientSession Record(McpSessionRegistry registry, McpServer server)
+    {
+        var info = server.ClientInfo;
+        string name = string.IsNullOrWhiteSpace(info?.Name) ? "(unknown)" : info!.Name;
+        string version = string.IsNullOrWhiteSpace(info?.Version) ? "(unknown)" : info!.Version;
+        var session = new McpClientSession(
+            SessionId: server.SessionId ?? SessionlessId(name, version),
+            ClientName: name,
+            ClientVersion: version,
+            NegotiatedProtocolVersion: server.NegotiatedProtocolVersion ?? "(unknown)",
+            ConnectedAt: DateTimeOffset.UtcNow);
+        registry.Touch(session);
+        return session;
+    }
+
+    /// <summary>Call-tool filter that keeps the clients without a session in the registry.</summary>
+    public static McpRequestHandler<CallToolRequestParams, CallToolResult> CallFilter(
+        McpSessionRegistry registry, McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
+        (context, cancellationToken) =>
+        {
+            if (context.Server is { SessionId: null } server) Record(registry, server);
+            return next(context, cancellationToken);
+        };
+
+    /// <summary>The same for tools/list, usually the first request of such a client.</summary>
+    public static McpRequestHandler<ListToolsRequestParams, ListToolsResult> ListFilter(
+        McpSessionRegistry registry, McpRequestHandler<ListToolsRequestParams, ListToolsResult> next) =>
+        (context, cancellationToken) =>
+        {
+            if (context.Server is { SessionId: null } server) Record(registry, server);
+            return next(context, cancellationToken);
+        };
 
     public ValueTask OnSessionInitializedAsync(
         HttpContext httpContext,

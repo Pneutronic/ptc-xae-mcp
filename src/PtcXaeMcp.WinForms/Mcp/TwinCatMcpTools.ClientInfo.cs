@@ -16,20 +16,7 @@ internal sealed partial class TwinCatMcpTools
     internal static McpClientSession? RecordSession(
         McpSessionRegistry registry, RequestContext<CallToolRequestParams>? ctx)
     {
-        var server = ctx?.Server;
-        if (server is null)
-            return null;
-
-        var info = server.ClientInfo;
-        var session = new McpClientSession(
-            SessionId: server.SessionId ?? "(unknown)",
-            ClientName: string.IsNullOrWhiteSpace(info?.Name) ? "(unknown)" : info!.Name,
-            ClientVersion: string.IsNullOrWhiteSpace(info?.Version) ? "(unknown)" : info!.Version,
-            NegotiatedProtocolVersion: server.NegotiatedProtocolVersion ?? "(unknown)",
-            ConnectedAt: DateTimeOffset.UtcNow);
-
-        registry.Touch(session);
-        return session;
+        return ctx?.Server is { } server ? McpSessionTracker.Record(registry, server) : null;
     }
 
     [McpServerTool(Name = "twincat_get_client_info", ReadOnly = true)]

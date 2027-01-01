@@ -23,7 +23,7 @@
     <!-- Issue #195: the runtime stage reads the explicit runtime target's ADS state (port 10000) itself,
          only to decide whether the named user-mode runtime has to be started (AdsStateProbe.cs).
          Same version as the host (PtcXaeMcp.WinForms). -->
-    <PackageReference Include="Beckhoff.TwinCAT.Ads" Version="7.0.453" />
+    <PackageReference Include="Beckhoff.TwinCAT.Ads" Version="7.0.465" />
   </ItemGroup>
 
   <ItemGroup>

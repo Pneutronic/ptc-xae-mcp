@@ -64,6 +64,11 @@ internal sealed partial class RequestReceipts(
             store.Finish(key, ReceiptOutcome.Unknown, "[Error] The call was cancelled before the host saw it finish.");
             throw;
         }
+        catch (InputRequiredException)
+        {
+            store.Void(key); // a question to the human that did nothing: the repeated call with the answer takes the key
+            throw;
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             store.Finish(key, ReceiptOutcome.Unknown, "[Error] " + ex.Message);

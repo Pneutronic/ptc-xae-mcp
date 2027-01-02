@@ -46,13 +46,12 @@ internal sealed partial class TwinCatMcpTools
                  "process-image nodes (call twincat_plc_refresh_contexts). " +
                  "The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.")]
     public string BuildPlc(
-        RequestContext<CallToolRequestParams> context,
         [Description("PLC project name (e.g. 'PLC'). Empty = first .plcproj.")] string? plcProjectName = null,
         [Description("Build despite PLC files changed on disk outside the XAE (builds the in-memory state; result starts with [Warn]). Default false refuses.")] bool ignoreStaleFiles = false,
         [Description("Names that must exist in the compiled PLC, checked case-insensitively in its .tmc, e.g. ['MAIN.fbAxis', 'GVL_Recipe.nCount', 'ST_Recipe']: symbol paths (also members), data types, or a program/GVL name. Functions and FB types without an instance never appear. Omit to skip.")] string[]? expectSymbols = null,
         CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_build_plc", new { plcProjectName, ignoreStaleFiles, expectSymbols }, () =>
-            Mcp.ProgressHeartbeat.Run(context, "Build running", () => bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).BuildPlc(plcProjectName, ignoreStaleFiles, expectSymbols))), cancellationToken);
+            Mcp.ProgressHeartbeat.Run("Build running", () => bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).BuildPlc(plcProjectName, ignoreStaleFiles, expectSymbols))), cancellationToken);
 
     [McpServerTool(Name = "twincat_plc_check_all_objects", ReadOnly = false, Destructive = false)]
     [Description("Run 'Check all objects': compile every PLC object, also ones no task reaches. " +
@@ -63,13 +62,12 @@ internal sealed partial class TwinCatMcpTools
                  "says which way ran. Result: 'Check all objects: no errors' or '[Error] Check all objects failed.' with the " +
                  "errors and file/line. Needs an open solution.")]
     public string PlcCheckAllObjects(
-        RequestContext<CallToolRequestParams> context,
         [Description("PLC name (e.g. 'PLC') or its project name. Empty = first PLC project.")] string? plcProjectName = null,
         [Description("Check despite PLC files changed on disk outside the XAE (checks the in-memory state; result starts with [Warn]). Default false refuses.")] bool ignoreStaleFiles = false,
         [Description("Allow the XAE to come to the front if the menu-command fallback is needed. Default false.")] bool bringToFront = false,
         CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_plc_check_all_objects", new { plcProjectName, ignoreStaleFiles, bringToFront }, () =>
-            Mcp.ProgressHeartbeat.Run(context, "Check all objects running", () => bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).CheckAllObjects(plcProjectName, ignoreStaleFiles, bringToFront))), cancellationToken);
+            Mcp.ProgressHeartbeat.Run("Check all objects running", () => bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).CheckAllObjects(plcProjectName, ignoreStaleFiles, bringToFront))), cancellationToken);
 
     [McpServerTool(Name = "twincat_build_solution", ReadOnly = false, Destructive = false)]
     [Description("Build the whole solution: PLC code and IO mapping. " +
@@ -83,12 +81,11 @@ internal sealed partial class TwinCatMcpTools
                  "process-image nodes (call twincat_plc_refresh_contexts). " +
                  "The first build of a new PLC project on TwinCAT 3.1.4024 reads in the libraries and can take over 5 minutes; the server sends a progress notification every 15 s meanwhile (a client that sent a progress token keeps waiting; otherwise raise its tool timeout, e.g. MCP_TOOL_TIMEOUT in Claude Code). Needs an open solution.")]
     public string BuildSolution(
-        RequestContext<CallToolRequestParams> context,
         [Description("Build despite PLC files changed on disk outside the XAE (builds the in-memory state; result starts with [Warn]). Default false refuses.")] bool ignoreStaleFiles = false,
         [Description("Names that must exist in the compiled PLC, checked case-insensitively in its .tmc, e.g. ['MAIN.fbAxis', 'GVL_Recipe.nCount', 'ST_Recipe']: symbol paths (also members), data types, or a program/GVL name. Functions and FB types without an instance never appear. Omit to skip.")] string[]? expectSymbols = null,
         CancellationToken cancellationToken = default)
         => bridge.Activity.Trace("twincat_build_solution", new { ignoreStaleFiles, expectSymbols }, () =>
-            Mcp.ProgressHeartbeat.Run(context, "Build running", () => bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).BuildSolution(ignoreStaleFiles, expectSymbols))), cancellationToken);
+            Mcp.ProgressHeartbeat.Run("Build running", () => bridge.Dispatcher.Run(() => new BuildCoordinator(bridge.Dispatcher.Session).BuildSolution(ignoreStaleFiles, expectSymbols))), cancellationToken);
 
     [McpServerTool(Name = "twincat_activate_config", ReadOnly = false, Destructive = true)]
     [Description("Activate the TwinCAT configuration on the project's target. " +

@@ -101,9 +101,13 @@ internal sealed class ToolSurface
         _servers[id] = server;
     }
 
+    /// <summary>Raised when clients should reload their tool list; the streams of clients without a session listen here.</summary>
+    public event Action? ToolListChanged;
+
     /// <summary>Tells every session seen so far to reload its tool list. Fire and forget; a gone session is dropped.</summary>
     public void NotifyToolListChanged()
     {
+        ToolListChanged?.Invoke();
         foreach (var (id, server) in _servers)
         {
             _ = Task.Run(async () =>

@@ -8,10 +8,10 @@ using PtcXaeMcp.WinForms.Diagnostics;
 namespace PtcXaeMcp.WinForms.Mcp;
 
 /// <summary>
-/// Replaces the idle session pruning of ModelContextProtocol.AspNetCore 1.4.2. There, a session that a client ends while the
+/// Replaces the idle session pruning of ModelContextProtocol.AspNetCore. Up to 2.4.1 a session that a client ends while the
 /// pruning looks at it throws ObjectDisposedException, and the service then closes every session and stops the web host: the
-/// window stays open, the port is dead (seen live). Fixed upstream in 2.5.0 (csharp-sdk pull request 2081); with that version
-/// this class can go. Here such a round is skipped and the next one, 5 s later, prunes.
+/// window stays open, the port is dead (seen live). Fixed upstream in 2.5.0 (csharp-sdk pull request 2081), so this class can
+/// go. Here such a round is skipped and the next one, 5 s later, prunes.
 /// </summary>
 internal sealed class SessionPruning : BackgroundService
 {

@@ -20,7 +20,7 @@ public sealed class SessionPruningTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
-        builder.Services.AddMcpServer().WithHttpTransport(o => o.TimeProvider = new RushedTime());
+        builder.Services.AddMcpServer().WithHttpTransport(o => { o.SessionMode = ModelContextProtocol.AspNetCore.HttpServerSessionMode.Stateful; o.TimeProvider = new RushedTime(); });
         SessionPruning.Install(builder.Services).Should().BeTrue("the SDK must still have the parts this replaces");
         await using var app = builder.Build();
         app.Urls.Add("http://127.0.0.1:0");
